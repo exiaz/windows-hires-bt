@@ -78,4 +78,32 @@ Mode audit melaporkan selisih timestamp. Mode strict sengaja mengembalikan exit 
 
 Root, libldac dan SBC menyertakan Apache-2.0. `NOTICE` mencantumkan libldac `eeee1a3f`. `third_party/sbc_encoder/SOURCE.md` menyebut branch main tanpa commit asal. Pin induk mengunci snapshot yang diuji. Sebelum distribusi, verifikasi provenance SBC, sertakan lisensi, atribusi, NOTICE yang relevan dan penanda perubahan sesuai [Apache §4](https://www.apache.org/licenses/LICENSE-2.0). `third_party/libldac/NOTICE` menyebut proses sertifikasi Sony. Periksa [ketentuan Sony](https://www.sony.net/Products/LDAC/aosp/) untuk skenario Windows sebelum rilis.
 
-**Urutan berikut.** Uji adapter packetization dengan delta 128/256 berdasarkan rate serta clock milik sesi. Ulangi strict RTP dan simulasi reload tanpa putus. Verifikasi audio dengan decoder independen dan uji kegagalan encoder berulang. P2 fisik tetap menunggu isolasi, signing dan rollback sesuai [ROADMAP.md](ROADMAP.md).
+**Urutan berikut.** Verifikasi adapter P1b offline sudah diselesaikan pada bagian di bawah. P0 (baseline Microsoft dan identifikasi USB UGREEN) serta P2 fisik (isolasi lab, signing, rollback) tetap menunggu sesuai [ROADMAP.md](ROADMAP.md).
+
+## Verifikasi adapter P1b (project lokal)
+
+Adapter lokal dibangun lewat [CMakeLists.txt](CMakeLists.txt) dengan `FetchContent` ke arsip pin SHA-256 `73dcdf3c6d0d18106f32adc56fa2ba945037be280a39cae53c270efa8f80272e` (`yariktop133/ldac-a2dp-windows@b616e01`) tanpa menyalin source upstream ke repository ini.
+
+- [src/ldac_stream.h](src/ldac_stream.h) dan [src/ldac_stream.cpp](src/ldac_stream.cpp): stream encoder LDAC C++17 dengan session-owned `avdtp_media_stream`, sample-clock delta `128`/`256` berdasarkan sample rate, live `ldacBT_set_eqmid` tanpa reset RTP/partial buffer, ABR tick 20 ms, single final zero-pad + bounded `NULL` drain, dan fail-closed state tanpa akumulasi backlog.
+- [src/sbc_stream.h](src/sbc_stream.h) dan [src/sbc_stream.cpp](src/sbc_stream.cpp): stream encoder SBC C++17 berbasis AOSP `sbc_enc` (44,1/48 kHz, stereo/joint stereo, bitpool 2–53, MTU tervalidasi, non-zero SSRC). Menegakkan guard satu instance aktif karena `third_party/sbc_encoder/srce/sbc_encoder.c` menyimpan state filterbank global.
+- [tests/encode.cpp](tests/encode.cpp), [tests/p1_stream_tests.cpp](tests/p1_stream_tests.cpp), [tests/p1_offline.py](tests/p1_offline.py), dan [tests/continuity.py](tests/continuity.py): harness verifikasi CTest offline.
+
+| Pemeriksaan project | Hasil 29 Desember 2026 |
+|---|---|
+| MSVC 19.51 x64, Ninja, RelWithDebInfo (`/W4`) | Build bersih 32 langkah berhasil, 0 warning pada target project. |
+| CTest `protocol` ([p1_protocol.c](tests/p1_protocol.c)) | **LULUS** — 43 checks, 0 failures. |
+| CTest `stream_tests` ([p1_stream_tests.cpp](tests/p1_stream_tests.cpp)) | **LULUS** — 3.729 checks, 0 failures. Mencakup validasi config, empty/null input, reload & format change 48 kHz S16LE → 96 kHz S24LE, callback failure tanpa backlog, mode guard ABR, singleton guard SBC, serta encoding SBC 44,1/48 kHz (joint stereo bitpool 53 dan stereo bitpool 35). |
+| CTest `packets` ([p1_offline.py](tests/p1_offline.py) `--project --strict-rtp`) | **LULUS** — 32/32 stream lulus (`0/32` selisih RTP clock AOSP), waktu proses `0,088–0,386 detik` termasuk startup, MTU 678 ditolak. |
+| CTest `continuity` ([continuity.py](tests/continuity.py) + `ldacdec_wav.exe`) | **LULUS** — 8/8 skenario (`44,1/48/88,2/96 kHz` × `switch`/`abr`), RTP tick tepat `{128}`/`{256}`, `min waveform similarity >= 0,99992` tanpa realignment pasca perubahan bitrate. |
+| CTest keseluruhan | **4/4 lulus (100%)** (`avdtp_tests` dan `service_tests` milik subproject upstream dinonaktifkan di CTest). |
+
+```powershell
+# Reproduksi build dan CTest project dari Developer PowerShell x64
+# Opsional: -DLDAC_ARCHIVE="C:\path\to\candidate.zip" dan -DLDAC_DECODER="C:\path\to\ldacdec_wav.exe"
+$build = Join-Path $env:TEMP ("hires-p1b-" + [guid]::NewGuid())
+cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build $build --parallel 4
+ctest --test-dir $build -j 4 --output-on-failure
+```
+
+Tanpa `-DLDAC_DECODER`, test `continuity` tetap memverifikasi struktur frame, perubahan ukuran frame switch/ABR, dan RTP clock, sambil mencetak `NOT RUN` untuk skor waveform decoder. Semua hasil di atas tetap bersifat offline user mode; belum ada uji kernel, radio, headset, atau latency akustik.

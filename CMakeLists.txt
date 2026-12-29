@@ -1,0 +1,61 @@
+cmake_minimum_required(VERSION 3.28)
+project(WindowsHiResBT LANGUAGES C CXX)
+
+include(FetchContent)
+enable_testing()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The archive includes the reviewed AOSP codecs, MSVC shims and AVDTP simulator.
+set(LDAC_ARCHIVE "https://codeload.github.com/yariktop133/ldac-a2dp-windows/zip/b616e01a514af840e99d454051175b4a50518f54"
+    CACHE STRING "Pinned upstream ZIP URL or local file")
+set(LDAC_ARCHIVE_URL "${LDAC_ARCHIVE}")
+if(EXISTS "${LDAC_ARCHIVE}")
+    file(TO_CMAKE_PATH "${LDAC_ARCHIVE}" LDAC_ARCHIVE_URL)
+endif()
+FetchContent_Declare(ldac_base
+    URL "${LDAC_ARCHIVE_URL}"
+    URL_HASH SHA256=73dcdf3c6d0d18106f32adc56fa2ba945037be280a39cae53c270efa8f80272e
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(ldac_base)
+set_tests_properties(avdtp_tests service_tests
+    DIRECTORY "${ldac_base_BINARY_DIR}"
+    PROPERTIES DISABLED TRUE)
+
+add_library(ldac_stream STATIC src/ldac_stream.cpp)
+target_compile_features(ldac_stream PUBLIC cxx_std_17)
+target_include_directories(ldac_stream PUBLIC src)
+target_link_libraries(ldac_stream PUBLIC ldacBT_abr avdtp)
+
+add_library(sbc_stream STATIC src/sbc_stream.cpp)
+target_compile_features(sbc_stream PUBLIC cxx_std_17)
+target_include_directories(sbc_stream PUBLIC src)
+target_link_libraries(sbc_stream PUBLIC sbc_enc avdtp)
+
+set(wav_dir "${ldac_base_SOURCE_DIR}/tools/ldacenc")
+add_executable(encode tests/encode.cpp "${wav_dir}/wav.c")
+target_include_directories(encode PRIVATE "${wav_dir}")
+target_compile_definitions(encode PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(encode PRIVATE ldac_stream)
+
+set(sim_dir "${ldac_base_SOURCE_DIR}/avdtp/tests")
+add_executable(p1_protocol tests/p1_protocol.c "${sim_dir}/sim_sink.c")
+target_include_directories(p1_protocol PRIVATE "${sim_dir}")
+target_link_libraries(p1_protocol PRIVATE avdtp)
+add_test(NAME protocol COMMAND p1_protocol)
+
+add_executable(p1_stream_tests tests/p1_stream_tests.cpp)
+target_link_libraries(p1_stream_tests PRIVATE ldac_stream sbc_stream)
+add_test(NAME stream_tests COMMAND p1_stream_tests)
+
+if(MSVC)
+    foreach(proj_target IN ITEMS ldac_stream sbc_stream encode p1_protocol p1_stream_tests)
+        target_compile_options(${proj_target} PRIVATE /W4)
+    endforeach()
+endif()
+
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+add_test(NAME packets COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/p1_offline.py"
+    "$<TARGET_FILE:encode>" --project --strict-rtp)
+set(LDAC_DECODER "" CACHE FILEPATH "Optional test-only ldacdec_wav executable")
+add_test(NAME continuity COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/continuity.py"
+    "$<TARGET_FILE:encode>" "${LDAC_DECODER}")

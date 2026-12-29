@@ -1,4 +1,4 @@
-"""Exercise the pinned ldacenc CLI without playback, Bluetooth or a driver."""
+"""Verify project or upstream LDAC packets without playback or a driver."""
 
 import argparse
 import math
@@ -25,8 +25,10 @@ def fixture(path, rate, bits, samples, silence=False):
         wav.writeframes((cycle * (samples // rate + 1))[:samples * width * 2])
 
 
-def inspect_packets(data, rate, samples, quality):
-    offset = count = frames = payload = 0
+def parse_stream(data, rate, samples, mtu=679):
+    offset = count = 0
+    frames = []
+    stream_id = None
     frame_samples = 256 if rate > 48000 else 128
     ticks = set()
     while offset < len(data):
@@ -34,13 +36,16 @@ def inspect_packets(data, rate, samples, quality):
         offset += 2
         packet = data[offset:offset + size]
         offset += size
-        assert 13 < size <= 679 and len(packet) == size
-        version, pt, seq, ts, _, n = struct.unpack_from(">BBHIIB", packet)
+        assert 13 < size <= mtu and len(packet) == size
+        version, pt, seq, ts, ssrc, n = struct.unpack_from(">BBHIIB", packet)
+        if stream_id is None:
+            stream_id = ssrc
+        assert ssrc == stream_id
         assert (version, pt, seq) == (0x80, 96, count % 65536)
         assert 1 <= n <= 15
         if frames:
-            assert ts % frames == 0
-            ticks.add(ts // frames)
+            assert ts % len(frames) == 0
+            ticks.add(ts // len(frames))
         else:
             assert ts == 0
         pos = 13
@@ -49,19 +54,18 @@ def inspect_packets(data, rate, samples, quality):
             header, = struct.unpack_from(">H", packet, pos + 1)
             assert header >> 13 == (44100, 48000, 88200, 96000).index(rate)
             length = ((header >> 2) & 511) + 4
-            assert length == {"mq": 110, "sq": 220, "hq": 330}[quality]
+            assert pos + length <= size
+            frames.append(packet[pos:pos + length])
             pos += length
         assert pos == size
-        payload += size - 13
         count += 1
-        frames += n
     # The CLI pads the final input block and flushes the encoder delay.
-    assert math.ceil(samples / frame_samples) <= frames <= math.ceil(samples / frame_samples) + 1
+    assert math.ceil(samples / frame_samples) <= len(frames) <= math.ceil(samples / frame_samples) + 1
     assert ticks in ({frame_samples}, {128})
-    return count, frames, payload, ticks != {frame_samples}
+    return frames, ticks, count
 
 
-def audit(exe, folder):
+def audit(exe, folder, project):
     wav = folder / "input.wav"
     mismatches = 0
     for rate in (48000, 44100, 88200, 96000):
@@ -81,12 +85,20 @@ def audit(exe, folder):
                     tone = data
                 elif quality == "silence":
                     assert tone is not None and data != tone
-                count, frames, payload, mismatch = inspect_packets(data, rate, samples, mode)
+                frames, ticks, count = parse_stream(data, rate, samples)
+                assert {len(f) for f in frames} == {{"mq": 110, "sq": 220, "hq": 330}[mode]}
+                payload = sum(map(len, frames))
+                mismatch = ticks != {256 if rate > 48000 else 128}
                 mismatches += mismatch
-                print(rate, bits, quality, f"{samples} samples/ch, {count} packets, {frames} frames, "
+                print(rate, bits, quality, f"{samples} samples/ch, {count} packets, {len(frames)} frames, "
                       f"{payload} bytes, {elapsed:.3f}s", "RTP CLOCK DIFFERENCE" if mismatch else "OK")
                 assert elapsed < samples / rate, "Slower than real time including process startup"
-    bad = subprocess.run([exe, wav, "--mtu", "678"], capture_output=True, timeout=10)
+    bad = subprocess.run([exe, wav, "--mtu", "678", "--packets", folder / "bad.bin"],
+                         capture_output=True, timeout=10)
+    if project:
+        assert bad.returncode == 1 and b"mtu" in bad.stderr.lower()
+        print(f"{mismatches}/32 streams differ from the AOSP RTP sample clock")
+        return mismatches
     assert bad.returncode == 1 and b"ldacBT_init_handle_encode failed" in bad.stderr
     fixture(wav, 48000, 16, 48000 * 20, silence=True)
     link = subprocess.run([exe, wav, "--quality", "abr", "--link", "0:0,2:2000"],
@@ -100,11 +112,12 @@ def audit(exe, folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ldacenc", type=Path)
+    parser.add_argument("--project", action="store_true", help="Test the Windows Hi-res BT encoder.")
     parser.add_argument("--strict-rtp", action="store_true", help="Fail on any sample-clock difference.")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without -O so packet assertions are enabled.")
     with tempfile.TemporaryDirectory() as directory:
-        differences = audit(args.ldacenc.resolve(strict=True), Path(directory))
-    if differences and args.strict_rtp:
+        differences = audit(args.ldacenc.resolve(strict=True), Path(directory), args.project)
+    if differences and (args.strict_rtp or args.project):
         raise SystemExit("RTP timestamps differ from AOSP.")

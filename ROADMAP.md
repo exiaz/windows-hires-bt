@@ -1,6 +1,6 @@
 # Windows Hi-res BT · Rencana pengembangan
 
-**29 Desember 2026.** P0 parsial, P1 sedang berjalan, P2–P6 masih direncanakan. Hasil saat ini berasal dari pengujian offline. P2 fisik menunggu target lab yang aman. P5 dengan data simulasi bisa dimulai sebelum P2.
+**29 Desember 2026.** P0 parsial, P1 offline selesai, P2–P6 masih direncanakan. Hasil saat ini berasal dari pengujian offline. P2 fisik menunggu target lab yang aman. P5 dengan data simulasi bisa dimulai sebelum P2.
 
 ## P0 · Baseline dan kelayakan alat
 
@@ -27,7 +27,7 @@ Jika B belum tersedia, catat NOT RUN dan lanjutkan A/C. Hindari klaim setara ata
 
 ## P1 · Bukti offline tanpa instalasi driver
 
-**Checkpoint [audit P1](P1_AUDIT.md).** Pemilihan komponen dan P1a selesai dengan memakai CLI upstream serta fixture lokal. P1b masih terbuka karena 16/32 stream gagal strict RTP. P1c sudah menguji simulator, reconnect, fallback dan ABR secara terpisah. Uji berikutnya mencakup clock 128/256, kontinuitas saat reload dan penanganan error berulang. Jangan menyatakan P1 lulus sebelum perbedaan timestamp diselesaikan.
+**Checkpoint [audit P1](P1_AUDIT.md) — LULUS OFFLINE.** Adapter lokal `src/ldac_stream.{h,cpp}` dan `src/sbc_stream.{h,cpp}` beserta [CMakeLists.txt](CMakeLists.txt) lulus seluruh 4/4 suite CTest pada build x64 bersih (`protocol` 43 checks, `stream_tests` 3.729 checks termasuk reload/format-change/error path dan SBC 44,1/48 kHz, `packets --project --strict-rtp` 0/32 selisih clock AOSP, serta `continuity` 8/8 skenario switch/ABR dengan independent decoder `min waveform similarity >= 0,99992`). Ini membuktikan jalur codec dan packetization offline, belum membuktikan streaming Bluetooth atau driver kernel Windows.
 
 - **P1, pemilihan basis.** Tinjau kandidat Apache-2.0 yang dipin di ARCHITECTURE.md. Bandingkan jalur encoder, lokasi AVDTP, cakupan INF termasuk AVRCP, lifecycle I/O dan risiko saat uninstall. Periksa build scripts sebelum build offline. Jangan menjalankan script instalasi. Dokumentasikan bagian yang dapat dipakai ulang sebelum menulis pengganti.
 

@@ -1,3 +1,7 @@
+# Out-of-tree CMake builds and Python test cache
+/build/
+__pycache__/
+
 # Local reference installers and generated driver packages
 *.msi
 *.sys
