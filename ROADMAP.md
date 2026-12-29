@@ -11,7 +11,23 @@
 
 **Hasil** berupa matriks baseline dan daftar hambatan. P0 dianggap parsial bila ada perangkat belum tersedia. Perangkat tersebut tidak boleh diberi status lulus.
 
+### Pembanding Alternative A2DP
+
+Gunakan [hasil inspeksi REA dan kandidat source](ARCHITECTURE.md) untuk membedakan tiga jalur uji. A adalah Microsoft, B adalah Alternative A2DP resmi dengan lisensi yang berlaku, C adalah Windows Hi-res BT. Uji secara bergantian pada headset, radio, sumber, volume dan jarak yang sama. Verifikasi pemulihan binding sebelum berganti jalur. Jangan memulai [trial tujuh hari](https://www.bluetoothgoodies.com/a2dp/download/) sebelum jadwal uji siap dan instalasi disetujui.
+
+| Skenario | Data pembanding A/B/C |
+|---|---|
+| Pilih satu headset, lalu sambungkan headset kedua | Driver setiap instance sebelum dan sesudah, dampak pada headset kontrol |
+| Putar 44,1 dan 48 kHz, lalu Hi-Res bila didukung | Codec dan format yang benar-benar teramati, latency, dropout, kebutuhan reconnect |
+| Ubah kondisi radio lalu pulihkan | Perubahan bitrate dan codec, waktu pulih, notifikasi |
+| Beralih ke panggilan, sleep dan reconnect | Audio yang pulih, volume, tombol, mic, pengaturan tersimpan |
+| Restore atau uninstall | Binding Microsoft, pairing, playback dan endpoint tersisa |
+
+Jika B belum tersedia, catat NOT RUN dan lanjutkan A/C. Hindari klaim setara atau lebih baik dari B tanpa pengukuran langsung.
+
 ## P1 · Bukti offline tanpa instalasi driver
+
+- **P1, pemilihan basis.** Tinjau kandidat Apache-2.0 yang dipin di ARCHITECTURE.md. Bandingkan jalur encoder, lokasi AVDTP, cakupan INF termasuk AVRCP, lifecycle I/O dan risiko saat uninstall. Periksa build scripts sebelum build offline. Jangan menjalankan script instalasi. Dokumentasikan bagian yang dapat dipakai ulang sebelum menulis pengganti.
 
 - **P1a, pekerjaan coding pertama.** Pin sumber encoder LDAC yang ditinjau lisensinya. Buat CLI x64 kecil yang menghasilkan PCM sintetis stereo 48 kHz, meng-encode SQ lalu flush, serta melaporkan jumlah sampel, frame, byte dan waktu. Uji silence dan tone pada level rendah. Jangan putar audio otomatis.
 - **P1b.** Perluas ke empat sample rate, mode MQ/SQ/HQ, PCM 16/24-bit, input parsial, pergantian format, MTU minimum dan error encoder. Uji packetization dan perhitungan timestamp dengan referensi independen. Tambahkan SBC dengan implementasi yang lisensinya telah ditinjau.
@@ -23,7 +39,7 @@
 
 **Hambatan saat ini:** hanya ada laptop utama Axioo. USB UGREEN hitam dengan antena belum teridentifikasi dan tidak mengisolasi kernel host. Sebelum memuat driver, siapkan target terpisah yang dapat dipulihkan, jalur signing yang didukung, akses recovery dan cara mengambil crash dump. Jika VM dipilih, verifikasi isolasi dan USB passthrough terlebih dahulu. Hasil VM belum cukup untuk menyatakan kompatibilitas laptop fisik.
 
-1. Build sample driver tanpa instalasi. Tinjau INF, cakupan matching dan pemulihan. Simpan baseline binding. Uji install dan restore pada target terisolasi sebelum menambah streaming.
+1. Build sample driver tanpa instalasi. Tinjau INF, cakupan matching dan pemulihan. Simpan baseline binding. Uji kasus dua instance dengan VID/PID sama dan dua instance dengan LOCALMFG saja. Batalkan operasi jika identitas ambigu. Uji install dan restore pada target terisolasi sebelum menambah streaming.
 2. Jalankan eksperimen [binding, L2CAP dan AVDTP](ARCHITECTURE.md) untuk satu headset. Pertahankan perangkat kontrol pada driver Windows. Verifikasi koneksi dari PC dan dari headset secara terpisah.
 3. Kirim tone pendek berlevel aman melalui SBC lalu LDAC SQ pada 48 kHz bila didukung. Gunakan WH950NB lalu CAMBRIAN. Cocokkan konfigurasi yang diterima peer, paket media dan audio fisik. Uji stop dan restore.
 

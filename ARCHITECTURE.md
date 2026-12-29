@@ -9,6 +9,25 @@
 - [Windows Classic Audio](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-classic-audio) memilih codec bersama untuk A2DP. AAC tersedia di Windows 11. Membuka mic headset atau stream Communications dapat mengalihkan audio ke HFP. Kemampuan ini perlu diuji ulang ketika profile driver diganti.
 - [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview) menyediakan DDI untuk profile driver L2CAP. Dokumentasi itu belum membuktikan bahwa Windows mengizinkan pengambilalihan AVDTP per perangkat. [A2DP sideband offload](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/audio-sideband-a2dp-offload) bergantung pada controller dan jalur hardware. Jangan mengasumsikan dukungan tersebut pada MediaTek.
 
+## Dasar pengembangan dan hasil REA
+
+**29 Desember 2026.** Gunakan Alternative A2DP Driver 1.9.1.1 sebagai baseline fitur dan pembanding perilaku. Untuk implementasi, evaluasi source terbuka terlebih dahulu. [EULA Luculent §§3–4 dan addendum](https://www.bluetoothgoodies.com/a2dp/eula/) membatasi penggunaan object code, modifikasi, distribusi dan reverse engineering dengan pengecualian yang dinyatakan di sana. Komponen OSS mengikuti lisensinya masing-masing. Tidak ditemukan izin menjadikan driver proprietary sebagai source fork. Ambil kode OSS dari upstream dengan provenance yang dapat diverifikasi.
+
+| Pemeriksaan lokal tanpa eksekusi installer | Hasil dan batas bukti |
+|---|---|
+| MSI resmi, SHA-256 `791b38530605a58d784347a6d94adb962148d1dd6651c330b81ebd2ecbab05e0` | REA 6.8.0 menolak container MSI. Windows Installer dibuka read-only dan CAB dibaca dengan 7-Zip. Windows melaporkan signature MSI valid atas nama Luculent Systems, LLC. |
+| REA `inspect-pe-certificates` | Tiga executable x64 teridentifikasi sebagai aplikasi konfigurasi, installer driver dan service menurut nama file serta tabel MSI. Struktur package mendukung pemisahan tiga peran tersebut. Lokasi encoder dan mekanisme IPC vendor tidak diketahui. |
+| REA `inspect-artifact` | Kedua file `AltA2DP.sys` dikenali sebagai PE. INF membedakan x64 dan ARM64 dengan versi driver 1.9.0.1. Parser sertifikat REA mencapai batas nesting ASN.1 pada keduanya. Windows Authenticode melaporkan keduanya valid. Hasil ini tidak membuktikan kelayakan loading di kernel. |
+| INF dan PnP | INF kelas MEDIA menargetkan UUID Audio Sink 0x110B. UUID ini juga ada pada perangkat lokal. Mekanisme pemilihan satu instance oleh installer belum diuji. Jangan mengasumsikan generic match aman. |
+
+**Temuan pada Axioo.** Dalam daftar Hardware IDs A2DP, WH950NB dan CAMBRIAN hanya memiliki bentuk `UUID_LOCALMFG`. Galaxy Buds2 dan Buds3 FE berbagi VID/PID, demikian pula BLS-B21 dan ASHLEY. UUID, LOCALMFG, nama dan VID/PID tidak cukup sebagai kunci unik. Resolusi target harus memakai instance PnP saat ini, memeriksa relasi container dan meminta pemilihan ulang jika ambigu. Jangan menyimpan instance ID mentah dalam laporan publik.
+
+### Kandidat codebase
+
+1. **Prioritas evaluasi** adalah [yariktop133/ldac-a2dp-windows pada b616e01](https://github.com/yariktop133/ldac-a2dp-windows/tree/b616e01a514af840e99d454051175b4a50518f54). README, LICENSE, NOTICE dan [template INF](https://github.com/yariktop133/ldac-a2dp-windows/blob/b616e01a514af840e99d454051175b4a50518f54/driver/LdacA2dp/LdacA2dp.inx) sudah diperiksa. Proyek Apache-2.0 ini mengusulkan KMDF/ACX, AVDTP di kernel, service libldac/SBC dan ABR. Penulis melaporkan uji JBL dengan Intel. Template menargetkan ID JBL tertentu dan paket memakai test signing. Model tersebut tidak dapat langsung diterapkan ke dua kandidat LDAC lokal. Belum ada build atau verifikasi runtime lokal.
+2. [RafiMota/open-a2dp](https://github.com/RafiMota/open-a2dp) adalah pembanding rancangan dengan dukungan codec lebih luas. Periksa kematangan jalur kernel dan lisensi tiap dependency sebelum reuse. [birdybro/OpenA2DP](https://github.com/birdybro/OpenA2DP) adalah utilitas kontrol GPL-3.0 yang mengandalkan driver terpasang untuk pengaturan AltA2DP.
+3. Tentukan pilihan antara adaptasi KMDF/ACX dan rancangan di bawah setelah audit source, build offline, pemeriksaan keamanan dan eksperimen binding. Jika menggunakan source upstream, pertahankan LICENSE, NOTICE, attribution dan riwayat perubahan yang diwajibkan. Belum ada source pihak ketiga yang diimpor.
+
 ## Eksperimen penentu kelayakan
 
 | Pertanyaan | Eksperimen pada target lab | Bukti untuk melanjutkan |
