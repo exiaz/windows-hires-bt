@@ -1,0 +1,18 @@
+# Local reference installers and generated driver packages
+*.msi
+*.sys
+*.cat
+
+# Signing material and local secrets
+*.pfx
+*.p12
+*.pvk
+*.key
+.env
+.env.*
+
+# Local diagnostics
+*.etl
+*.dmp
+*.pcap
+*.pcapng

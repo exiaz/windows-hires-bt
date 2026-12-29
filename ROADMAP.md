@@ -1,0 +1,81 @@
+# Windows Hi-res BT · Rencana pengembangan
+
+**29 Desember 2026.** Semua fase implementasi berstatus **PLANNED**. Pemeriksaan awal Windows sudah dilakukan. Belum ada hasil uji audio. P0 dan P1 bisa dimulai pada laptop utama. P2 fisik menunggu target lab yang aman. P5 dengan data simulasi bisa dimulai sebelum P2.
+
+## P0 · Baseline dan kelayakan alat
+
+1. Pertahankan driver Microsoft. Catat build Windows, versi driver, status Secure Boot dan Memory Integrity, radio, endpoint, firmware dan mode multipoint. Pakai alias lokal untuk identitas perangkat.
+2. Bandingkan PnP sebelum dan sesudah USB UGREEN dipasang. Catat kelas perangkat, VID/PID dan provider driver. Jika muncul sebagai radio Bluetooth dengan stack Windows, uji sebagai radio kedua dalam sesi terpisah. Jika muncul sebagai USB Audio transmitter, catat bahwa encoding dapat terjadi di hardware dan keluarkan dari pembuktian driver A2DP. Jika belum tersedia, lanjutkan dengan MediaTek.
+3. Ambil baseline Windows untuk setiap perangkat dalam [daftar produk](PRODUCT.md). Ukur playback musik, video, audio interaktif, volume, reconnect dan latency. Catat codec yang tidak dapat diamati sebagai unknown. Jangan gunakan FiiO BR13.
+4. Verifikasi compiler, SDK, WDK dan signing secara terpisah. Catat apakah tersedia target fisik lain atau VM dengan USB passthrough eksklusif yang benar-benar mendukung dongle. Jangan menganggap VM mendukung Bluetooth hanya karena audio host terdengar.
+
+**Hasil** berupa matriks baseline dan daftar hambatan. P0 dianggap parsial bila ada perangkat belum tersedia. Perangkat tersebut tidak boleh diberi status lulus.
+
+## P1 · Bukti offline tanpa instalasi driver
+
+- **P1a, pekerjaan coding pertama.** Pin sumber encoder LDAC yang ditinjau lisensinya. Buat CLI x64 kecil yang menghasilkan PCM sintetis stereo 48 kHz, meng-encode SQ lalu flush, serta melaporkan jumlah sampel, frame, byte dan waktu. Uji silence dan tone pada level rendah. Jangan putar audio otomatis.
+- **P1b.** Perluas ke empat sample rate, mode MQ/SQ/HQ, PCM 16/24-bit, input parsial, pergantian format, MTU minimum dan error encoder. Uji packetization dan perhitungan timestamp dengan referensi independen. Tambahkan SBC dengan implementasi yang lisensinya telah ditinjau.
+- **P1c.** Simulasikan peer AVDTP dari discovery sampai close. Uji capabilities tidak lengkap, peer menolak konfigurasi, suspend, restart, queue penuh, timeout dan reconnect. Simulasikan antrean naik-turun untuk memeriksa penurunan dan pemulihan bitrate.
+
+**Lulus offline** bila build dapat diulang, semua vektor uji lolos, payload sesuai batas MTU, timestamp konsisten dengan jumlah sampel, antrean terbatas dan encode lebih cepat dari real time pada mesin uji. Catat algoritme dan toleransi untuk frame awal serta flush. Ini belum membuktikan streaming Bluetooth.
+
+## P2 · Keputusan kelayakan driver Windows
+
+**Hambatan saat ini:** hanya ada laptop utama Axioo. USB UGREEN hitam dengan antena belum teridentifikasi dan tidak mengisolasi kernel host. Sebelum memuat driver, siapkan target terpisah yang dapat dipulihkan, jalur signing yang didukung, akses recovery dan cara mengambil crash dump. Jika VM dipilih, verifikasi isolasi dan USB passthrough terlebih dahulu. Hasil VM belum cukup untuk menyatakan kompatibilitas laptop fisik.
+
+1. Build sample driver tanpa instalasi. Tinjau INF, cakupan matching dan pemulihan. Simpan baseline binding. Uji install dan restore pada target terisolasi sebelum menambah streaming.
+2. Jalankan eksperimen [binding, L2CAP dan AVDTP](ARCHITECTURE.md) untuk satu headset. Pertahankan perangkat kontrol pada driver Windows. Verifikasi koneksi dari PC dan dari headset secara terpisah.
+3. Kirim tone pendek berlevel aman melalui SBC lalu LDAC SQ pada 48 kHz bila didukung. Gunakan WH950NB lalu CAMBRIAN. Cocokkan konfigurasi yang diterima peer, paket media dan audio fisik. Uji stop dan restore.
+
+**Keputusan lanjut.** P3 memerlukan bukti satu stream LDAC fisik, isolasi per perangkat dan rollback yang berhasil. Jika hanya signaling yang berjalan, catat batasnya. Jika perlu menonaktifkan proteksi host, memakai interface privat atau mengubah semua binding, hentikan eksperimen dan tinjau desain sebelum melanjutkan. Jangan menginstal driver eksperimental di Axioo untuk melewati hambatan lab.
+
+## P3 · Audio Windows dan recovery
+
+- Hubungkan endpoint render ke service dan transport yang sudah terbukti. Mulai dengan stereo 48 kHz, lalu perluas format sesuai negosiasi. Verifikasi dua aplikasi bersamaan, mute, volume, pause/resume, pergantian output dan clock drift.
+- Uji service crash, headset mati saat playback, sleep/resume, restart Bluetooth, cabut dongle jika relevan dan pairing ulang. Lepaskan I/O yang tertunda. Jangan meneruskan buffer lama ke perangkat baru.
+- Uji kontrol AVRCP dan transisi HFP. Bandingkan dengan Windows pada kedua Galaxy Buds. Ulangi pemulihan setelah install terputus dan restart. Sediakan alat pemulihan yang independen dari tray dan service.
+
+**Lulus** bila audio sistem terdengar tanpa duplikasi, perangkat kontrol tetap berfungsi, tidak ada endpoint yatim dan restore mengembalikan playback Microsoft.
+
+## P4 · Kualitas, latency dan bitrate otomatis
+
+- **High quality.** Mulai dari SQ sebagai titik kalibrasi. Naikkan kualitas saat stabil. Turunkan lebih cepat saat terjadi antrean berlebih. Gunakan ambang pemulihan berbeda agar bitrate tidak bolak-balik.
+- **Low latency.** Cari buffer aman terkecil pada perangkat yang sama. Ukur perbedaan end-to-end terhadap High quality dan baseline. Jangan mengasumsikan MQ lebih cepat daripada HQ.
+- Uji radio pada jarak dekat, jarak pemakaian normal dan kondisi Wi-Fi sibuk. Catat jarak, mode headset, jumlah dropout, underrun dan distribusi bitrate. Ulangi dengan multipoint bila didukung.
+- Bila LDAC tetap gagal setelah adaptasi, coba SBC hanya jika didukung dan renegosiasi berhasil. Perubahan codec memicu satu event. Perpindahan driver ke Microsoft tetap tindakan eksplisit dan dapat memerlukan elevation.
+
+**Lulus** bila penurunan dan pemulihan otomatis bisa direproduksi, target nominal sesuai sample rate dan klaim latency didukung pengukuran. Jika profil Low latency belum mengurangi latency secara terukur, tandai eksperimental.
+
+## P5 · Tray dan settings
+
+Bangun dulu prototipe [UI Fluent](DESIGN.md) dengan event simulasi. Hubungkan ke service setelah P3. Uji data kosong, idle, unknown, pending, streaming, fallback, HFP, service mati dan pergantian perangkat cepat. Pastikan preferensi tidak tertukar, UI tidak memerlukan admin dan Exit tray tidak menghentikan musik.
+
+**Lulus** bila perubahan bitrate menghasilkan nol notifikasi, satu pergantian codec terkonfirmasi menghasilkan tepat satu permintaan notifikasi, serta tray dan settings menampilkan sesi yang sama. Uji aksesibilitas dan multi-monitor sesuai DESIGN.md.
+
+## P6 · Kandidat penggunaan pribadi
+
+Uji paket install, upgrade, uninstall dan rollback pada target lab. Jalankan validasi driver, HVCI, power dan stress test yang relevan. Evaluasi kembali kelayakan signing untuk laptop utama. Perubahan driver pada Axioo memerlukan keputusan instalasi tersendiri setelah hasil lab ditinjau. Verifikasi kembali seluruh matriks pada hardware tujuan sebelum menyatakan siap dipakai harian.
+
+Open-source adalah keputusan terpisah. Sebelum publikasi, pilih lisensi repository, inventaris dependency dan attribution, tinjau hak codec, nama produk, kualifikasi serta distribusi binary sesuai [catatan signing](ARCHITECTURE.md). Tidak ada rencana push otomatis.
+
+## Protokol pengukuran
+
+Angka berikut adalah **target awal**, belum menjadi hasil pengujian atau jaminan produk.
+
+| Uji | Metode yang bisa diulang | Target awal |
+|---|---|---|
+| Codec aktif | Cocokkan konfigurasi AVDTP yang diterima, frame encoder, keberadaan media dan audio yang terdengar. Gunakan indikator headset bila ada. | Tidak pernah menyatakan LDAC hanya dari preferensi atau format Windows |
+| Musik stabil | 30 menit per kombinasi utama dengan level aman, sumber lokal yang sama dan radio jarak dekat | 0 dropout terdengar dan 0 underrun yang dicatat aplikasi |
+| Latency audio | Rekam referensi fisik pemicu dan keluaran akustik headset pada satu timebase yang dikalibrasi. Ulangi minimal 30 kali per profil dan baseline. | Laporkan median, p95 dan ketidakpastian. Target Low latency lebih cepat dari HQ di luar galat alat tanpa menambah dropout. |
+| Sinkronisasi video | Rekam flash dan click serentak dari fixture lokal. Dokumentasikan frame rate kamera dan kompensasi player. | Laporkan offset A/V terpisah dari latency interaktif. Jika alat tidak ada, catat belum diukur. |
+| Recovery | 10 reconnect, 5 sleep/resume, 3 siklus install/restore di lab | Tidak ada crash, hang, perangkat kontrol berubah atau kehilangan audio persisten |
+| Discord dan meeting | Coba mic laptop dan headset secara terpisah. Catat profil sebelum, saat dan sesudah. | Tidak merusak fungsi yang ada. Optimasi panggilan bersifat tambahan. |
+
+Catat setiap kombinasi dengan format berikut. Simpan ringkasan yang sudah disamarkan. Raw trace dan dump tetap lokal.
+
+```text
+Date | Build/commit | OS | Radio/driver | Sink/firmware | Multipoint
+Source PCM | Endpoint PCM | Requested/active codec | Codec evidence
+Profile | Bitrate range | Duration | Dropouts/underruns | Latency p50/p95
+Scenario | Expected | Observed | PASS / FAIL / BLOCKED / NOT RUN | Recovery
+```
