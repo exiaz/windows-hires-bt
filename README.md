@@ -2,7 +2,7 @@
 
 Rencana pengembangan driver A2DP Source independen untuk Windows 11 x64. Tujuannya agar seluruh audio PC bisa memakai LDAC pada headset yang mendukungnya, dengan kontrol kualitas dan latency per perangkat.
 
-**Status 29 Desember 2026 · P1 offline selesai, P0.4 & P2.1 offline terverifikasi.** Adapter streaming [ldac_stream.h](src/ldac_stream.h) dan [sbc_stream.h](src/sbc_stream.h) serta resolver PnP per-instance [device_binding.h](src/device_binding.h) + CLI read-only [pnp_probe.cpp](tools/pnp_probe.cpp) lulus seluruh 5/5 suite CTest (`protocol`, `stream_tests`, `binding_tests`, `packets --strict-rtp` 0/32 selisih, dan `continuity` `>= 0,99992`). Audit P0.4 mengonfirmasi WDK dan VM lab belum terpasang. Belum ada driver project yang dibangun atau dimuat.
+**Status 29 Desember 2026 · P1 offline & P2.1 offline selesai, toolchain WDK + VirtualBox lab siap.** Adapter streaming [ldac_stream.h](src/ldac_stream.h) dan [sbc_stream.h](src/sbc_stream.h) serta resolver PnP per-instance [device_binding.h](src/device_binding.h) + CLI read-only [pnp_probe.cpp](tools/pnp_probe.cpp) lulus seluruh 5/5 suite CTest (`protocol`, `stream_tests`, `binding_tests`, `packets --strict-rtp` 0/32 selisih, dan `continuity` `>= 0,99992`). WDK `10.0.28000.2526` + VS WDK/Spectre lulus uji compile offline KMDF/ACX (`Inf2Cat` 0 error), dan `Oracle VirtualBox 7.2.24` (`D:\DevHome\vms`) + `WinDbg` sudah terpasang. Belum ada driver project yang dimuat ke host maupun guest VM.
 
 | Dokumen | Kapan digunakan |
 |---|---|

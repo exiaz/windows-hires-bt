@@ -16,12 +16,13 @@
 
 | Komponen | Hasil teramati | Dampak fase |
 |---|---|---|
-| VS Build Tools 2026 & MSVC | `18.11.12328.437`, MSVC `19.51` x64, CMake/Ninja | Siap untuk user-mode C/C++ |
-| Windows SDK | `10.0.26100.0`, `signtool.exe` tersedia | Siap untuk user-mode & `cfgmgr32` |
-| **Windows Driver Kit (WDK)** | `km\wdm.h = NONE`, `wdf\acx = NONE`, `inf2cat.exe = NONE` | **BLOCKER P2:** perlu pasang WDK untuk build offline driver KMDF/ACX |
+| VS Build Tools 2026 & MSVC | `18.11.12328.437`, MSVC `19.51` x64 (`v145`/`v180`), Spectre x86/x64 libs terpasang, CMake/Ninja | Siap untuk user-mode & kernel-mode C/C++ |
+| Windows SDK | `10.0.26100.0` dan `10.0.28000.3231` (`signtool.exe` tersedia) | Siap untuk user-mode, `cfgmgr32`, & driver |
+| Windows Driver Kit (WDK) | `10.1.28000.2526` (`km\wdm.h`, `acx\km\1.1\acx.h`, `Inf2Cat.exe`) + komponen VS `Component.Microsoft.Windows.DriverKit.BuildTools` + NuGet `8.0.1` (`D:\DevHome\deps\windows-hires-bt\nuget-cache`) | **SIAP:** uji compile offline KMDF 1.31 + ACX 1.1 (`LdacA2dp.vcxproj`, `Release|x64`, `/W4 /WX`, Spectre ON) lulus penuh (`LdacA2dp.sys`, `LdacA2dp.inf`, `ldaca2dp.cat`, `Inf2Cat` 0 error / 0 warning; tanpa instalasi) |
+| WinDbg | `Microsoft.WinDbg 1.2612.1001.0` | Siap untuk analisis crash dump (`*.dmp`) & kernel debugging VM |
 | .NET SDK | `8.0.301` dan `11.0.100` tersedia | Siap untuk prototipe UI P5 (WinUI / Fluent) |
 | Virtualization firmware | `VirtFirmware = True` (CPU mendukung virtualisasi) | Siap di tingkat hardware |
-| **Hypervisor / Lab VM** | Hyper-V (`vmms`) tidak terpasang; VirtualBox `NONE`; VMware `NONE` | **BLOCKER P2 fisik:** perlu VM dengan USB passthrough eksklusif (mis. VirtualBox/VMware + dongle USB BT) atau PC lab terpisah |
+| Hypervisor Lab | `Oracle VirtualBox 7.2.24r175303`, `Default machine folder = D:\DevHome\vms`, folder ISO `D:\DevHome\vms\iso`. `VBoxManage list usbhost` mendeteksi 3 perangkat USB host di bawah HVCI | **Hypervisor siap;** tinggal siapkan guest VM Windows 11 x64 (`D:\DevHome\vms\iso\*.iso`) dan uji USB passthrough dongle Bluetooth di dalam guest |
 
 ## 3. Matriks kolisi PnP A2DP Sink (`0x110B`)
 
@@ -46,6 +47,6 @@ Diverifikasi secara read-only melalui `pnp_probe.exe --summary --check-collision
 
 ## 4. Item P0 yang masih terbuka
 
-1. Pasang dan bandingkan PnP USB UGREEN (cek apakah muncul sebagai Bluetooth radio atau USB Audio transmitter).
-2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.).
-3. Putuskan instalasi WDK (untuk P2 build driver offline) dan penyediaan target lab terisolasi sebelum pengujian load driver P2.
+1. Pasang dan bandingkan PnP USB UGREEN (cek apakah muncul sebagai Bluetooth radio yang bisa di-passthrough ke VirtualBox atau USB Audio transmitter).
+2. Buat guest VM Windows 11 x64 di `D:\DevHome\vms` (UEFI tanpa Secure Boot di dalam guest agar `testsigning` bisa diuji terisolasi, USB 3.0 xHCI aktif, snapshot sebelum instalasi driver pertama) lalu verifikasi passthrough dongle Bluetooth di dalam guest.
+3. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.).
