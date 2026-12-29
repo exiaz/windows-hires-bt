@@ -10,7 +10,7 @@
 | OS | Windows 11 Pro x64 · Build `26300.10253` | Memenuhi syarat ACX 1.1 (`>= 22621`) |
 | Proteksi kernel | HVCI (Memory Integrity) `Running = True`; Secure Boot aktif (tercatat sebelumnya; `AccessDenied` tanpa elevation) | Pertahankan aktif |
 | Radio Bluetooth utama | MediaTek Bluetooth Adapter (`USB\VID_0E8D&PID_7961&MI_00`) · `oem7.inf` · v`1.1037.0.395` · Mediatek Inc. | Aktif (`Status = OK`) |
-| USB UGREEN hitam berantena | Tidak terpasang saat inspeksi | **NOT RUN** (perlu pembandingan PnP sebelum/sesudah dipasang) |
+| USB UGREEN hitam berantena | Dikeluarkan atas keputusan pemilik (30 Des 2026) | **SKIPPED** (fokus pada radio MediaTek `0E8D:7961`) |
 
 ## 2. Kesiapan toolchain dan target lab (P0.4)
 
@@ -22,7 +22,7 @@
 | WinDbg | `Microsoft.WinDbg 1.2612.1001.0` | Siap untuk analisis crash dump (`*.dmp`) & kernel debugging VM |
 | .NET SDK | `8.0.301` dan `11.0.100` tersedia | Siap untuk prototipe UI P5 (WinUI / Fluent) |
 | Virtualization firmware | `VirtFirmware = True` (CPU mendukung virtualisasi) | Siap di tingkat hardware |
-| Hypervisor Lab | `Oracle VirtualBox 7.2.24r175303`, `Default machine folder = D:\DevHome\vms`, folder ISO `D:\DevHome\vms\iso`. `VBoxManage list usbhost` mendeteksi 3 perangkat USB host di bawah HVCI | **Hypervisor siap;** tinggal siapkan guest VM Windows 11 x64 (`D:\DevHome\vms\iso\*.iso`) dan uji USB passthrough dongle Bluetooth di dalam guest |
+| Hypervisor Lab | `Oracle VirtualBox 7.2.24r175303`, `Default machine folder = D:\DevHome\vms`. VM `Win11-BT-Lab` sudah dibuat (`4 vCPU`, `4096 MB RAM`, `60 GB VDI`, `EFI`, `TPM 2.0`, `xHCI USB enabled`, shared folder read-only `lab-artifacts`) dengan ISO resmi Microsoft `Win11-24H2-LTSC-Eval-x64.iso` (`5.112.850.432` byte, SHA-256 `67CEC5865EAA037A72DDC633A717A10A2BED50778862267223DDB9C60EF5DA68`) | **VM siap install OS;** nyalakan Windows Feature `Windows Hypervisor Platform` (lalu restart host sekali), install OS guest, buat snapshot, lalu uji passthrough USB MediaTek `0E8D:7961` di dalam guest |
 
 ## 3. Matriks kolisi PnP A2DP Sink (`0x110B`)
 
@@ -47,6 +47,7 @@ Diverifikasi secara read-only melalui `pnp_probe.exe --summary --check-collision
 
 ## 4. Item P0 yang masih terbuka
 
-1. Pasang dan bandingkan PnP USB UGREEN (cek apakah muncul sebagai Bluetooth radio yang bisa di-passthrough ke VirtualBox atau USB Audio transmitter).
-2. Buat guest VM Windows 11 x64 di `D:\DevHome\vms` (UEFI tanpa Secure Boot di dalam guest agar `testsigning` bisa diuji terisolasi, USB 3.0 xHCI aktif, snapshot sebelum instalasi driver pertama) lalu verifikasi passthrough dongle Bluetooth di dalam guest.
+1. Nyalakan fitur Windows `Windows Hypervisor Platform` (`optionalfeatures.exe`) lalu restart host sekali agar VirtualBox 7.2 NEM berjalan mulus berdampingan dengan HVCI/WSL2.
+2. Boot `Win11-BT-Lab` di VirtualBox, selesaikan instalasi Windows 11 24H2 LTSC Eval, ambil snapshot awal (`clean-os`), aktifkan `bcdedit /set testsigning on` hanya di dalam guest, lalu uji passthrough USB MediaTek (`0E8D:7961`) lewat menu `Devices → USB`.
 3. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.).
+4. USB UGREEN diskip atas keputusan pemilik (30 Desember 2026).
