@@ -1,0 +1,124 @@
+#include "device_binding.h"
+#include "pnp_probe_win.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+void print_usage() {
+    std::fprintf(
+        stderr,
+        "Usage: pnp_probe [--summary] [--check-collisions] [--dry-run-plan N] [--save-baseline PATH]\n"
+        "Read-only Bluetooth A2DP (0x110B) PnP inspector. Performs no driver or registry writes.\n");
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    bool show_summary = false;
+    bool show_collisions = false;
+    size_t dry_run_index = 0;
+    std::string save_baseline_path;
+
+    for (int i = 1; i < argc; ++i) {
+        const char* arg = argv[i];
+        if (std::strcmp(arg, "--summary") == 0) {
+            show_summary = true;
+        } else if (std::strcmp(arg, "--check-collisions") == 0) {
+            show_collisions = true;
+        } else if (std::strcmp(arg, "--dry-run-plan") == 0) {
+            if (i + 1 >= argc) {
+                print_usage();
+                return 1;
+            }
+            const long v = std::strtol(argv[++i], nullptr, 10);
+            if (v <= 0) {
+                std::fprintf(stderr, "Error: --dry-run-plan requires a 1-based device index\n");
+                return 1;
+            }
+            dry_run_index = static_cast<size_t>(v);
+        } else if (std::strcmp(arg, "--save-baseline") == 0) {
+            if (i + 1 >= argc) {
+                print_usage();
+                return 1;
+            }
+            save_baseline_path = argv[++i];
+        } else {
+            print_usage();
+            return 1;
+        }
+    }
+
+    if (!show_summary && !show_collisions && dry_run_index == 0u && save_baseline_path.empty()) {
+        show_summary = true;
+        show_collisions = true;
+    }
+
+    std::vector<binding::PnpDeviceRecord> devices;
+    std::string error;
+    if (!binding::enumerate_a2dp_sinks_readonly(devices, error)) {
+        std::fprintf(stderr, "Error: %s\n", error.c_str());
+        return 1;
+    }
+
+    if (show_summary) {
+        std::printf("A2DP Audio Sink (0x110B) PnP instances: %zu\n", devices.size());
+        for (size_t i = 0; i < devices.size(); ++i) {
+            std::printf("  %s\n", binding::sanitize_device_summary(devices[i], i + 1u).c_str());
+        }
+    }
+
+    if (show_collisions) {
+        const auto collisions = binding::find_hardware_id_collisions(devices);
+        std::printf("Colliding Hardware IDs across 0x110B instances: %zu\n", collisions.size());
+        for (const auto& c : collisions) {
+            std::printf(
+                "  Shape=%s | SharedBy=%zu instances\n",
+                binding::classify_hardware_id_shape(c.hardware_id).c_str(),
+                c.matching_instance_ids.size());
+        }
+    }
+
+    if (dry_run_index > 0u) {
+        if (dry_run_index > devices.size()) {
+            std::fprintf(stderr, "Error: index %zu out of range (1..%zu)\n", dry_run_index, devices.size());
+            return 1;
+        }
+        const auto& target = devices[dry_run_index - 1u];
+        const binding::TargetSelector sel{target.instance_id, target.container_id};
+        const auto plan = binding::plan_switch_to_custom(devices, sel, "WindowsHiResBt");
+        std::printf(
+            "Dry-run switch plan for #%zu (%s): status=%u | prior=%s/%s | per_instance=%s | wildcard_blast_radius=%zu | colliding_hwids=%zu | %s\n",
+            dry_run_index,
+            target.friendly_name.c_str(),
+            static_cast<unsigned int>(plan.status),
+            plan.prior_service.c_str(),
+            plan.prior_inf.c_str(),
+            plan.requires_per_instance_binding ? "REQUIRED" : "no",
+            plan.wildcard_blast_radius,
+            plan.colliding_hardware_ids.size(),
+            plan.message.c_str());
+    }
+
+    if (!save_baseline_path.empty()) {
+        std::ofstream out(save_baseline_path, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            std::fprintf(stderr, "Error: cannot open '%s' for baseline write\n", save_baseline_path.c_str());
+            return 1;
+        }
+        const std::string data = binding::serialize_baseline(devices);
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+        if (!out) {
+            std::fprintf(stderr, "Error: failed writing baseline to '%s'\n", save_baseline_path.c_str());
+            return 1;
+        }
+        std::printf("Saved %zu baseline records to %s\n", devices.size(), save_baseline_path.c_str());
+    }
+
+    return 0;
+}

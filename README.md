@@ -2,13 +2,14 @@
 
 Rencana pengembangan driver A2DP Source independen untuk Windows 11 x64. Tujuannya agar seluruh audio PC bisa memakai LDAC pada headset yang mendukungnya, dengan kontrol kualitas dan latency per perangkat.
 
-**Status 29 Desember 2026 · P1 offline selesai.** Adapter streaming [ldac_stream.h](src/ldac_stream.h) dan [sbc_stream.h](src/sbc_stream.h) dibangun melalui [CMakeLists.txt](CMakeLists.txt) dengan upstream terpin. Seluruh 4/4 suite CTest lulus (`protocol`, `stream_tests`, `packets --strict-rtp` dengan 0/32 selisih RTP clock, dan `continuity` dengan independent decoder `min waveform similarity >= 0,99992`). Belum ada driver project yang dimuat atau hasil uji streaming Bluetooth.
+**Status 29 Desember 2026 · P1 offline selesai, P0.4 & P2.1 offline terverifikasi.** Adapter streaming [ldac_stream.h](src/ldac_stream.h) dan [sbc_stream.h](src/sbc_stream.h) serta resolver PnP per-instance [device_binding.h](src/device_binding.h) + CLI read-only [pnp_probe.cpp](tools/pnp_probe.cpp) lulus seluruh 5/5 suite CTest (`protocol`, `stream_tests`, `binding_tests`, `packets --strict-rtp` 0/32 selisih, dan `continuity` `>= 0,99992`). Audit P0.4 mengonfirmasi WDK dan VM lab belum terpasang. Belum ada driver project yang dibangun atau dimuat.
 
 | Dokumen | Kapan digunakan |
 |---|---|
 | [PRODUCT.md](PRODUCT.md) | Menentukan fitur, prioritas, perangkat dan batas versi pertama |
 | [DESIGN.md](DESIGN.md) | Merancang tray dan settings Windows 11 Fluent dalam bahasa Inggris |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Menilai jalur PCM, AVDTP, encoder, keamanan dan kelayakan driver |
+| [P0_BASELINE.md](P0_BASELINE.md) | Melihat baseline host Axioo, kesiapan WDK/lab dan matriks kolisi PnP `0x110B` |
 | [P1_AUDIT.md](P1_AUDIT.md) | Melihat hasil REA, keputusan adaptasi per komponen dan cara mengulang tes |
 | [ROADMAP.md](ROADMAP.md) | Menjalankan fase berikut, mencatat bukti dan menentukan kapan harus berhenti |
 
