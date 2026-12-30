@@ -11,6 +11,7 @@ namespace binding {
 inline constexpr const char* kA2dpSinkServiceUuid = "{0000110B-0000-1000-8000-00805F9B34FB}";
 inline constexpr const char* kMicrosoftA2dpService = "BthA2dp";
 inline constexpr const char* kMicrosoftA2dpInf = "microsoft_bluetooth_a2dp_src.inf";
+inline constexpr const char* kProjectService = "WindowsHiResBt";
 
 enum class BindingKind : uint8_t {
     MicrosoftInbox = 0,
@@ -85,7 +86,7 @@ struct IsolationCheckResult {
 };
 
 std::string to_upper_ascii(const std::string& text);
-bool is_a2dp_sink_instance(const PnpDeviceRecord& record) noexcept;
+bool is_a2dp_sink_instance(const PnpDeviceRecord& record);
 BindingKind classify_binding(const PnpDeviceRecord& record, const std::string& custom_service);
 
 ResolutionResult resolve_a2dp_target(
@@ -105,6 +106,12 @@ RestorePlan plan_restore_to_baseline(
     const std::vector<PnpDeviceRecord>& baseline_devices,
     const TargetSelector& selector,
     const std::string& custom_service);
+
+RestorePlan verify_switch_and_plan_restore(
+    const std::vector<PnpDeviceRecord>& baseline,
+    const std::vector<PnpDeviceRecord>& current,
+    size_t baseline_index,
+    const std::string& expected_inf);
 
 IsolationCheckResult verify_post_operation_isolation(
     const std::vector<PnpDeviceRecord>& before_devices,

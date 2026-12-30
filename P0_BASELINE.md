@@ -43,7 +43,7 @@ Diverifikasi secara read-only melalui `pnp_probe.exe --summary --check-collision
 **Kesimpulan teknis P2.1:**
 - `LOCALMFG` dipakai bersama oleh **9/9** instance, `VID:00010075/PID:A013` oleh **2** instance, dan `VID:000105D6/PID:000A` oleh **2** instance.
 - Matching INF berbasis Hardware ID + `pnputil /install` seperti upstream dilarang karena blast radius mencakup hingga seluruh 9 perangkat.
-- Modul [src/device_binding.h](src/device_binding.h), [tools/pnp_probe.cpp](tools/pnp_probe.cpp), dan [tests/p2_binding_tests.cpp](tests/p2_binding_tests.cpp) (`97 checks, 0 failures`) memeriksa resolusi per-instance/container, penolakan target ambigu/AVRCP `0x110E`, isolasi dan rencana rollback. Baseline hilang, ambigu, tidak lengkap, sudah memakai service custom atau berbeda container membatalkan rencana restore.
+- Modul [src/device_binding.h](src/device_binding.h), [tools/pnp_probe.cpp](tools/pnp_probe.cpp), dan [tests/p2_binding_tests.cpp](tests/p2_binding_tests.cpp) (`118 checks, 0 failures`) memeriksa resolusi per-instance/container, penolakan target ambigu/AVRCP `0x110E`, isolasi dan rencana rollback. Baseline hilang, ambigu, tidak lengkap, sudah memakai service custom atau berbeda container membatalkan rencana restore.
 - Sebelum memindahkan radio, gunakan `pnp_probe --save-baseline PATH` dengan path lokal baru di luar repository dan shared folder. Setelah radio kembali, gunakan `pnp_probe --verify-baseline PATH` di mesin yang sama. Exit code 0 memerlukan set instance A2DP yang sama dan tidak kosong, dengan ContainerId, service dan INF yang sama. Nama tampilan dan status koneksi tidak dibandingkan. Pemeriksaan ini tidak membuktikan playback.
 
 ## 4. Verifikasi lab VirtualBox
@@ -56,8 +56,16 @@ Diverifikasi secara read-only melalui `pnp_probe.exe --summary --check-collision
 - Saat memilih radio, cocokkan satu blok USB berdasarkan VID, PID, manufacturer dan UUID saat ini. Percobaan awal salah menargetkan kamera Sunplus karena pemisah baris. Tidak ada attach kamera di log VM. Setelah restart `VBoxSVC` saat VM mati, status kamera kembali ke `Busy` dan PnP host `OK`. Jangan gunakan status `Captured` saja sebagai bukti passthrough.
 - Dua shutdown terakhir mencapai `PoweredOff` dan proses VM keluar normal. Uji cold boot di antaranya mengonfirmasi aktivasi, test-signing, akses shared folder, 97/97 checks dan 0 node kamera atau radio host di guest. VM ditinggalkan dalam keadaan mati tanpa filter USB otomatis.
 
+### P2.2 · Uji binding per-instance di guest
+
+Build eksplisit dengan `cmake --build <build> --target p2_lab_binding`. Jalankan [p2_lab_binding.exe](tests/p2_lab_binding.cpp) tanpa argumen dari terminal Administrator di `Win11-BT-Lab`. Target ini tidak berjalan lewat CTest. Host menolak eksekusi dengan exit code 2.
+
+Tiga siklus berturut-turut lulus. Dua software device sementara memiliki Hardware ID yang sama. `DiInstallDevice` mengganti INF target dari `bthoob.inf` ke `heat.inf` lalu mengembalikannya. Kontrol tetap memakai `bthoob.inf`. Log SetupAPI mencatat perubahan hanya pada target. Setelah cleanup, tidak ada entri `SWD\WHBTLAB` termasuk phantom. Kedua INF adalah model HID bawaan Windows dengan null service. Uji ini belum membuktikan binding Bluetooth atau loading driver kernel.
+
+Untuk uji A2DP kelak, simpan baseline dengan `pnp_probe --summary --save-baseline PATH`. Setelah switch di lab, jalankan `pnp_probe --verify-switch PATH N oem42.inf` dengan indeks 1-based dari **baseline** dan nama INF terbitan yang sebenarnya. CLI memeriksa service `WindowsHiResBt`, INF target, identitas, isolasi dan keberadaan kontrol Microsoft di container lain. CLI hanya mencetak rencana restore. Setelah rollback, periksa `--verify-baseline PATH`. Status PnP present tidak membuktikan koneksi audio.
+
 ## 5. Item P0 yang masih terbuka
 
-1. Verifikasi restart langsung dari Windows guest sebelum memuat driver eksperimen. Gunakan shutdown lalu cold boot selama restart belum stabil.
+1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency. Jalur crash dump masih perlu diuji.
 2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.). Pairing guest, isolasi dua sink, install/restore driver dan streaming belum diuji.
 3. USB UGREEN diskip atas keputusan pemilik (30 Desember 2026).

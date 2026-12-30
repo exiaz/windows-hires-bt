@@ -265,6 +265,56 @@ void test_full_baseline_and_restore_guards() {
     CHECK(restore(changed).status == binding::ResolveStatus::Ambiguous);
 }
 
+void test_switch_evidence_and_restore_identity() {
+    using binding::ResolveStatus;
+    auto before = make_axioo_like_topology();
+    before[1].present = true;
+    auto after = before;
+    auto verify = [&](size_t index = 1, const char* inf = "oem42.inf") {
+        return binding::verify_switch_and_plan_restore(before, after, index, inf);
+    };
+    CHECK(verify().status != ResolveStatus::Resolved); // No actual switch.
+    after[0].service_name = binding::kProjectService;
+    CHECK(verify().status != ResolveStatus::Resolved);
+    after[0].inf_name = "OEM42.INF";
+    std::swap(after[0], after[1]); // Device order may change after rebinding.
+    const auto plan = verify();
+    CHECK(plan.status == ResolveStatus::Resolved);
+    CHECK(plan.target_instance_id == before[0].instance_id);
+    CHECK(plan.restore_inf == binding::kMicrosoftA2dpInf);
+    CHECK(plan.restore_service == binding::kMicrosoftA2dpService);
+    CHECK(verify(2).status != ResolveStatus::Resolved);
+    CHECK(verify(0).status != ResolveStatus::Resolved);
+    CHECK(verify(99).status != ResolveStatus::Resolved);
+    CHECK(verify(1, "oem43.inf").status != ResolveStatus::Resolved);
+    for (const auto* invalid : {"oem.inf", "oemX.inf", "oem1.sys", "..\\oem1.inf"}) {
+        after[1].inf_name = invalid;
+        CHECK(verify(1, invalid).status != ResolveStatus::Resolved);
+    }
+    after[1].inf_name = "oem42.inf";
+    after[1].present = false;
+    CHECK(verify().status != ResolveStatus::Resolved);
+    after[1].present = true;
+    after[0].present = false;
+    CHECK(verify().status != ResolveStatus::Resolved);
+    after[0].present = true;
+    after[0].inf_name = "oem42.inf";
+    CHECK(verify().status != ResolveStatus::Resolved);
+    after[0] = before[1];
+    after[0].container_id = before[1].container_id = before[0].container_id;
+    CHECK(verify().status != ResolveStatus::Resolved);
+
+    auto avrcp = before[4];
+    avrcp.hardware_ids = before[0].hardware_ids;
+    CHECK(!binding::is_a2dp_sink_instance(avrcp));
+    const binding::TargetSelector selector{before[0].instance_id, before[0].container_id};
+    before[0].inf_name = "unexpected.inf";
+    CHECK(binding::plan_switch_to_custom(before, selector, binding::kProjectService).status != ResolveStatus::Resolved);
+    before[0].inf_name = binding::kMicrosoftA2dpInf;
+    before[0].service_name = "Unexpected";
+    CHECK(binding::plan_switch_to_custom(before, selector, binding::kProjectService).status != ResolveStatus::Resolved);
+}
+
 } // namespace
 
 int main() {
@@ -273,6 +323,7 @@ int main() {
     test_isolation_and_independent_restore();
     test_baseline_roundtrip_and_sanitization();
     test_full_baseline_and_restore_guards();
+    test_switch_evidence_and_restore_identity();
     std::printf("p2_binding_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0 ? 1 : 0;
 }

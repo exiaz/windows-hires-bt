@@ -59,6 +59,14 @@ if(WIN32)
     add_executable(pnp_probe tools/pnp_probe.cpp src/pnp_probe_win.cpp)
     target_compile_features(pnp_probe PRIVATE cxx_std_17)
     target_link_libraries(pnp_probe PRIVATE device_binding cfgmgr32)
+
+    # Manual guest-only test. Never run PnP writes as part of CTest.
+    add_executable(p2_lab_binding EXCLUDE_FROM_ALL tests/p2_lab_binding.cpp)
+    target_compile_features(p2_lab_binding PRIVATE cxx_std_17)
+    target_link_libraries(p2_lab_binding PRIVATE swdevice setupapi newdev cfgmgr32)
+    if(MSVC)
+        target_compile_options(p2_lab_binding PRIVATE /W4)
+    endif()
 endif()
 
 if(MSVC)

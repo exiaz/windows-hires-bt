@@ -78,24 +78,22 @@ std::string to_upper_ascii(const std::string& text) {
     return out;
 }
 
-bool is_a2dp_sink_instance(const PnpDeviceRecord& record) noexcept {
-    const std::string upper_id = to_upper_ascii(record.instance_id);
-    if (upper_id.find(kA2dpSinkServiceUuid) != std::string::npos) {
-        return true;
-    }
-    for (const auto& hw : record.hardware_ids) {
-        if (to_upper_ascii(hw).find(kA2dpSinkServiceUuid) != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
+bool is_a2dp_sink_instance(const PnpDeviceRecord& record) {
+    // A hardware ID must never turn a different service's devnode into the target.
+    static const std::string prefix = std::string("BTHENUM\\") + kA2dpSinkServiceUuid;
+    const auto id = to_upper_ascii(record.instance_id);
+    if (id.rfind(prefix, 0) != 0 || id.size() <= prefix.size()) return false;
+    const auto separator = id.find('\\', prefix.size());
+    return (id[prefix.size()] == '_' || id[prefix.size()] == '\\') &&
+        separator != std::string::npos && separator + 1 < id.size() &&
+        id.find('\\', separator + 1) == std::string::npos;
 }
 
 BindingKind classify_binding(const PnpDeviceRecord& record, const std::string& custom_service) {
     if (!custom_service.empty() && equals_icase(record.service_name, custom_service)) {
         return BindingKind::CustomDriver;
     }
-    if (equals_icase(record.service_name, kMicrosoftA2dpService) ||
+    if (equals_icase(record.service_name, kMicrosoftA2dpService) &&
         equals_icase(record.inf_name, kMicrosoftA2dpInf)) {
         return BindingKind::MicrosoftInbox;
     }
@@ -223,11 +221,16 @@ SwitchPlan plan_switch_to_custom(
         return plan;
     }
 
-    if (classify_binding(resolved.device, custom_service) == BindingKind::CustomDriver) {
+    const auto prior = classify_binding(resolved.device, custom_service);
+    if (prior == BindingKind::CustomDriver) {
         plan.status = ResolveStatus::AlreadyInTargetState;
         plan.target_instance_id = resolved.device.instance_id;
         plan.target_container_id = resolved.device.container_id;
         plan.message = "Target instance is already bound to custom driver";
+        return plan;
+    }
+    if (prior != BindingKind::MicrosoftInbox || trim_ascii(resolved.device.container_id).empty()) {
+        plan.message = "Switch requires a known container and the Microsoft A2DP service and INF";
         return plan;
     }
 
@@ -413,6 +416,51 @@ IsolationCheckResult verify_post_operation_isolation(
         ? "All checked A2DP bindings match the baseline"
         : "A2DP topology or binding changed";
     return res;
+}
+
+RestorePlan verify_switch_and_plan_restore(
+    const std::vector<PnpDeviceRecord>& baseline,
+    const std::vector<PnpDeviceRecord>& current,
+    size_t baseline_index,
+    const std::string& expected_inf) {
+    RestorePlan failure;
+    const auto inf = to_upper_ascii(expected_inf);
+    if (!baseline_index || baseline_index > baseline.size() || inf.size() < 8 ||
+        inf.rfind("OEM", 0) != 0 || inf.find_first_not_of("0123456789", 3) != inf.size() - 4 ||
+        inf.compare(inf.size() - 4, 4, ".INF") != 0) {
+        failure.message = "Expected a 1-based baseline index and a published oemN.inf name";
+        return failure;
+    }
+    const auto& saved = baseline[baseline_index - 1];
+    if (!is_a2dp_sink_instance(saved) || !saved.present ||
+        classify_binding(saved, kProjectService) != BindingKind::MicrosoftInbox) {
+        failure.message = "Baseline target must be a present Microsoft A2DP sink";
+        return failure;
+    }
+    const auto isolation = verify_post_operation_isolation(baseline, current, saved.instance_id);
+    if (!isolation.isolated) {
+        failure.message = isolation.message;
+        return failure;
+    }
+    const TargetSelector selector{saved.instance_id, saved.container_id};
+    const auto target = resolve_a2dp_target(current, selector);
+    if (target.status != ResolveStatus::Resolved || !target.device.present ||
+        classify_binding(target.device, kProjectService) != BindingKind::CustomDriver ||
+        !equals_icase(target.device.inf_name, inf)) {
+        failure.message = "Target does not have the expected project service and published INF";
+        return failure;
+    }
+    for (const auto& other : baseline) {
+        if (!other.present || !is_a2dp_sink_instance(other) ||
+            equals_icase(other.container_id, saved.container_id) ||
+            classify_binding(other, kProjectService) != BindingKind::MicrosoftInbox) continue;
+        const auto control = resolve_a2dp_target(current, {other.instance_id, other.container_id});
+        if (control.status == ResolveStatus::Resolved && control.device.present) {
+            return plan_restore_to_baseline(current, baseline, selector, kProjectService);
+        }
+    }
+    failure.message = "No separate Microsoft control sink was present in both snapshots";
+    return failure;
 }
 
 std::string serialize_baseline(const std::vector<PnpDeviceRecord>& devices) {
