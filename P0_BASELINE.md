@@ -107,6 +107,29 @@ Polling Guest Control berulang sempat memicu jeda heartbeat VirtualBox NEM (puli
 
 Di user mode, [service_engine.h](src/service_engine.h) menyediakan `PcmRingBuffer` terbatas untuk profil `HighQuality`/`LowLatency`, `SessionSnapshot` + deduplikasi notifikasi codec (0 notifikasi saat koneksi awal atau perubahan bitrate ABR, tepat 1 notifikasi saat perpindahan codec aktif terkonfirmasi), serta adapter `WinDeviceDriver` (IOCP + `CM_Register_Notification`). Seluruh 13/13 CTest aktif lulus di host (`bth_state_tests` 328 checks, `service_engine_tests` 224 checks, `bth_acl` PASS). Uji regresi di `Win11-BT-Lab` (tanpa USB/jaringan/pairing) meluluskan `WhbtLab.sys` terbaru (termasuk penolakan `ERROR_NOT_READY`/`ERROR_ACCESS_DENIED` untuk IOCTL channel control baru), `p2_kmdf_tests` (143), `p2_bth_state_tests` (328), `p2_service_tests` (224), `disconnect`/`allow`, orderly removal, dan 3/3 surprise removal. Setelah restore snapshot `p2-before-async-transfer` dan shutdown ke `poweroff`, MediaTek host tetap `OK` dan baseline A2DP host cocok 9/9 (0 perubahan). Pairing headset fisik dan binding `WhbtBth.sys` tetap menunggu perangkat siap.
 
+**Lifecycle Windows Service lewat Setup (30 Desember 2026).** [p6_lab_service.ps1](tests/p6_lab_service.ps1) berjalan di guest dari snapshot `p6-before-installer` (USB dan jaringan terputus, .NET 10.0.10 disalin dari host, 1 vCPU). Build 0.1.0 berasal dari source `bbc537f`. Build 0.1.1 (SHA256 `3f9efd51…`) berisi perbaikan di [ROADMAP.md](ROADMAP.md). Hasil:
+
+| Skenario | Hasil |
+|---|---|
+| Tanpa .NET 10 | 0.1.0 `/quiet` tertahan di dialog .NET. 0.1.1 dengan `DOTNET_DISABLE_GUI_ERRORS=1` langsung keluar dengan error. Sistem tidak berubah |
+| Install baru | Service `Running`/`Automatic`, `LocalSystem`, IPC menjawab, Installed Apps dan shortcut lengkap |
+| Install gagal karena service tidak bisa start | Exit 1, rollback bersih, hanya `baseline-preinstall.tsv` yang tersisa di folder data |
+| Crash service | Restart otomatis setelah 5,6 dan 15,8 detik. Crash ketiga: SCM berhenti mencoba (sesuai konfigurasi), Setup ulang memulihkan |
+| Upgrade 0.1.0 → 0.1.1 | Exit 0 dalam 2 detik, preferensi tetap |
+| Upgrade dengan file terkunci | Exit 1, semua file kembali (hash sama), service 0.1.0 berjalan |
+| Service menerima stop tetapi tidak selesai | Exit 1 dan file tidak berubah. Jika service berhenti dalam 20 detik, Setup menyalakannya lagi. Jika lebih lama, service tertinggal `Stopped` dan log meminta pemeriksaan |
+| Service dibekukan total | SCM menandai `Stopped` setelah timeout 30 detik berulang, lalu upgrade selesai (123 detik, 46 detik pada putaran sebelumnya). Process beku tetap ada sampai bisa berjalan lagi |
+| Restart Windows | Service berjalan otomatis, preferensi tetap, tray terbuka dari entri sign-in dan tetap hidup |
+| Mode `Live` | Tetap `Live` setelah upgrade tanpa `/mode`. Wizard memilih `Live` secara default |
+| Uninstall dengan recovery record rusak | Exit 1, service dan file tetap |
+| Uninstall | Tray ditutup. Service, registry, shortcut dan folder program langsung hilang. Preferensi tetap, kecuali dengan `/remove-data` |
+| Install ulang tanpa restart | Exit 0. Setelah restart, `Uninstall.exe` baru tetap ada dan sisa `.whbt-*.removed` hilang |
+| Driver guest | Package dan binding Bluetooth identik sebelum dan sesudah |
+
+Semua fase lulus: `install` 66, `stuck` 17, `frozen` 9, `afterboot` 44 dan `final` 18 (154 checks, 0 gagal). Di host, [p6_installer.ps1](tests/p6_installer.ps1) lulus dengan 0.1.1 dan menolak 0.1.0 karena tray crash. Mode `Live` hanya diuji tanpa driver.
+
+Dengan 4 vCPU, timer guest berhenti sampai 240 detik di VirtualBox NEM. Dengan 1 vCPU masalah itu tidak muncul. Setelah uji, snapshot `p6-before-installer` dipulihkan (4 vCPU, `poweroff`), adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

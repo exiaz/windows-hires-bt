@@ -51,6 +51,16 @@ public sealed class InstallEngine
         int customSinks = 0;
         string pkgVersion = "0.1.0";
         bool hasDriver = false;
+        var existingMode = ServiceStartupMode.Simulation;
+
+        try
+        {
+            if (existing.InstallDir is not null) existingMode = ReadInstalledMode(existing.InstallDir);
+        }
+        catch
+        {
+            // Setup reports a damaged installation manifest when the upgrade starts.
+        }
 
         try
         {
@@ -129,12 +139,19 @@ public sealed class InstallEngine
             AlreadyInstalled = existing.Installed,
             ExistingInstallDir = existing.InstallDir,
             ExistingVersion = existing.Version,
+            ExistingServiceMode = existingMode,
             DetectedA2dpSinks = totalSinks,
             MicrosoftInboxSinks = msSinks,
             CustomDriverSinks = customSinks,
             DriverPackageAvailable = hasDriver,
             PackageVersion = pkgVersion,
         };
+    }
+
+    private static ServiceStartupMode ReadInstalledMode(string installDir)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(installDir, "install-manifest.json")));
+        return Enum.Parse<ServiceStartupMode>(document.RootElement.GetProperty("serviceMode").GetString()!);
     }
 
     private static HashSet<string> ReadInstalledFiles(string installDir, bool sandbox)
@@ -204,7 +221,7 @@ public sealed class InstallEngine
             log($"Target directory: {installDir}");
             log(options.Sandbox
                 ? "Mode: Isolated sandbox (no Windows Services, registry, or Driver Store changes)."
-                : $"Mode: Standard Windows installation (Service mode: {options.ServiceMode}).");
+                : "Mode: Standard Windows installation.");
 
             var manifest = ReadManifest(options.ExternalPayloadZip);
             var packaged = ReadManifest(null).Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -222,14 +239,15 @@ public sealed class InstallEngine
                 owned = ReadInstalledFiles(installDir, options.Sandbox);
                 owned.Add("Uninstall.exe");
                 owned.Add("install-manifest.json");
-                using var previous = JsonDocument.Parse(File.ReadAllBytes(installMetaPath));
-                previousMode = Enum.Parse<ServiceStartupMode>(previous.RootElement.GetProperty("serviceMode").GetString()!);
+                previousMode = ReadInstalledMode(installDir);
             }
             else if (Directory.Exists(installDir) && Directory.EnumerateFileSystemEntries(installDir)
                          .Any(path => !options.Sandbox || !string.Equals(path, programData, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new IOException("Choose an empty folder or an existing Windows Hi-res BT installation.");
             }
+            ServiceStartupMode serviceMode = options.ServiceMode ?? previousMode;
+            log($"Service mode: {serviceMode}.");
 
             progress(20, "Extracting and verifying the entire package...");
             Directory.CreateDirectory(stage);
@@ -271,7 +289,7 @@ public sealed class InstallEngine
                 installedUtc = DateTime.UtcNow.ToString("O"),
                 installDir,
                 sandbox = options.Sandbox,
-                serviceMode = options.ServiceMode.ToString(),
+                serviceMode = serviceMode.ToString(),
                 baselinePath = savedBaseline,
                 files = manifest.Files.Select(f => f.Path).ToArray(),
             };
@@ -322,7 +340,7 @@ public sealed class InstallEngine
                 {
                     progress(72, "Registering and starting WindowsHiResBtSvc...");
                     undo.Push(() => WindowsIntegration.StopWindowsService(log, delete: previousService is null));
-                    WindowsIntegration.InstallAndStartWindowsService(svcExe, options.ServiceMode, log);
+                    WindowsIntegration.InstallAndStartWindowsService(svcExe, serviceMode, log);
 
                     // Verify service responds on local Named Pipe IPC.
                     string ctlExe = Path.Combine(installDir, "whbt_ctl.exe");
@@ -493,18 +511,25 @@ public sealed class InstallEngine
             progress(75, "Removing installed application files...");
             string? selfPath = Environment.ProcessPath is not null ? Path.GetFullPath(Environment.ProcessPath) : null;
             if (options.Sandbox) files.Add("whbt-setup-last.log");
+            void RemoveOnRestart(string full)
+            {
+                // Windows can rename a running program but cannot delete it. Move it out of the folder on the same
+                // volume, so that a new installation can use the folder at once and the restart does not delete its files.
+                string parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(installDir)) ?? installDir;
+                string moved = Path.Combine(parent, $".whbt-{Guid.NewGuid():N}.removed");
+                try { File.Move(full, moved); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { moved = full; }
+                WindowsIntegration.ScheduleDeleteOnReboot(moved);
+                rebootRecommended = true;
+                log($"Scheduled {Path.GetFileName(full)} for automatic removal on next restart: {moved}");
+            }
             void RemoveInstalledFile(string file)
             {
                 string full = Path.GetFullPath(Path.Combine(installDir, file));
                 if (!File.Exists(full)) return;
                 if (string.Equals(full, selfPath, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!options.Sandbox)
-                    {
-                        WindowsIntegration.ScheduleDeleteOnReboot(full);
-                        rebootRecommended = true;
-                        log("Scheduled active Uninstall.exe for automatic removal on next restart.");
-                    }
+                    if (!options.Sandbox) RemoveOnRestart(full);
                     return;
                 }
 
@@ -514,8 +539,7 @@ public sealed class InstallEngine
                 }
                 catch (Exception ex) when (!options.Sandbox && ex is IOException or UnauthorizedAccessException)
                 {
-                    WindowsIntegration.ScheduleDeleteOnReboot(full);
-                    rebootRecommended = true;
+                    RemoveOnRestart(full);
                 }
             }
             files.Remove("whbt_driver_ctl.exe");

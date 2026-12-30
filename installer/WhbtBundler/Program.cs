@@ -41,7 +41,7 @@ static int RunBundle(string hostExeName, string srcDir, string outDir)
     var bundler = new Bundler(
         hostExeName,
         outDir,
-        BundleOptions.EnableCompression,
+        BundleOptions.None, // A framework-dependent app cannot read compressed files and stops at startup (E_FAIL).
         OSPlatform.Windows,
         Architecture.X64,
         new Version(10, 0),

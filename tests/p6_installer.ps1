@@ -1,4 +1,4 @@
-param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.0-x64.exe")
+param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.1-x64.exe")
 
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path -LiteralPath $Setup).Path
@@ -12,7 +12,11 @@ function Invoke-SandboxSetup([string]$Action, [int]$Expected = 0) {
     }
 }
 
-Invoke-SandboxSetup '/install'
+Invoke-SandboxSetup '/install /mode=live'
+$tray = Start-Process -FilePath "$root\WindowsHiResBt.exe" -ArgumentList '--demo' -PassThru
+$crashed = $tray.WaitForExit(10000)
+if (-not $crashed) { $tray.Kill(); $tray.WaitForExit() }
+if ($crashed) { throw 'The packaged tray stopped at startup.' }
 $baseline = Join-Path $root '_sandbox_data\baseline-preinstall.tsv'
 & "$root\pnp_probe.exe" --verify-baseline $baseline
 if ($LASTEXITCODE -ne 0) { throw 'The installed probe could not verify the baseline.' }
@@ -33,6 +37,9 @@ if (Get-ChildItem -LiteralPath $root -Force -Filter '.whbt-*') { throw 'Upgrade 
 Invoke-SandboxSetup '/install'
 if ((Get-Content -LiteralPath "$root\README.md" -First 1) -eq 'previous version') {
     throw 'Upgrade did not replace the previous files.'
+}
+if ((Get-Content -LiteralPath "$root\install-manifest.json" -Raw | ConvertFrom-Json).serviceMode -ne 'Live') {
+    throw 'Upgrade without /mode did not keep Live mode.'
 }
 $preserved = (Get-Content -LiteralPath $baseline -First 1) -eq 'original'
 $manifest = Join-Path $root 'install-manifest.json'
@@ -61,4 +68,4 @@ Remove-Item -LiteralPath "$root\personal.txt", "$root\driver\note.txt", $baselin
 Invoke-SandboxSetup '/install'
 Invoke-SandboxSetup '/uninstall /remove-data'
 if (Test-Path -LiteralPath $root) { throw 'Quiet uninstall recreated the sandbox or left files behind.' }
-Write-Output 'PASS: sandbox install, locked-file rollback, upgrade, data retention, invalid/missing manifest, occupied folder, clean uninstall.'
+Write-Output 'PASS: sandbox install, tray startup, locked-file rollback, upgrade, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'

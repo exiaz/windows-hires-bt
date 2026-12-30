@@ -31,8 +31,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         _options = options;
         InstallDirBox.Text = _options.InstallDir;
-        ModeSimRadio.IsChecked = _options.ServiceMode == ServiceStartupMode.Simulation;
-        ModeLiveRadio.IsChecked = _options.ServiceMode == ServiceStartupMode.Live;
         ShortcutsCheck.IsChecked = _options.CreateStartMenuShortcuts;
         AutoStartCheck.IsChecked = _options.AutoStartTray;
         StageDriverCheck.IsChecked = _options.StageDriverPackage;
@@ -72,6 +70,10 @@ public partial class MainWindow : Window
 
     private void ApplyPreflightToUi(PreflightReport report)
     {
+        bool live = (_options.ServiceMode ?? report.ExistingServiceMode) == ServiceStartupMode.Live;
+        ModeSimRadio.IsChecked = !live;
+        ModeLiveRadio.IsChecked = live;
+
         HeaderSubtitleText.Text = $"Independent Windows 11 LDAC & SBC A2DP audio suite · v{report.PackageVersion} (x64)";
         ElevationBadgeText.Text = report.IsAdministrator ? "Administrator" : "Will prompt UAC";
 
@@ -363,7 +365,7 @@ public partial class MainWindow : Window
         CompleteSummaryText.Text = result.Summary;
         CompleteDetailText.Text = !result.Success ? "Review the setup log before trying again."
             : result.RebootRecommended
-            ? "Uninstall.exe will finish removing itself automatically on the next Windows restart."
+            ? "Windows will remove the last program files on the next restart. You can install again before that."
             : "All application files, shortcuts, and service registrations were removed cleanly.";
         CompleteLogTextBox.Text = _logBuilder.ToString();
         ShowPage(WizardPage.Complete);

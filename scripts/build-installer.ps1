@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.0",
+    [string]$Version = "0.1.1",
     [string]$BuildDir = "",
     [string]$LdacArchive = "",
     [string]$OutDir = "",
@@ -145,10 +145,8 @@ function Publish-SingleFileOffline {
     & dotnet publish $ProjectPath -c Release -p:Version=$Version -p:DebugType=None -p:DebugSymbols=false -o $rawDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $ProjectPath" }
 
-    if (-not (Test-Path (Join-Path $BundlerOut "WhbtBundler.dll"))) {
-        & dotnet build $BundlerProj -c Release -o $BundlerOut
-        if ($LASTEXITCODE -ne 0) { throw "Failed building WhbtBundler helper." }
-    }
+    & dotnet build $BundlerProj -c Release -o $BundlerOut
+    if ($LASTEXITCODE -ne 0) { throw "Failed building WhbtBundler helper." }
     & dotnet (Join-Path $BundlerOut "WhbtBundler.dll") $HostExeName $rawDir $DestDir $DotnetBasePath
     if ($LASTEXITCODE -ne 0) { throw "Single-file bundling failed for $HostExeName" }
 }
