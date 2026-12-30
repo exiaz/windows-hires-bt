@@ -83,9 +83,15 @@ Pada 30 Desember 2026, snapshot offline `p2-before-kmdf-runtime` dibuat sebelum 
 
 - Build manual dengan `cmake --build <build> --target p2_lab_kmdf`. [Probe](tests/p2_lab_kmdf.cpp) mengembalikan exit 2 di host. Jalankan tanpa argumen di guest untuk memastikan read, write dan read/write ditolak, termasuk dari Administrator.
 - Uji SCM memakai executable yang sama sebagai `WindowsHiResBtSvc` dengan proses tersendiri, akun `LocalService` dan startup manual. Berikan argumen start `deny` saat SID type `NONE`, lalu `allow` saat `UNRESTRICTED`. Tunggu status Stopped dan periksa kedua exit code bernilai 0. Probe memeriksa token dan hanya menerima satu interface lab. Saat gagal, service-specific code menunjukkan nomor baris atau 10000 ditambah error Win32 untuk query.
-- Setelah perbaikan hak akses, `deny` lulus. Dua kali `allow` dan satu kali lagi setelah restart device lulus. Query, penolakan owner kedua, versi dan IOCTL salah, signaling tanpa channel, sesi lama setelah reopen dan pembatasan handle read-only diuji melalui `DeviceIoControl`. Belum ada transfer radio atau pending request kernel.
+- Setelah perbaikan hak akses, `deny` lulus. Dua kali `allow` dan satu kali lagi setelah restart device lulus. Query, penolakan owner kedua, versi dan IOCTL salah, signaling tanpa channel, sesi lama setelah reopen dan pembatasan handle read-only diuji melalui `DeviceIoControl`. Pada tahap awal ini, pengujian hanya mencakup request synchronous.
 - Setelah service dihapus dan node dilepas, driver tidak aktif. Restore snapshot dan cold boot mengonfirmasi tidak ada service, paket WhbtLab, device uji, folder instalasi atau test certificate. Probe menemukan 0 sink A2DP.
 - Setelah restore, penutupan sesi Guest Control mengalami `VERR_TIMEOUT`. Log mencatat jeda heartbeat 63 dan 74 detik. Setelah permintaan shutdown ACPI dan pause/resume, VirtualBox mencatat `PoweredOff` dan VBoxHeadless keluar tanpa hard reset. Penyebab jeda belum diketahui. MediaTek host tetap `OK`, baseline 9/9 dengan 0 perubahan.
+
+**Uji asynchronous pada 30 Desember 2026.** Snapshot `p2-before-async`, VM tanpa USB atau jaringan. Probe final menjalankan `deny` tanpa SID, lalu tiga siklus `disconnect` → `allow` dengan SID aktif dan satu `allow` setelah restart device. Mode `disconnect` memeriksa bahwa wait masih pending, melaporkan status Stopped ke SCM lalu keluar tanpa memanggil cancel atau menutup handle secara eksplisit. Sesi baru berhasil mengajukan wait dengan token 1 setiap kali.
+
+Empat run `allow` lulus. Setiap run menguji completion normal, token lama, penolakan wait kedua, pembatalan via token, 32 pembatalan `CancelIoEx`, timeout dua detik, dan 16 percobaan cancel bersamaan dengan completion. Setelah handle terakhir ditutup, I/O completion port menerima `ERROR_OPERATION_ABORTED` untuk request yang sama dengan 0 byte. Restart PnP dilakukan setelah probe berhenti. Belum diuji removal saat request pending atau cancellation transfer radio.
+
+Setelah uji async, pelepasan node dan restore `p2-before-async` berhasil. Cold boot mengonfirmasi paket, service dan certificate uji tidak tersisa. Guest Control keluar dengan kode 0. Saat shutdown, heartbeat guest sempat terputus sekitar 46 detik. Pause/resume memulihkan heartbeat dan VM mencapai `PoweredOff` tanpa hard reset. Baseline A2DP host cocok 9/9, 0 perubahan.
 
 ## 5. Item P0 yang masih terbuka
 

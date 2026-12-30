@@ -80,6 +80,24 @@ int main() {
 
     WhbtCleanup(&d, other);
     const auto first = query(d, owner);
+    for (const auto code : {WHBT_LAB_WAIT, WHBT_LAB_COMPLETE, WHBT_LAB_CANCEL}) {
+        auto validate = [&](UINT32 access, whbt::Buffer bytes, size_t output = 0) {
+            WHBT_REQUEST h{};
+            return WhbtValidate(&d.binding, owner, access, code, bytes.data(), bytes.size(), output, &h);
+        };
+        const auto valid = whbt::request(first, 0, 1);
+        CHECK(validate(rw, valid) == WhbtOk);
+        CHECK(validate(FILE_READ_DATA, valid) == WhbtDenied);
+        CHECK(validate(FILE_WRITE_DATA, valid) == WhbtDenied);
+        CHECK(validate(rw, whbt::request(first - 1, 0, 1)) == WhbtWrongSession);
+        CHECK(validate(rw, whbt::request(first)) == WhbtBadHeader);
+        CHECK(validate(rw, whbt::request(first, 0x40, 1)) == WhbtBadHeader);
+        CHECK(validate(rw, whbt::request(first, 0, 1, {1})) == WhbtBadSize);
+        CHECK(validate(rw, valid, 1) == WhbtBadSize);
+        d.binding.signal_cid = 0x40;
+        CHECK(validate(rw, valid) == WhbtNotReady);
+        d.binding.signal_cid = 0;
+    }
     reject(d, WhbtNotReady, owner, WHBT_READ_SIGNAL, whbt::request(first, 0x40));
     reject(d, WhbtNotReady, owner, WHBT_SEND_SIGNAL, whbt::request(first, 0x40, 0, {1, 2}), 0);
     reject(d, WhbtNotReady, owner, WHBT_SEND_MEDIA, whbt::request(first, 0x41, 1, {1}), 0);

@@ -10,6 +10,11 @@ WHBT_RESULT WhbtValidate(const WHBT_BINDING* binding, UINT64 file, UINT32 access
     if (!binding || !file || file != binding->owner_file || !binding->session)
         return WhbtDenied;
     switch (code) {
+    case WHBT_LAB_WAIT:
+    case WHBT_LAB_COMPLETE:
+    case WHBT_LAB_CANCEL:
+        required = FILE_READ_ACCESS | FILE_WRITE_ACCESS;
+        break;
     case WHBT_QUERY:
     case WHBT_READ_SIGNAL:
         required = FILE_READ_ACCESS;
@@ -31,7 +36,12 @@ WHBT_RESULT WhbtValidate(const WHBT_BINDING* binding, UINT64 file, UINT32 access
     if (h.size != input || h.length != input - sizeof(h) ||
         h.offset != (h.length ? sizeof(h) : 0)) return WhbtBadSize;
 
-    if (code == WHBT_QUERY) {
+    if (code == WHBT_LAB_WAIT || code == WHBT_LAB_COMPLETE || code == WHBT_LAB_CANCEL) {
+        if (h.session != binding->session) return WhbtWrongSession;
+        if (h.remote_cid || !h.token) return WhbtBadHeader;
+        if (output || h.length) return WhbtBadSize;
+        if (binding->signal_cid || binding->media_cid || binding->streaming) return WhbtNotReady;
+    } else if (code == WHBT_QUERY) {
         if (output < sizeof(WHBT_STATUS)) return WhbtBadSize;
         if (h.session || h.remote_cid || h.token || h.length) return WhbtBadHeader;
     } else {
