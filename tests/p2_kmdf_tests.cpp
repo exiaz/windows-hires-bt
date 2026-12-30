@@ -94,9 +94,64 @@ int main() {
         CHECK(validate(rw, whbt::request(first, 0x40, 1)) == WhbtBadHeader);
         CHECK(validate(rw, whbt::request(first, 0, 1, {1})) == WhbtBadSize);
         CHECK(validate(rw, valid, 1) == WhbtBadSize);
+        CHECK(validate(rw, valid, 13) == WhbtBadSize);
+        CHECK(validate(rw, valid, 14) == (code == WHBT_LAB_COMPLETE ? WhbtOk : WhbtBadSize));
+        CHECK(validate(rw, valid, WHBT_MAX_MEDIA) == (code == WHBT_LAB_COMPLETE ? WhbtOk : WhbtBadSize));
+        CHECK(validate(rw, valid, WHBT_MAX_MEDIA + 1) == WhbtBadSize);
         d.binding.signal_cid = 0x40;
         CHECK(validate(rw, valid) == WhbtNotReady);
         d.binding.signal_cid = 0;
+    }
+    {
+        auto rtp = [](size_t size) {
+            whbt::Buffer data(size, 0);
+            if (size > 0) data[0] = 0x80;
+            if (size > 1) data[1] = 96;
+            if (size > 12) data[12] = 1;
+            if (size > 13) data[13] = 0xaa;
+            return data;
+        };
+        auto validate = [&](UINT32 access, const whbt::Buffer& bytes, size_t output = 0) {
+            WHBT_REQUEST h{};
+            return WhbtValidate(&d.binding, owner, access, WHBT_LAB_TRANSFER,
+                                bytes.data(), bytes.size(), output, &h);
+        };
+        for (size_t payloadSize : {size_t(14), size_t(233), size_t(679), size_t(WHBT_MAX_MEDIA)}) {
+            const auto valid = whbt::request(first, 0, 1, rtp(payloadSize));
+            WHBT_REQUEST h{};
+            CHECK(WhbtValidate(&d.binding, owner, rw, WHBT_LAB_TRANSFER,
+                               valid.data(), valid.size(), 0, &h) == WhbtOk);
+            CHECK(h.session == first && h.token == 1 && !h.remote_cid &&
+                  h.offset == sizeof(WHBT_REQUEST) && h.length == payloadSize &&
+                  h.size == sizeof(WHBT_REQUEST) + payloadSize);
+        }
+        const auto packet = whbt::request(first, 0, 1, rtp(233));
+        CHECK(validate(FILE_READ_DATA, packet) == WhbtDenied);
+        CHECK(validate(FILE_WRITE_DATA, packet) == WhbtDenied);
+        CHECK(validate(rw, whbt::request(first - 1, 0, 1, rtp(233))) == WhbtWrongSession);
+        CHECK(validate(rw, whbt::request(first, 0, 0, rtp(233))) == WhbtBadHeader);
+        CHECK(validate(rw, whbt::request(first, 0x41, 1, rtp(233))) == WhbtBadHeader);
+        CHECK(validate(rw, whbt::request(first, 0, 1)) == WhbtBadSize);
+        CHECK(validate(rw, packet, 1) == WhbtBadSize);
+        CHECK(validate(rw, packet, 233) == WhbtBadSize);
+        CHECK(validate(rw, whbt::request(first, 0, 1, rtp(13))) == WhbtBadPacket);
+        for (size_t offset : {size_t(32), size_t(33), size_t(44)}) {
+            auto corrupt = packet;
+            corrupt[offset] ^= 0xff;
+            CHECK(validate(rw, corrupt) == WhbtBadPacket);
+        }
+        whbt::Buffer unaligned(1, 0);
+        unaligned.insert(unaligned.end(), packet.begin(), packet.end());
+        WHBT_REQUEST h{};
+        CHECK(WhbtValidate(&d.binding, owner, rw, WHBT_LAB_TRANSFER,
+                           unaligned.data() + 1, packet.size(), 0, &h) == WhbtOk);
+        CHECK(h.token == 1 && h.length == 233);
+        d.binding.media_cid = 0x41;
+        CHECK(validate(rw, packet) == WhbtNotReady);
+        d.binding.media_cid = 0;
+        d.binding.streaming = 1;
+        CHECK(validate(rw, packet) == WhbtNotReady);
+        d.binding.streaming = 0;
     }
     reject(d, WhbtNotReady, owner, WHBT_READ_SIGNAL, whbt::request(first, 0x40));
     reject(d, WhbtNotReady, owner, WHBT_SEND_SIGNAL, whbt::request(first, 0x40, 0, {1, 2}), 0);

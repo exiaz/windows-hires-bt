@@ -8,6 +8,7 @@ typedef struct LAB_CONTEXT {
     WDFTIMER timer;
     UINT64 lastToken;
     ULONGLONG deadline;
+    UINT16 pendingLength;
 } LAB_CONTEXT;
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(LAB_CONTEXT, LabContext)
 
@@ -121,8 +122,12 @@ void LabTimeout(WDFTIMER timer)
     now = KeQueryInterruptTime();
     // A callback from an earlier wait can run after the timer was restarted.
     if (ctx->state.powered) {
-        if (now >= ctx->deadline) pending = LabTake(ctx);
-        else WdfTimerStart(timer, -(LONGLONG)(ctx->deadline - now));
+        if (now >= ctx->deadline) {
+            pending = LabTake(ctx);
+            if (pending) ctx->pendingLength = 0;
+        } else {
+            WdfTimerStart(timer, -(LONGLONG)(ctx->deadline - now));
+        }
     }
     WdfSpinLockRelease(ctx->lock);
     if (pending) WdfRequestComplete(pending, STATUS_IO_TIMEOUT);
@@ -134,16 +139,17 @@ static void LabStop(WDFDEVICE device, BOOLEAN removed)
     WDFREQUEST pending;
     WdfSpinLockAcquire(ctx->lock);
     pending = LabTake(ctx);
+    ctx->pendingLength = 0;
     WhbtPowerDown(&ctx->state, removed);
     WdfSpinLockRelease(ctx->lock);
-    if (pending) WdfRequestComplete(pending, STATUS_CANCELLED);
+    WdfTimerStop(ctx->timer, TRUE);
+    if (pending) WdfRequestComplete(pending, removed ? STATUS_DEVICE_REMOVED : STATUS_CANCELLED);
 }
 
 NTSTATUS LabPowerDown(WDFDEVICE device, WDF_POWER_DEVICE_STATE target)
 {
     UNREFERENCED_PARAMETER(target);
     LabStop(device, FALSE);
-    WdfTimerStop(LabContext(device)->timer, TRUE);
     return STATUS_SUCCESS;
 }
 
@@ -166,7 +172,10 @@ void LabCreate(WDFDEVICE device, WDFREQUEST request, WDFFILEOBJECT file)
         ACCESS_MASK desired = params.Parameters.Create.SecurityContext->DesiredAccess;
         WdfSpinLockAcquire(ctx->lock);
         result = WhbtOpen(&ctx->state, (UINT64)file, desired);
-        if (result == WhbtOk) ctx->lastToken = 0;
+        if (result == WhbtOk) {
+            ctx->lastToken = 0;
+            ctx->pendingLength = 0;
+        }
         WdfSpinLockRelease(ctx->lock);
     }
     WdfRequestComplete(request, LabStatus(result));
@@ -179,6 +188,7 @@ void LabCleanup(WDFFILEOBJECT file)
     WdfSpinLockAcquire(ctx->lock);
     if (ctx->state.binding.owner_file == (UINT64)file) {
         pending = LabTake(ctx);
+        ctx->pendingLength = 0;
         WdfTimerStop(ctx->timer, FALSE);
     }
     WhbtCleanup(&ctx->state, (UINT64)file);
@@ -189,16 +199,22 @@ void LabCleanup(WDFFILEOBJECT file)
 static void LabAsync(LAB_CONTEXT* ctx, WDFFILEOBJECT file, WDFREQUEST request,
                      ULONG code, const void* buffer, size_t input, size_t output)
 {
-    WHBT_REQUEST header;
+    WHBT_REQUEST header = {0};
     WDFREQUEST pending = NULL;
     NTSTATUS completion = code == WHBT_LAB_CANCEL ? STATUS_CANCELLED : STATUS_SUCCESS;
     NTSTATUS status;
-    ULONG queued;
+    ULONG queued = 0;
+    UINT16 pendingLength = 0;
+    size_t returned = 0;
     WdfSpinLockAcquire(ctx->lock);
-    status = LabStatus(WhbtValidate(&ctx->state.binding, (UINT64)file, ctx->state.owner_access,
-                                    code, buffer, input, output, &header));
+    if (!ctx->state.powered) {
+        status = ctx->state.removed ? STATUS_DEVICE_REMOVED : STATUS_DEVICE_NOT_READY;
+    } else {
+        status = LabStatus(WhbtValidate(&ctx->state.binding, (UINT64)file, ctx->state.owner_access,
+                                        code, buffer, input, output, &header));
+    }
     if (NT_SUCCESS(status)) {
-        if (code == WHBT_LAB_WAIT) {
+        if (code == WHBT_LAB_WAIT || code == WHBT_LAB_TRANSFER) {
             WdfIoQueueGetState(ctx->waits, &queued, NULL);
             if (queued) status = STATUS_DEVICE_BUSY;
             else if (header.token <= ctx->lastToken) status = STATUS_NOT_FOUND;
@@ -206,6 +222,7 @@ static void LabAsync(LAB_CONTEXT* ctx, WDFFILEOBJECT file, WDFREQUEST request,
                 status = WdfRequestForwardToIoQueue(request, ctx->waits);
                 if (NT_SUCCESS(status)) {
                     ctx->lastToken = header.token;
+                    ctx->pendingLength = header.length;
                     ctx->deadline = KeQueryInterruptTime() + WHBT_LAB_TIMEOUT_MS * 10000ull;
                     WdfTimerStart(ctx->timer, WDF_REL_TIMEOUT_IN_MS(WHBT_LAB_TIMEOUT_MS));
                     WdfSpinLockRelease(ctx->lock);
@@ -213,17 +230,50 @@ static void LabAsync(LAB_CONTEXT* ctx, WDFFILEOBJECT file, WDFREQUEST request,
                 }
             }
         } else {
-            if (header.token == ctx->lastToken) pending = LabTake(ctx);
-            if (!pending) status = STATUS_NOT_FOUND;
-            else if (KeQueryInterruptTime() >= ctx->deadline) {
-                completion = STATUS_IO_TIMEOUT;
+            WdfIoQueueGetState(ctx->waits, &queued, NULL);
+            if (!queued || header.token != ctx->lastToken) {
                 status = STATUS_NOT_FOUND;
+            } else if (code == WHBT_LAB_COMPLETE &&
+                       ((ctx->pendingLength == 0 && output != 0) ||
+                        (ctx->pendingLength != 0 && output < ctx->pendingLength))) {
+                status = STATUS_INVALID_BUFFER_SIZE;
+            } else {
+                pending = LabTake(ctx);
+                if (!pending) {
+                    status = STATUS_NOT_FOUND;
+                } else {
+                    pendingLength = ctx->pendingLength;
+                    ctx->pendingLength = 0;
+                    WdfTimerStop(ctx->timer, FALSE);
+                    if (KeQueryInterruptTime() >= ctx->deadline) {
+                        completion = STATUS_IO_TIMEOUT;
+                        status = STATUS_NOT_FOUND;
+                    }
+                }
             }
         }
     }
     WdfSpinLockRelease(ctx->lock);
-    if (pending) WdfRequestComplete(pending, completion);
-    WdfRequestComplete(request, status);
+    if (pending) {
+        if (code == WHBT_LAB_COMPLETE && NT_SUCCESS(status) && pendingLength > 0) {
+            void* pendingInput = NULL;
+            void* replyOutput = NULL;
+            status = WdfRequestRetrieveInputBuffer(pending, sizeof(WHBT_REQUEST) + pendingLength,
+                                                   &pendingInput, NULL);
+            if (NT_SUCCESS(status)) {
+                status = WdfRequestRetrieveOutputBuffer(request, pendingLength, &replyOutput, NULL);
+            }
+            if (NT_SUCCESS(status)) {
+                RtlCopyMemory(replyOutput, (const UINT8*)pendingInput + sizeof(WHBT_REQUEST),
+                              pendingLength);
+                returned = pendingLength;
+            } else {
+                completion = STATUS_UNSUCCESSFUL;
+            }
+        }
+        WdfRequestComplete(pending, completion);
+    }
+    WdfRequestCompleteWithInformation(request, status, returned);
 }
 
 void LabControl(WDFQUEUE queue, WDFREQUEST request, size_t output, size_t input, ULONG code)
@@ -231,15 +281,18 @@ void LabControl(WDFQUEUE queue, WDFREQUEST request, size_t output, size_t input,
     LAB_CONTEXT* ctx = LabContext(WdfIoQueueGetDevice(queue));
     WDFFILEOBJECT file = WdfRequestGetFileObject(request);
     size_t returned = 0;
+    size_t retrieved = 0;
     void* buffer;
     NTSTATUS status = STATUS_ACCESS_DENIED;
     if (file && WdfRequestGetRequestorMode(request) == UserMode) {
         // Only METHOD_BUFFERED shares one system buffer for input and output.
         status = STATUS_INVALID_DEVICE_REQUEST;
         if (METHOD_FROM_CTL_CODE(code) == METHOD_BUFFERED) {
-            status = WdfRequestRetrieveInputBuffer(request, sizeof(WHBT_REQUEST), &buffer, NULL);
+            status = WdfRequestRetrieveInputBuffer(request, sizeof(WHBT_REQUEST), &buffer, &retrieved);
+            if (NT_SUCCESS(status) && retrieved < input) status = STATUS_INVALID_BUFFER_SIZE;
             if (NT_SUCCESS(status)) {
-                if (code == WHBT_LAB_WAIT || code == WHBT_LAB_COMPLETE || code == WHBT_LAB_CANCEL) {
+                if (code == WHBT_LAB_WAIT || code == WHBT_LAB_COMPLETE ||
+                    code == WHBT_LAB_CANCEL || code == WHBT_LAB_TRANSFER) {
                     LabAsync(ctx, file, request, code, buffer, input, output);
                     return;
                 }
