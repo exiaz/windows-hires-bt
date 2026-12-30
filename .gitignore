@@ -1,6 +1,8 @@
-# Out-of-tree CMake builds and Python test cache
+# Out-of-tree CMake builds, .NET UI build outputs, and Python test cache
 /build/
 __pycache__/
+ui/**/bin/
+ui/**/obj/
 
 # Local reference installers and generated driver packages
 *.msi

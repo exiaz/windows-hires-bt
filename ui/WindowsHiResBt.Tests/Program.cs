@@ -1,0 +1,209 @@
+using System.Diagnostics;
+using WindowsHiResBt.Core;
+
+int checks = 0;
+int failures = 0;
+
+void Check(bool ok, string expr, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+{
+    checks++;
+    if (!ok)
+    {
+        failures++;
+        Console.Error.WriteLine($"FAIL line {line}: {expr}");
+    }
+}
+
+// 1. Verify all 9 DESIGN.md states, exact microcopy, notification dedup, and fast device switching.
+void TestDesignStatesAndNotifications()
+{
+    var demo = new DemoServiceBackend();
+    var vm = new MainViewModel(demo);
+    var toasts = new List<UiToastEvent>();
+    vm.ToastRequested += t => toasts.Add(t);
+
+    // Streaming LDAC (initial connect -> 0 notifications).
+    demo.ApplyScenario(DemoScenario.StreamingLdac);
+    Check(vm.Refresh(), "initial refresh");
+    Check(vm.PrimaryStatusLine == "Streaming · LDAC", "streaming LDAC label");
+    Check(vm.SecondaryMetricsLine == "48 kHz · 660 kbps target · Auto", "streaming LDAC metrics");
+    Check(vm.CanControlProfile && vm.CanEditCodecPrefs && vm.IsCustomDriverBound, "custom driver controls enabled");
+    Check(toasts.Count == 0, "0 notifications on initial connect");
+
+    // ABR bitrate drop -> updates metrics, emits 0 notifications!
+    demo.ApplyScenario(DemoScenario.AbrBitrateDrop);
+    Check(vm.Refresh(), "ABR refresh");
+    Check(vm.SecondaryMetricsLine == "48 kHz · 330 kbps target · Auto", "ABR drop metrics");
+    Check(toasts.Count == 0, "0 notifications on ABR bitrate swing");
+
+    // Confirmed LDAC -> SBC fallback -> emits EXACTLY 1 notification!
+    demo.ApplyScenario(DemoScenario.FallbackLdacToSbc);
+    Check(vm.Refresh(), "fallback refresh");
+    Check(vm.PrimaryStatusLine == "Streaming · SBC", "fallback active codec");
+    Check(vm.ShowFallbackBanner && vm.FallbackReasonText.Contains("LDAC"), "fallback reason shown");
+    Check(toasts.Count == 1, "exactly 1 notification on confirmed codec switch");
+    Check(toasts[0].Title == "EDIFIER WH950NB switched from LDAC to SBC", "exact notification title");
+
+    // Subsequent refreshes must not duplicate notification.
+    Check(vm.Refresh(), "post-fallback refresh");
+    Check(toasts.Count == 1, "no duplicate notification");
+
+    // Connected Idle.
+    demo.ApplyScenario(DemoScenario.ConnectedIdle);
+    Check(vm.Refresh(), "idle refresh");
+    Check(vm.PrimaryStatusLine == "Connected · Idle", "connected idle label");
+
+    // Pending renegotiation keeps active codec visible.
+    demo.ApplyScenario(DemoScenario.PendingRenegotiation);
+    Check(vm.Refresh(), "pending refresh");
+    Check(vm.PrimaryStatusLine.StartsWith("LDAC requested · Reconnect required", StringComparison.Ordinal), "pending label");
+    Check(vm.PrimaryStatusLine.Contains("SBC"), "old active codec still visible");
+
+    // Windows default driver -> never infers AAC, disables custom profile/codec controls.
+    demo.ApplyScenario(DemoScenario.WindowsDefaultUnknown);
+    Check(vm.Refresh(), "windows default refresh");
+    Check(vm.PrimaryStatusLine == "Windows default · Active codec unknown", "unknown codec label");
+    Check(!vm.CanControlProfile && !vm.CanEditCodecPrefs && vm.IsWindowsDefaultBound, "controls disabled on MS driver");
+    Check(toasts.Count == 1, "0 notifications on device switch");
+
+    // HFP call active -> explicit Hands-free explanation.
+    demo.ApplyScenario(DemoScenario.HfpCallActive);
+    Check(vm.Refresh(), "HFP refresh");
+    Check(vm.PrimaryStatusLine == "Hands-free audio active", "HFP label");
+    Check(vm.ShowHfpBanner && vm.SecondaryMetricsLine.Contains("call ends"), "HFP explanation");
+
+    // Empty state -> clears previous session metrics.
+    demo.ApplyScenario(DemoScenario.NoBluetoothDevice);
+    Check(vm.Refresh(), "empty refresh");
+    Check(vm.ShowEmptyState && vm.PrimaryStatusLine == "No Bluetooth audio device connected", "empty state label");
+
+    // Service unavailable -> stops stale live metrics, clears snapshot.
+    demo.ApplyScenario(DemoScenario.StreamingLdac);
+    Check(vm.Refresh(), "back to streaming");
+    demo.ApplyScenario(DemoScenario.ServiceUnavailable);
+    Check(!vm.Refresh(), "service offline returns false");
+    Check(!vm.ServiceAvailable && vm.CurrentSnapshot is null, "stale snapshot cleared on offline");
+    Check(vm.PrimaryStatusLine == "Audio service unavailable", "service unavailable label");
+
+    // Fast device switching cancels dirty edits and preserves per-device preferences!
+    demo.ApplyScenario(DemoScenario.StreamingLdac);
+    Check(vm.Refresh(), "restore streaming");
+    Check(vm.SetProfileImmediate(ListeningProfile.LowLatency), "immediate profile switch");
+    Check(vm.IsLowLatencySelected, "WH950NB is LowLatency");
+    vm.DraftCodec = CodecChoice.SbcDualChannel;
+    Check(vm.HasUnsavedChanges, "draft marked dirty");
+
+    // Switch to Galaxy Buds -> dirty draft cancels, WH950NB profile stays preserved when switching back.
+    Check(vm.SelectDevice("dev_sim_buds"), "switch to buds");
+    Check(!vm.HasUnsavedChanges, "dirty edits cancelled on device switch");
+    Check(vm.IsHighQualitySelected, "buds kept own HighQuality profile");
+    Check(vm.SelectDevice("dev_sim_wh950nb"), "switch back to WH950NB");
+    Check(vm.IsLowLatencySelected && vm.DraftCodec == CodecChoice.Ldac, "WH950NB prefs preserved and unapplied draft discarded");
+
+    // Diagnostics preview contains redacted header.
+    string diag = vm.GetRedactedDiagnosticsPreview();
+    Check(diag.Contains("Redacted", StringComparison.OrdinalIgnoreCase), "redacted diagnostics preview");
+}
+
+// 2. Live cross-language C# NamedPipeServiceBackend <-> C++ whbt_svc.exe interop test!
+void TestLiveCppIpcInterop(string svcExePath)
+{
+    string pipeShort = $"WhbtUiInterop_{Environment.ProcessId}";
+    string pipeFull = $@"\\.\pipe\{pipeShort}";
+
+    using var proc = Process.Start(new ProcessStartInfo
+    {
+        FileName = svcExePath,
+        Arguments = $"--console --sim --no-persist --pipe {pipeFull}",
+        UseShellExecute = false,
+        CreateNoWindow = true,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+    });
+    Check(proc is not null, "started whbt_svc.exe");
+    if (proc is null) return;
+
+    try
+    {
+        var backend = new NamedPipeServiceBackend(pipeShort, timeoutMs: 2000);
+        var vm = new MainViewModel(backend);
+        var toasts = new List<UiToastEvent>();
+        vm.ToastRequested += t => toasts.Add(t);
+
+        bool connectedStreaming = false;
+        for (int i = 0; i < 60; i++)
+        {
+            if (vm.Refresh() &&
+                vm.CurrentSnapshot is { State: ConnectionState.Streaming, ActiveCodec: A2dpCodec.Ldac, HasLastGood: true })
+            {
+                connectedStreaming = true;
+                break;
+            }
+            Thread.Sleep(50);
+        }
+        Check(connectedStreaming, "C# client received live Streaming LDAC snapshot from C++ whbt_svc");
+        Check(vm.Devices.Count == 2, "C# parsed 2 DeviceEntry records from C++ ListDevices");
+        Check(vm.CurrentSnapshot?.PeerSupportsAac == true && vm.CurrentSnapshot?.PeerDelay100Us == 1500, "C# parsed PeerCapabilities and 150ms delay report");
+        Check(toasts.Count == 0, "0 notifications on live connect");
+
+        // Immediate profile switch over Named Pipe IPC.
+        Check(vm.SetProfileImmediate(ListeningProfile.LowLatency), "C# SetProfile LowLatency -> C++");
+        Check(vm.IsLowLatencySelected, "C++ confirmed LowLatency profile");
+
+        // Switch LDAC -> SBC Dual Channel (XQ 492 kbps) via C# SetPreferences + Reconnect.
+        vm.DraftCodec = CodecChoice.SbcDualChannel;
+        Check(vm.ApplyCodecPreferences(renegotiateNow: true), "C# SetPreferences SBC-XQ -> C++");
+
+        bool sbcActive = false;
+        for (int i = 0; i < 60; i++)
+        {
+            if (vm.Refresh() &&
+                vm.CurrentSnapshot is { State: ConnectionState.Streaming, ActiveCodec: A2dpCodec.Sbc })
+            {
+                sbcActive = true;
+                break;
+            }
+            Thread.Sleep(50);
+        }
+        Check(sbcActive, "C++ renegotiated to SBC-XQ and reported back to C#");
+        Check(vm.CurrentSnapshot?.TargetBitrateKbps == 492, "C# read 492 kbps SBC-XQ target bitrate");
+        Check(toasts.Count == 1 && toasts[0].Title.Contains("LDAC to SBC"), "C# received exactly 1 deduplicated LDAC->SBC toast");
+
+        // Rollback to last working LDAC config over IPC.
+        Check(vm.RollbackLastGood(), "C# RollbackLastGood -> C++");
+        bool ldacBack = false;
+        for (int i = 0; i < 60; i++)
+        {
+            if (vm.Refresh() &&
+                vm.CurrentSnapshot is { State: ConnectionState.Streaming, ActiveCodec: A2dpCodec.Ldac })
+            {
+                ldacBack = true;
+                break;
+            }
+            Thread.Sleep(50);
+        }
+        Check(ldacBack, "C++ rolled back to LDAC cleanly");
+
+        // Redacted diagnostics text over IPC.
+        string diag = vm.GetRedactedDiagnosticsPreview();
+        Check(diag.Contains("Sink #1") && !diag.Contains("SIM_WH950NB_01"), "C# received redacted diagnostics from C++");
+    }
+    finally
+    {
+        if (!proc.HasExited)
+        {
+            proc.Kill(entireProcessTree: true);
+            proc.WaitForExit(3000);
+        }
+    }
+}
+
+TestDesignStatesAndNotifications();
+
+if (args.Length >= 1 && File.Exists(args[0]))
+{
+    TestLiveCppIpcInterop(args[0]);
+}
+
+Console.WriteLine($"WindowsHiResBt.Tests: {checks} checks, {failures} failures");
+return failures != 0 ? 1 : 0;

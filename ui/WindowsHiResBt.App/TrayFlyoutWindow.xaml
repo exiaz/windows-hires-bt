@@ -1,0 +1,213 @@
+<Window x:Class="WindowsHiResBt.App.TrayFlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Windows Hi-res BT"
+        Width="348"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        ShowInTaskbar="False"
+        Topmost="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        PreviewKeyDown="OnPreviewKeyDown"
+        Deactivated="OnDeactivated">
+    <Border Padding="16"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel>
+            <!-- Top header row: active device + chevron to expand device list -->
+            <Button x:Name="DevicePickerButton"
+                    HorizontalContentAlignment="Stretch"
+                    Padding="8,6"
+                    Margin="-8,-6,-8,8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnToggleDevicePicker"
+                    AutomationProperties.Name="Switch inspected Bluetooth audio device">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock FontFamily="Segoe Fluent Icons"
+                               Text="&#xE7F6;"
+                               FontSize="16"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"/>
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding HeaderDeviceName}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2"
+                               FontFamily="Segoe Fluent Icons"
+                               Text="&#xE76C;"
+                               FontSize="12"
+                               Opacity="0.75"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0"/>
+                </Grid>
+            </Button>
+
+            <!-- Collapsible inline device list (changing selection never alters Windows default output) -->
+            <Border x:Name="DeviceListPanel"
+                    Visibility="Collapsed"
+                    Margin="0,0,0,12"
+                    Padding="8"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                <StackPanel>
+                    <TextBlock Text="Inspect device (does not change Windows default output)"
+                               FontSize="11"
+                               Opacity="0.75"
+                               TextWrapping="Wrap"
+                               Margin="2,0,2,6"/>
+                    <ListBox x:Name="FlyoutDeviceList"
+                             ItemsSource="{Binding Devices}"
+                             MaxHeight="132"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             SelectionChanged="OnDeviceSelected"
+                             AutomationProperties.Name="Bluetooth audio devices">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,3">
+                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
+                                    <TextBlock FontSize="11" Opacity="0.75">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Windows default driver"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding BindingKind}" Value="CustomDriver">
+                                                        <Setter Property="Text" Value="Windows Hi-res BT driver"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Content="Open Windows sound settings"
+                            HorizontalAlignment="Left"
+                            Margin="0,6,0,0"
+                            Padding="8,4"
+                            FontSize="12"
+                            Click="OnOpenSoundSettings"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Primary status + live tabular metrics (screen reader LiveSetting=Off avoids ABR spam) -->
+            <StackPanel Margin="0,0,0,12">
+                <TextBlock Text="{Binding PrimaryStatusLine}"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Off"/>
+                <TextBlock Text="{Binding SecondaryMetricsLine}"
+                           FontSize="12.5"
+                           Opacity="0.82"
+                           Margin="0,3,0,0"
+                           TextWrapping="Wrap"
+                           Typography.NumeralAlignment="Tabular"
+                           AutomationProperties.LiveSetting="Off"/>
+                <TextBlock Text="{Binding MonitoredEndpointLine}"
+                           FontSize="11.5"
+                           Opacity="0.65"
+                           Margin="0,5,0,0"
+                           TextTrimming="CharacterEllipsis"
+                           AutomationProperties.LiveSetting="Off"/>
+            </StackPanel>
+
+            <!-- Listening profile segmented buttons (immediate apply, disabled on Microsoft default) -->
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <ToggleButton x:Name="HighQualityBtn"
+                              Grid.Column="0"
+                              Content="High quality"
+                              Padding="10,7"
+                              IsEnabled="{Binding CanControlProfile}"
+                              IsChecked="{Binding IsHighQualitySelected, Mode=OneWay}"
+                              Click="OnSelectHighQuality"
+                              AutomationProperties.Name="High quality listening profile"/>
+                <ToggleButton x:Name="LowLatencyBtn"
+                              Grid.Column="2"
+                              Content="Low latency"
+                              Padding="10,7"
+                              IsEnabled="{Binding CanControlProfile}"
+                              IsChecked="{Binding IsLowLatencySelected, Mode=OneWay}"
+                              Click="OnSelectLowLatency"
+                              AutomationProperties.Name="Low latency listening profile"/>
+            </Grid>
+
+            <!-- Empty-state / Offline quick actions -->
+            <Button Content="Open Bluetooth settings"
+                    Margin="0,0,0,10"
+                    Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVis}}"
+                    Click="OnOpenBluetoothSettings"/>
+
+            <StackPanel Orientation="Horizontal"
+                        Margin="0,0,0,10">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ServiceAvailable}" Value="False">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Button Content="Retry"
+                        MinWidth="84"
+                        Margin="0,0,8,0"
+                        Click="OnRetryService"/>
+                <Button Content="Open Windows sound settings"
+                        Click="OnOpenSoundSettings"/>
+            </StackPanel>
+
+            <Separator Margin="0,0,0,8"/>
+
+            <!-- Footer row: Device settings > -->
+            <Button HorizontalContentAlignment="Stretch"
+                    Padding="8,7"
+                    Margin="-8,0,-8,-6"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnOpenDeviceSettings"
+                    AutomationProperties.Name="Open device settings">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock FontFamily="Segoe Fluent Icons"
+                               Text="&#xE713;"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"/>
+                    <TextBlock Grid.Column="1"
+                               Text="Device settings"
+                               FontSize="13.5"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2"
+                               FontFamily="Segoe Fluent Icons"
+                               Text="&#xE76C;"
+                               FontSize="12"
+                               Opacity="0.75"
+                               VerticalAlignment="Center"/>
+                </Grid>
+            </Button>
+        </StackPanel>
+    </Border>
+</Window>

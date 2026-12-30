@@ -1,0 +1,242 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using WindowsHiResBt.App.Win32;
+using WindowsHiResBt.Core;
+
+namespace WindowsHiResBt.App;
+
+public partial class App : Application
+{
+    private TrayIconHost? _tray;
+    private MainViewModel? _vm;
+    private DemoServiceBackend? _demoBackend;
+    private TrayFlyoutWindow? _flyout;
+    private SettingsWindow? _settings;
+    private DispatcherTimer? _pollTimer;
+    private IntPtr _priorForeground = IntPtr.Zero;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        bool demoMode = false;
+        bool openSettings = false;
+        bool openFlyout = false;
+        string pipeName = NamedPipeServiceBackend.DefaultPipeShortName;
+
+        for (int i = 0; i < e.Args.Length; i++)
+        {
+            string arg = e.Args[i];
+            if (arg.Equals("--demo", StringComparison.OrdinalIgnoreCase))
+            {
+                demoMode = true;
+            }
+            else if (arg.Equals("--open-settings", StringComparison.OrdinalIgnoreCase))
+            {
+                openSettings = true;
+            }
+            else if (arg.Equals("--open-flyout", StringComparison.OrdinalIgnoreCase))
+            {
+                openFlyout = true;
+            }
+            else if (arg.Equals("--pipe", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+            {
+                pipeName = e.Args[++i];
+            }
+        }
+
+        IServiceBackend backend;
+        if (demoMode)
+        {
+            _demoBackend = new DemoServiceBackend();
+            backend = _demoBackend;
+        }
+        else
+        {
+            backend = new NamedPipeServiceBackend(pipeName);
+        }
+
+        _vm = new MainViewModel(backend);
+        _vm.ToastRequested += OnToastRequested;
+        _vm.Refresh();
+
+        _tray = new TrayIconHost();
+        _tray.LeftClick += OnTrayLeftClick;
+        _tray.RightClick += OnTrayRightClick;
+        SyncTrayIcon();
+
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
+        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _pollTimer.Tick += (_, _) =>
+        {
+            _vm?.Refresh();
+            SyncTrayIcon();
+        };
+        _pollTimer.Start();
+
+        if (openSettings)
+        {
+            ShowSettings();
+        }
+        else if (openFlyout)
+        {
+            ShowFlyout();
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        _pollTimer?.Stop();
+        _tray?.Dispose();
+        // Exiting tray intentionally leaves WindowsHiResBtSvc running (DESIGN.md).
+        base.OnExit(e);
+    }
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            SyncTrayIcon();
+            if (_flyout is { IsVisible: true }) FluentWindowHelper.ApplyWindows11Chrome(_flyout, transientAcrylic: true);
+            if (_settings is { IsVisible: true }) FluentWindowHelper.ApplyWindows11Chrome(_settings, transientAcrylic: false);
+        });
+    }
+
+    private void SyncTrayIcon()
+    {
+        if (_tray is null || _vm is null) return;
+        bool streaming = _vm.ServiceAvailable &&
+                         _vm.CurrentSnapshot?.State == ConnectionState.Streaming &&
+                         _vm.CurrentSnapshot.ActiveCodec != A2dpCodec.None;
+        _tray.UpdateStatus(_vm.TrayTooltip, streaming);
+    }
+
+    private void OnToastRequested(UiToastEvent toast)
+    {
+        Dispatcher.Invoke(() => _tray?.ShowNotification(toast.Title, toast.Body));
+    }
+
+    private void OnTrayLeftClick()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (_flyout is { IsVisible: true })
+            {
+                DismissFlyout(restoreFocus: true);
+            }
+            else
+            {
+                ShowFlyout();
+            }
+        });
+    }
+
+    private void OnTrayRightClick()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var menu = new ContextMenu();
+            var openSettings = new MenuItem { Header = "Open settings" };
+            openSettings.Click += (_, _) => ShowSettings();
+            menu.Items.Add(openSettings);
+
+            if (_demoBackend is not null)
+            {
+                var demoMenu = new MenuItem { Header = "Demo scenarios" };
+                foreach (DemoScenario sc in Enum.GetValues<DemoScenario>())
+                {
+                    var item = new MenuItem { Header = sc.ToString() };
+                    item.Click += (_, _) =>
+                    {
+                        _demoBackend.ApplyScenario(sc);
+                        _vm?.Refresh();
+                        SyncTrayIcon();
+                    };
+                    demoMenu.Items.Add(item);
+                }
+                menu.Items.Add(demoMenu);
+            }
+
+            menu.Items.Add(new Separator());
+            var exitItem = new MenuItem { Header = "Exit tray" };
+            exitItem.Click += (_, _) => Shutdown();
+            menu.Items.Add(exitItem);
+            menu.IsOpen = true;
+        });
+    }
+
+    public void ShowFlyout()
+    {
+        if (_vm is null || _tray is null) return;
+        _priorForeground = FluentWindowHelper.CaptureForegroundWindow();
+        _vm.Refresh();
+        SyncTrayIcon();
+
+        if (_flyout is null)
+        {
+            _flyout = new TrayFlyoutWindow(_vm, ShowSettings, () => DismissFlyout(restoreFocus: true));
+        }
+
+        _flyout.UpdateLayout();
+        double width = _flyout.Width > 0 ? _flyout.Width : 344;
+        double height = _flyout.ActualHeight > 0 ? _flyout.ActualHeight : 260;
+        _tray.PositionFlyoutWindow(_flyout, width, height);
+        _flyout.Show();
+        FluentWindowHelper.ApplyWindows11Chrome(_flyout, transientAcrylic: true);
+        _flyout.UpdateLayout();
+        _tray.PositionFlyoutWindow(_flyout, _flyout.ActualWidth > 0 ? _flyout.ActualWidth : width,
+                                   _flyout.ActualHeight > 0 ? _flyout.ActualHeight : height);
+        _flyout.Activate();
+    }
+
+    public void DismissFlyout(bool restoreFocus)
+    {
+        if (_flyout is { IsVisible: true })
+        {
+            _flyout.Hide();
+            if (restoreFocus && _priorForeground != IntPtr.Zero)
+            {
+                FluentWindowHelper.RestoreForegroundWindow(_priorForeground);
+                _priorForeground = IntPtr.Zero;
+            }
+        }
+    }
+
+    public void ShowSettings()
+    {
+        if (_vm is null) return;
+        DismissFlyout(restoreFocus: false);
+        _vm.Refresh();
+
+        if (_settings is null)
+        {
+            _settings = new SettingsWindow(_vm, _demoBackend);
+            _settings.Closed += (_, _) => _settings = null;
+            _settings.Show();
+            FluentWindowHelper.ApplyWindows11Chrome(_settings, transientAcrylic: false);
+        }
+        else
+        {
+            if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
+            _settings.Show();
+            _settings.Activate();
+        }
+    }
+
+    public static void LaunchSettingsUri(string uri)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell launch errors on restricted environments.
+        }
+    }
+}
