@@ -14,4 +14,7 @@ bool enumerate_a2dp_sinks_readonly(
     std::vector<PnpDeviceRecord>& out_devices,
     std::string& error);
 
+// Sets `connected` for each sink that has a live link to this PC now.
+void mark_connected_sinks(std::vector<PnpDeviceRecord>& devices);
+
 } // namespace binding

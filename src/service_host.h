@@ -102,6 +102,8 @@ private:
     a2dp::L2capLink::Time retry_audio_at_{};
     bool power_suspended_ = false;
     bool driver_attached_ = false;
+    static constexpr unsigned kMaxOpenTries = 3;
+    unsigned open_tries_ = 0; // Remaining automatic tries to open the A2DP link.
 
     std::unique_ptr<SimContext> sim_;
     std::unique_ptr<WinDeviceDriver> win_driver_;

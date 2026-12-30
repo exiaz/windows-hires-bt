@@ -105,7 +105,7 @@ if(WIN32)
         "${sim_dir}/sim_sink.c")
     target_compile_features(whbt_host PUBLIC cxx_std_17)
     target_include_directories(whbt_host PUBLIC src PRIVATE "${sim_dir}")
-    target_link_libraries(whbt_host PUBLIC whbt_service device_binding advapi32 cfgmgr32 ole32 avrt wintrust)
+    target_link_libraries(whbt_host PUBLIC whbt_service device_binding advapi32 bthprops cfgmgr32 ole32 avrt wintrust)
 
     add_executable(whbt_svc tools/whbt_svc.cpp)
     target_link_libraries(whbt_svc PRIVATE whbt_host)
@@ -150,7 +150,7 @@ if(WIN32)
 
     add_executable(pnp_probe tools/pnp_probe.cpp src/pnp_probe_win.cpp)
     target_compile_features(pnp_probe PRIVATE cxx_std_17)
-    target_link_libraries(pnp_probe PRIVATE device_binding cfgmgr32)
+    target_link_libraries(pnp_probe PRIVATE device_binding bthprops cfgmgr32)
 
     # Manual guest-only test. Never run PnP writes as part of CTest.
     add_executable(p2_lab_binding EXCLUDE_FROM_ALL tests/p2_lab_binding.cpp)

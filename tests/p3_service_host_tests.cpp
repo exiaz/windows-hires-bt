@@ -347,6 +347,19 @@ void test_service_host_sim_e2e_ipc_and_persistence() {
         }
         CHECK(resumed);
 
+        // The user command connects a headset that left. It does not only renegotiate a live stream.
+        CHECK(client.sim_control(whbt::IpcSimAction::DisconnectSink, st));
+        CHECK(client.get_status(status, st));
+        CHECK(status.state == static_cast<uint8_t>(whbt::ConnectionState::Disconnected));
+        CHECK(client.reconnect("", st));
+        bool reconnected = false;
+        for (int i = 0; i < 150 && !reconnected; ++i) {
+            reconnected = client.get_status(status, st) &&
+                status.state == static_cast<uint8_t>(whbt::ConnectionState::Streaming);
+            if (!reconnected) std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        CHECK(reconnected);
+
         // Select Microsoft control device -> shows WindowsDefault with unknown/none active codec,
         // without touching target_key's saved preferences.
         CHECK(client.select_device(control_key, st));

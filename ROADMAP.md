@@ -101,7 +101,7 @@ Bangun dulu prototipe [UI Fluent](DESIGN.md) dengan event simulasi. Hubungkan ke
 
 **Checkpoint paket installer & recovery standalone (30 Desember 2026) — LULUS SANDBOX OFFLINE.** [WindowsHiResBt.Setup](installer/WindowsHiResBt.Setup/MainWindow.xaml.cs) dan [scripts/build-installer.ps1](scripts/build-installer.ps1) membangun installer + uninstaller Windows 11 Fluent single-file `dist\WindowsHiResBtSetup-0.1.0-x64.exe` (`2,77 MB`, 100% offline via [WhbtBundler](installer/WhbtBundler/Program.cs)) dengan verifikasi SHA-256 `payload.zip`, penyimpanan baseline PnP read-only pra-instalasi, registrasi `WindowsHiResBtSvc` (`SERVICE_SID_TYPE_UNRESTRICTED`, mode `Simulation` atau `Live`), entri Installed Apps (`Uninstall.exe`), serta utilitas kontrol & pemulihan driver per-instance standalone [whbt_driver_ctl](tools/whbt_driver_ctl.cpp) (`driver_ctl_tests` 33/33 checks, guard Secure Boot / Test Signing, terhubung ke tombol `Switch driver` / `Restore Windows driver` di UI). Uji E2E `/install /sandbox /quiet` → jalankan `whbt_svc` + `whbt_ctl` + single-file `WindowsHiResBt.exe` → `/uninstall /sandbox /quiet` (`0` sisa file) → launch GUI interaktif lulus di host dengan baseline Bluetooth tetap 9/9 (0 perubahan). Uji install/upgrade/uninstall penuh dengan driver aktif dan headset fisik tetap dilakukan di lab `Win11-BT-Lab`.
 
-**Uji service nyata di `Win11-BT-Lab` (30 Desember 2026) — LULUS DENGAN 0.1.1 SAMPAI 0.1.4.** [p6_lab_service.ps1](tests/p6_lab_service.ps1) menjalankan Setup `/quiet` asli 0.1.0 → 0.1.1 tanpa binding driver. Hasil dan batas uji ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket 0.1.0. Empat masalahnya diperbaiki di 0.1.1:
+**Uji service nyata di `Win11-BT-Lab` (30 Desember 2026) — LULUS DENGAN 0.1.1 SAMPAI 0.1.5.** [p6_lab_service.ps1](tests/p6_lab_service.ps1) menjalankan Setup `/quiet` asli 0.1.0 → 0.1.1 tanpa binding driver. Hasil dan batas uji ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket 0.1.0. Empat masalahnya diperbaiki di 0.1.1:
 
 1. **Tray `WindowsHiResBt.exe` hasil Setup selalu crash saat start** (`COMException 0x80004005`). Bundle framework-dependent tidak bisa membaca file terkompresi, jadi [WhbtBundler](installer/WhbtBundler/Program.cs) kini memakai `BundleOptions.None`. Klaim "single-file `WindowsHiResBt.exe` lulus" di atas tidak berlaku untuk 0.1.0.
 2. **Install ulang setelah uninstall ditolak sampai Windows di-restart.** Uninstaller kini memindahkan `Uninstall.exe` yang sedang berjalan ke `.whbt-*.removed` di folder induk. Windows menghapus file itu saat restart.
@@ -113,6 +113,16 @@ Versi 0.1.2 memperbaiki satu masalah lagi: upgrade tanpa `/autostart` menyalakan
 Versi 0.1.3 menerapkan hal yang sama pada shortcut Start Menu. `/shortcuts=0` kini juga menghapus shortcut yang sudah ada. Tombol **Next** di wizard kini baru aktif setelah Setup membaca instalasi yang ada. Sebelumnya klik cepat memakai nilai default.
 
 Versi 0.1.4 menyimpan pilihan `/no-service` di `install-manifest.json`, jadi upgrade tidak memasang service lagi. `/service=1` memasangnya kembali. Service yang hilang karena rusak tetap dipulihkan oleh Setup ulang. Versi sebelum 0.1.4 belum menyimpan pilihan ini, jadi upgrade pertama dari versi itu masih perlu `/no-service`.
+
+**Mode `Live` dengan Galaxy Buds3 FE di `Win11-BT-Lab` (31 Desember 2026) — SBC LULUS DENGAN 0.1.5.** Rincian ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket sebelum 0.1.5 untuk mode `Live`. Empat masalah pertama diperbaiki, yang kelima hanya diberi petunjuk:
+
+1. **`switch` selalu gagal dengan error 259.** [WhbtBth.inf](driver/WhbtBth.inf) kini memakai class `MEDIA`, sama dengan driver Microsoft.
+2. **`restore-all --remove-package` dan uninstall** kini juga menghapus package lama dengan class `Bluetooth`.
+3. **Headset tidak pernah tersambung lagi setelah link putus.** Service kini membuka A2DP saat Windows melihat headset tersambung, dan `reconnect` menyambungkan headset yang terputus. Percobaan otomatis dibatasi tiga kali. Headset yang pergi tidak dipanggil kembali karena bisa sedang dipakai perangkat lain.
+4. **Negosiasi macet setelah reconnect.** Driver tidak menutup channel yang ditutup oleh headset, jadi pembacaan signal yang lama tidak pernah selesai. [WhbtBth.c](driver/WhbtBth.c) kini menutupnya.
+5. **`switch` meminta restart jika headset tersambung.** Penyebab pastinya belum ditemukan, dan menghentikan service tidak membantu. Aplikasi dan `whbt_driver_ctl` kini menyarankan headset diputus dulu.
+
+Target recovery di bawah terpenuhi untuk 10 reconnect dan 3 siklus install/restore. Sleep/resume, LDAC dan perangkat kontrol kedua belum diuji.
 
 Uji paket install, upgrade, uninstall dan rollback pada target lab. Jalankan validasi driver, HVCI, power dan stress test yang relevan. Evaluasi kembali kelayakan signing untuk laptop utama. Perubahan driver pada Axioo memerlukan keputusan instalasi tersendiri setelah hasil lab ditinjau. Verifikasi kembali seluruh matriks pada hardware tujuan sebelum menyatakan siap dipakai harian.
 

@@ -209,7 +209,8 @@ bool restore_instance_to_inf(const std::string& instance_id,
 }
 
 bool is_project_package(const std::wstring& path) {
-    HINF inf = SetupOpenInfFileW(path.c_str(), L"Bluetooth", INF_STYLE_WIN4, nullptr);
+    // Any class: packages staged before 0.1.5 used Bluetooth, and recovery must still remove them.
+    HINF inf = SetupOpenInfFileW(path.c_str(), nullptr, INF_STYLE_WIN4, nullptr);
     if (inf == INVALID_HANDLE_VALUE) return false;
     INFCONTEXT line{};
     wchar_t service[MAX_PATH]{};
@@ -552,7 +553,8 @@ int main(int argc, char** argv) {
             return 1;
         }
         if (reboot_req) {
-            std::fprintf(stderr, "Restart Windows before verifying the new driver.\n");
+            std::fprintf(stderr, "Restart Windows before verifying the new driver. "
+                                 "To avoid the restart, disconnect the headset before the switch.\n");
             return 6;
         }
         const binding::TargetSelector target{tx.instance_id, tx.container_id};

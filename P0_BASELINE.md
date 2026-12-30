@@ -135,8 +135,28 @@ Pada 31 Desember 2026, build 0.1.2 (SHA256 `8cfe656d…`) lulus `install` 75, `a
 
 Dengan 4 vCPU, timer guest berhenti sampai 240 detik di VirtualBox NEM. Dengan 1 vCPU masalah itu tidak muncul. Setelah uji, snapshot `p6-before-installer` dipulihkan (4 vCPU, `poweroff`), adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9.
 
+**Mode `Live` dengan Galaxy Buds3 FE asli (31 Desember 2026).** Radio MediaTek `0E8D:7961` dipindahkan sementara ke `Win11-BT-Lab`. Buds di-pair di guest, lalu instance A2DP-nya dialihkan ke `WhbtBth` yang ditandatangani dengan test certificate guest. Build 0.1.4 gagal total di uji ini. Hasil di bawah berasal dari 0.1.5:
+
+| Skenario | Hasil |
+|---|---|
+| `switch` 0.1.4 | Gagal, error 259. Class INF `Bluetooth` tidak cocok dengan class sink (`MEDIA`), jadi Windows tidak menawarkan driver |
+| `switch` saat Buds tersambung | Exit 6, Windows meminta restart (2 dari 2). Menghentikan service lebih dulu tidak membantu. Setelah restart, driver berjalan dan service tersambung sendiri |
+| `switch` saat link Buds diputus | Exit 0 tanpa restart (1 dari 1) |
+| Codec | Peer menawarkan SBC dan AAC, tanpa LDAC. SBC aktif 357 kbps, 48 kHz, delay report 202 ms |
+| Streaming nada | 2.505 packet selesai, 0 gagal, 0 underrun. Pause dan resume lulus. Overrun PCM sekitar 1.200–1.450 frame (25–30 ms) sering muncul di awal stream |
+| Link putus | Service tetap `Disconnected` dan tidak memanggil Buds kembali |
+| 10 × putus lalu `whbt_ctl reconnect` saat nada diputar | 10/10 kembali ke SBC dalam 0,5–2,3 detik. Satu packet gagal per putus. Handle service tetap 212 |
+| Windows membuka Hands-Free setelah putus | A2DP terbuka otomatis (9,4 detik) |
+| Restart service dan radio off/on saat nada diputar | Streaming pulih otomatis |
+| 3 siklus install/restore | `restore-all --remove-package`, uninstall saat streaming (6 detik), lalu `restore-all` lagi. Setiap kali `BthA2dp` kembali, 0 perbedaan baseline guest, 0 package tersisa |
+| Crash dump | 0 |
+
+Batas uji: nada tidak dikonfirmasi lewat telinga, jadi bukti audio hanya counter packet. Nada memakai endpoint `Speakers` guest sebagai sumber loopback. LDAC, isolasi dua headset, volume, tombol dan mic belum diuji. Sleep/resume tidak bisa diuji karena firmware VM tidak mendukung S1–S4. Uji radio memakai build 0.1.5 SHA256 `ac71d5db…`. Build final hanya mengubah teks pesan di `whbt_driver_ctl` dan aplikasi settings.
+
+Build final 0.1.5 (SHA256 `a4c5de1b…`) lulus kelima fase service di VM: `install` 105, `stuck` 17, `frozen` 9, `afterboot` 46 dan `final` 18 (195 checks, 0 gagal), 17/17 CTest dan uji sandbox di host. Setelah uji, snapshot `p6-before-installer` dipulihkan, adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9. Log uji ada di `D:\DevHome\deps\windows-hires-bt\p6-lab\logs\0.1.5` dan `0.1.5-buds`.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.
-2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.). Pairing guest, isolasi dua sink, install/restore driver dan streaming belum diuji.
+2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.). Pairing guest, install/restore driver dan streaming SBC sudah diuji dengan Galaxy Buds3 FE. LDAC, isolasi dua sink dan baseline playback driver Microsoft belum.
 3. USB UGREEN diskip atas keputusan pemilik (30 Desember 2026).

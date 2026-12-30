@@ -29,6 +29,10 @@ if (((Get-BthSection 'Manufacturer') -join '|') -ne '%Provider%=Models,NTamd64.1
     ((Get-BthSection 'BthProfile.NT.HW') -join '|') -ne 'AddReg=BthSecurity') {
     throw 'Only the opt-in A2DP profile ID may use this INF'
 }
+# SetupAPI lists class drivers only from the class of the sink, which is MEDIA.
+if (@(Get-BthSection 'Version') -notcontains 'ClassGuid={4d36e96c-e325-11ce-bfc1-08002be10318}') {
+    throw 'The INF class must match the Microsoft A2DP sink class (MEDIA)'
+}
 $security = @(Get-BthSection 'BthSecurity')
 if ($security.Count -ne 3 -or $security[0] -ne 'HKR,,DeviceType,0x00010001,0x8337' -or
     $security[1] -ne 'HKR,,Characteristics,0x00010001,0x100' -or

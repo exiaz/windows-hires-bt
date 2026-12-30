@@ -208,7 +208,7 @@ public partial class SettingsWindow : Window
     {
         var result = MessageBox.Show(
             this,
-            "Reconnecting renegotiates the Bluetooth A2DP stream and will briefly pause audio on this headset. Continue?",
+            "This connects the headset again, or renegotiates the stream if it is connected. Audio on this headset will briefly pause. Continue?",
             "Reconnect headset",
             MessageBoxButton.YesNo,
             MessageBoxImage.Information);
@@ -255,6 +255,7 @@ public partial class SettingsWindow : Window
             this,
             $"Switch ONLY '{_vm.HeaderDeviceName}' to the Windows Hi-res BT driver?\n\n" +
             "• Audio on this headset will briefly pause.\n" +
+            "• Disconnect the headset in Windows Bluetooth settings first. If it is connected, Windows can require a restart.\n" +
             "• Other Bluetooth headsets remain on the Microsoft Windows default driver.\n" +
             "• Administrator elevation (UAC) is required.\n" +
             "• On Secure Boot systems without a WHQL-signed driver, the safety guard will block switching rather than breaking audio.",

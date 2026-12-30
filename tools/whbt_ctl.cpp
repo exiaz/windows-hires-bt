@@ -80,7 +80,7 @@ void print_usage() {
         "  profile <hq|ll>                       Switch HighQuality or LowLatency profile\n"
         "  codec <ldac|sbc|sbc-xq> [--rate HZ] [--quality hq|sq|mq|auto] [--renegotiate]\n"
         "  quality <hq|sq|mq>                    Switch live LDAC quality (when ABR is off)\n"
-        "  reconnect                             Renegotiate active A2DP stream\n"
+        "  reconnect                             Connect the headset again, or renegotiate the active stream\n"
         "  rollback                              Restore last-known-good codec preferences\n"
         "  notify                                Poll pending codec-change notification\n"
         "  diagnostics                           Print redacted copy-safe diagnostics\n"
@@ -321,7 +321,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "Error: %s\n", ipc_status_name(st));
             return 1;
         }
-        std::printf("Renegotiation requested\n");
+        std::printf("Reconnect requested\n");
         return 0;
     }
 

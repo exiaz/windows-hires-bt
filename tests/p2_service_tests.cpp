@@ -134,6 +134,28 @@ void test_pc_initiated_ldac_and_profiles() {
     CHECK(!h.engine.take_notification(notif));
 }
 
+void test_link_drop_waits_for_open_signal() {
+    SimHarness h;
+    CHECK(!h.engine.open_signal()); // Not attached.
+    CHECK(h.engine.attach(h.adapter, true));
+    h.drive(32);
+    CHECK(h.engine.snapshot().state == whbt::ConnectionState::Streaming);
+
+    h.driver.close_signal_channel();
+    h.drive(8);
+    CHECK(h.engine.snapshot().state == whbt::ConnectionState::Disconnected);
+    CHECK(!h.driver.consume_open_signal_request()); // The engine does not page a headset that left.
+
+    CHECK(h.engine.open_signal());
+    CHECK(h.engine.open_signal()); // A second request while the open is in progress is safe.
+    h.sink = {};
+    sim_sink_init(&h.sink, [](void* ctx, const uint8_t* data, size_t size) {
+        return static_cast<SimHarness*>(ctx)->driver.receive_signal(data, size) ? 0 : -1;
+    }, &h);
+    h.drive(32);
+    CHECK(h.engine.snapshot().state == whbt::ConnectionState::Streaming);
+}
+
 void test_late_media_open() {
     SimHarness h;
     CHECK(h.engine.attach(h.adapter, true));
@@ -265,6 +287,7 @@ int main() {
     test_pcm_ring();
     test_pc_initiated_ldac_and_profiles();
     test_headset_initiated_reconnect();
+    test_link_drop_waits_for_open_signal();
     test_late_media_open();
     test_abr_zero_notifications_and_codec_switch_dedup();
     test_device_removal_clears_stale_pcm_and_recovers();

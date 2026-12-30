@@ -270,6 +270,7 @@ void ServiceHost::refresh_devices(bool force_attach) {
         raw = make_simulated_devices();
     } else {
         if (!binding::enumerate_a2dp_sinks_readonly(raw, enum_err)) return;
+        binding::mark_connected_sinks(raw);
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -277,6 +278,7 @@ void ServiceHost::refresh_devices(bool force_attach) {
     const auto* prior = find_device_locked(active_key_);
     const auto old_binding = prior ? prior->binding : binding::BindingKind::OtherOrUnknown;
     const bool was_present = prior && prior->record.present;
+    const bool was_connected = prior && prior->record.connected;
     devices_.clear();
     devices_.reserve((std::min)(raw.size(), kIpcMaxDevices));
     for (const auto& r : raw) {
@@ -304,9 +306,17 @@ void ServiceHost::refresh_devices(bool force_attach) {
         }
         if (selected) active_key_ = selected->device_key;
     }
-    if (force_attach || (selected && (selected->binding != old_binding || selected->record.present != was_present ||
-        (!driver_attached_ && selected->record.present && selected->binding == binding::BindingKind::CustomDriver)))) {
+    const bool connected = selected && selected->record.connected;
+    force_attach = force_attach || (selected && (selected->binding != old_binding ||
+        selected->record.present != was_present));
+    // Windows or the headset can bring up the link without A2DP, so open A2DP when the link appears.
+    // Do not page a headset that left: it can be in use with another device.
+    if (force_attach || connected != was_connected) open_tries_ = force_attach || connected ? kMaxOpenTries : 0u;
+    if (force_attach || (!driver_attached_ && open_tries_ && selected && selected->record.present &&
+        selected->binding == binding::BindingKind::CustomDriver)) {
         attach_active_device_locked();
+    } else if (connected && !was_connected && driver_attached_ && !sim_) {
+        (void)engine_->open_signal();
     }
 }
 
@@ -373,6 +383,7 @@ void ServiceHost::attach_active_device_locked() {
         if (drv->open(iface_path) && engine_->attach(*drv, true)) {
             win_driver_ = std::move(drv);
             driver_attached_ = true;
+            if (open_tries_) --open_tries_;
         }
     }
 }
@@ -775,6 +786,7 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
             if (!find_device_locked(key)) return IpcStatus::NotFound;
             if (key != active_key_) {
                 active_key_ = key;
+                open_tries_ = kMaxOpenTries;
                 attach_active_device_locked();
             }
             return IpcStatus::Ok;
@@ -873,7 +885,14 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
             std::string key = read_fixed_str(q.device_key, sizeof(q.device_key));
             if (key.empty()) key = active_key_;
             if (!find_device_locked(key)) return IpcStatus::NotFound;
-            if (key != active_key_ || !engine_ || !driver_attached_) return IpcStatus::NotReady;
+            if (key != active_key_ || !engine_ || power_suspended_) return IpcStatus::NotReady;
+            if (!driver_attached_) {
+                open_tries_ = kMaxOpenTries;
+                attach_active_device_locked();
+                return driver_attached_ ? IpcStatus::Ok : IpcStatus::NotReady;
+            }
+            if (engine_->snapshot().state == ConnectionState::Disconnected)
+                return engine_->open_signal() ? IpcStatus::Ok : IpcStatus::NotReady;
             return engine_->request_renegotiation() ? IpcStatus::Ok : IpcStatus::NotReady;
         }
 

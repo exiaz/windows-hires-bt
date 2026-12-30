@@ -40,6 +40,7 @@ struct PnpDeviceRecord {
     std::vector<std::string> hardware_ids;
     bool present = false;
     bool driverless = false; // Both binding properties are confirmed absent by PnP.
+    bool connected = false;  // Live link to this PC. A paired sink stays present while it is away.
 };
 
 struct TargetSelector {

@@ -1,9 +1,10 @@
 [Version]
 Signature="$WINDOWS NT$"
-Class=Bluetooth
-ClassGuid={e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+; Same class as the Microsoft A2DP driver. Windows offers no driver from another class for the sink.
+Class=MEDIA
+ClassGuid={4d36e96c-e325-11ce-bfc1-08002be10318}
 Provider=%Provider%
-DriverVer=12/30/2026,0.1.0.0
+DriverVer=12/31/2026,0.1.1.0
 CatalogFile=WhbtBth.cat
 PnpLockdown=1
 

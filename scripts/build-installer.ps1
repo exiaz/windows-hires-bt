@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.4",
+    [string]$Version = "0.1.5",
     [string]$BuildDir = "",
     [string]$LdacArchive = "",
     [string]$OutDir = "",

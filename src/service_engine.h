@@ -217,6 +217,7 @@ public:
                            std::function<a2dp::L2capLink::Time()> clock = a2dp::L2capLink::Clock::now);
 
     bool attach(ServiceDriver& driver, bool initiate);
+    bool open_signal(); // Opens the AVDTP link again on an attached driver.
     void detach();
     void set_profile(ListeningProfile profile);
     void set_requested_codec(a2dp_codec_id codec);

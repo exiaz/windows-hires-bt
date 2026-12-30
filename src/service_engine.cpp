@@ -516,15 +516,19 @@ bool ServiceEngine::attach(ServiceDriver& driver, bool initiate) {
     snapshot_.bitrate_change_count = 0;
     if (st.signal_cid) {
         handle_status_change(st);
-    } else if (initiate_) {
-        const auto res = driver_->open_signal(st.session);
-        if (res != WhbtOk && res != WhbtBusy) {
-            detach();
-            return false;
-        }
+    } else if (initiate_ && !open_signal()) {
+        detach();
+        return false;
     }
     update_snapshot();
     return true;
+}
+
+bool ServiceEngine::open_signal() {
+    if (!driver_ || driver_->removed()) return false;
+    if (status_.signal_cid) return true;
+    const auto res = driver_->open_signal(status_.session);
+    return res == WhbtOk || res == WhbtBusy; // Busy: an open is already in progress.
 }
 
 void ServiceEngine::detach() {

@@ -1,7 +1,9 @@
 #include "pnp_probe_win.h"
 
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
 #include <windows.h>
+#include <bluetoothapis.h>
 #include <initguid.h>
 #include <cfgmgr32.h>
 #include <devpkey.h>
@@ -178,6 +180,25 @@ bool enumerate_a2dp_sinks_readonly(
         });
 
     return true;
+}
+
+void mark_connected_sinks(std::vector<PnpDeviceRecord>& devices) {
+    BLUETOOTH_DEVICE_SEARCH_PARAMS params{};
+    params.dwSize = sizeof(params);
+    params.fReturnConnected = TRUE; // Known links only. No inquiry and no paging.
+    BLUETOOTH_DEVICE_INFO info{};
+    info.dwSize = sizeof(info);
+    const HBLUETOOTH_DEVICE_FIND find = BluetoothFindFirstDevice(&params, &info);
+    if (!find) return;
+    do {
+        if (!info.fConnected) continue;
+        char address[16];
+        std::snprintf(address, sizeof(address), "&%012llX_", static_cast<unsigned long long>(info.Address.ullLong));
+        for (auto& d : devices) {
+            if (to_upper_ascii(d.instance_id).find(address) != std::string::npos) d.connected = true;
+        }
+    } while (BluetoothFindNextDevice(find, &info));
+    BluetoothFindDeviceClose(find);
 }
 
 } // namespace binding

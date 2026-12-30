@@ -243,6 +243,7 @@ static VOID BthChannelIndication(_In_ PVOID context, _In_ INDICATION_CODE indica
 {
     BTH_CONTEXT* ctx = (BTH_CONTEXT*)context;
     BOOLEAN isMedia;
+    BOOLEAN closed;
     UINT64 handle;
     UINT64 cascadeMedia = 0;
     WDFREQUEST eventReq = NULL;
@@ -255,7 +256,8 @@ static VOID BthChannelIndication(_In_ PVOID context, _In_ INDICATION_CODE indica
 
     WdfSpinLockAcquire(ctx->lock);
     isMedia = (ctx->state.media.handle == handle) ? TRUE : FALSE;
-    if (WhbtBthChannelClosed(&ctx->state, isMedia, handle, &cascadeMedia)) {
+    closed = WhbtBthChannelClosed(&ctx->state, isMedia, handle, &cascadeMedia);
+    if (closed) {
         if (isMedia || cascadeMedia) {
             mediaReq = BthTakeQueue(ctx->mediaQueue);
             WdfTimerStop(ctx->mediaTimer, FALSE);
@@ -271,6 +273,8 @@ static VOID BthChannelIndication(_In_ PVOID context, _In_ INDICATION_CODE indica
     if (readReq) WdfRequestComplete(readReq, STATUS_CANCELLED);
     if (eventReq) BthCompleteEventRequest(eventReq, &snapshot);
     if (cascadeMedia) BthCloseHandleAsync(ctx, TRUE, cascadeMedia);
+    // The stack keeps a remotely closed channel, and its pending read, until the driver closes it too.
+    if (closed) BthCloseHandleAsync(ctx, isMedia, handle);
 }
 
 static VOID BthFillChannelConfig(_In_ BTH_CONTEXT* ctx, _In_ BOOLEAN isMedia,
@@ -449,6 +453,10 @@ void BthSigReadComplete(WDFREQUEST request, WDFIOTARGET target,
 
     WdfSpinLockAcquire(ctx->lock);
     ctx->sigReadBusy = FALSE;
+    if (!NT_SUCCESS(status) && ctx->state.signal.phase == WhbtChanOpen &&
+        ctx->state.signal.handle != (UINT64)(ULONG_PTR)ctx->sigReadBrb.ChannelHandle) {
+        rearm = TRUE; // The read of an old channel ended after the new channel opened.
+    }
     if (NT_SUCCESS(status) && ctx->state.device.powered &&
         ctx->state.signal.phase == WhbtChanOpen) {
         ULONG bytes = ctx->sigReadBrb.BufferSize;
