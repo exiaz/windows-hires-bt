@@ -72,8 +72,7 @@ public sealed class InstallEngine
             string? tempProbeDir = null;
             if (probeExe is null || !File.Exists(probeExe))
             {
-                tempProbeDir = Path.Combine(Path.GetTempPath(), $"whbt-preflight-{Environment.ProcessId}");
-                Directory.CreateDirectory(tempProbeDir);
+                tempProbeDir = Directory.CreateTempSubdirectory("whbt-preflight-").FullName;
                 using var stream = OpenPayloadStream(externalPayloadZip);
                 using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
                 var ctlEntry = zip.GetEntry("whbt_driver_ctl.exe");
@@ -104,7 +103,12 @@ public sealed class InstallEngine
 
             if (tempProbeDir is not null && Directory.Exists(tempProbeDir))
             {
-                try { Directory.Delete(tempProbeDir, recursive: true); } catch { }
+                try
+                {
+                    File.Delete(Path.Combine(tempProbeDir, "whbt_driver_ctl.exe"));
+                    Directory.Delete(tempProbeDir);
+                }
+                catch { }
             }
         }
         catch
@@ -131,6 +135,43 @@ public sealed class InstallEngine
             DriverPackageAvailable = hasDriver,
             PackageVersion = pkgVersion,
         };
+    }
+
+    private static HashSet<string> ReadInstalledFiles(string installDir, bool sandbox)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(installDir, "install-manifest.json")));
+        var root = document.RootElement;
+        if (root.GetProperty("product").GetString() != WindowsIntegration.ProductName ||
+            root.GetProperty("sandbox").GetBoolean() != sandbox ||
+            !string.Equals(Path.TrimEndingDirectorySeparator(root.GetProperty("installDir").GetString()!),
+                Path.TrimEndingDirectorySeparator(installDir), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("The installation manifest does not match this folder or setup mode.");
+        }
+
+        // The installed manifest cannot authorize deletion of files outside the packaged file list.
+        var packaged = ReadManifest(null).Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = root.GetProperty("files").EnumerateArray().Select(f => f.GetString()!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!files.IsSubsetOf(packaged) || !files.Contains("whbt_svc.exe") || !files.Contains("whbt_driver_ctl.exe"))
+            throw new InvalidDataException("The installation manifest is incomplete or contains unknown files.");
+        foreach (string file in files)
+        {
+            string? folder = Path.GetDirectoryName(file);
+            if ((!string.IsNullOrEmpty(folder) && !string.Equals(folder, "driver", StringComparison.OrdinalIgnoreCase))
+                || Path.IsPathRooted(file) || file.Contains(':'))
+                throw new InvalidDataException($"Unsafe installation path: {file}");
+        }
+        return files;
+    }
+
+    private static void CheckDirectories(string installDir, string programData)
+    {
+        foreach (var path in new[] { installDir, Path.Combine(installDir, "driver"), programData })
+        {
+            if (Directory.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException($"Setup cannot use a linked directory: {path}");
+        }
     }
 
     public static InstallResult ExecuteInstall(
@@ -163,6 +204,18 @@ public sealed class InstallEngine
 
             var manifest = ReadManifest(options.ExternalPayloadZip);
             log($"Package: {manifest.Product} v{manifest.Version} ({manifest.Architecture}), {manifest.Files.Count} verified file(s).");
+
+            CheckDirectories(installDir, programData);
+            string installMetaPath = Path.Combine(installDir, "install-manifest.json");
+            if (File.Exists(installMetaPath))
+            {
+                ReadInstalledFiles(installDir, options.Sandbox);
+            }
+            else if (Directory.Exists(installDir) && Directory.EnumerateFileSystemEntries(installDir)
+                         .Any(path => !options.Sandbox || !string.Equals(path, programData, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new IOException("Choose an empty folder or an existing Windows Hi-res BT installation.");
+            }
 
             if (!options.Sandbox)
             {
@@ -200,7 +253,12 @@ public sealed class InstallEngine
             progress(60, "Saving read-only Bluetooth A2DP baseline...");
             string pnpProbe = Path.Combine(installDir, "pnp_probe.exe");
             string? savedBaseline = null;
-            if (File.Exists(pnpProbe))
+            if (File.Exists(baselinePath))
+            {
+                savedBaseline = baselinePath;
+                log("Kept the original pre-install Bluetooth baseline.");
+            }
+            else if (File.Exists(pnpProbe))
             {
                 var (rc, stdout, stderr) = RunTool(pnpProbe, $"--save-baseline \"{baselinePath}\"", timeoutMs: 10000);
                 if (rc == 0 && File.Exists(baselinePath))
@@ -215,7 +273,6 @@ public sealed class InstallEngine
             }
 
             // Save install manifest metadata.
-            string installMetaPath = Path.Combine(installDir, "install-manifest.json");
             var installMeta = new
             {
                 product = manifest.Product,
@@ -349,21 +406,22 @@ public sealed class InstallEngine
         try
         {
             log($"Uninstalling Windows Hi-res BT from: {installDir}");
+            CheckDirectories(installDir, programData);
+            var files = ReadInstalledFiles(installDir, options.Sandbox);
 
             // 1. Restore any custom-switched A2DP instances back to Microsoft inbox BthA2dp first.
             if (!options.Sandbox)
             {
                 progress(15, "Verifying and restoring Bluetooth A2DP drivers...");
                 string driverCtl = Path.Combine(installDir, "whbt_driver_ctl.exe");
-                if (File.Exists(driverCtl))
+                if (!File.Exists(driverCtl))
+                    throw new FileNotFoundException("Repair the installation before removing the driver recovery tool.", driverCtl);
+                var (rc, stdout, stderr) = RunTool(driverCtl, "restore-all --remove-package", timeoutMs: 25000);
+                string msg = (stdout + " " + stderr).Trim();
+                if (!string.IsNullOrWhiteSpace(msg)) log(msg);
+                if (rc != 0 || File.Exists(Path.Combine(programData, "driver-transactions.tsv")))
                 {
-                    var (rc, stdout, stderr) = RunTool(driverCtl, "restore-all --remove-package", timeoutMs: 25000);
-                    string msg = (stdout + " " + stderr).Trim();
-                    if (!string.IsNullOrWhiteSpace(msg)) log(msg);
-                    if (rc != 0)
-                    {
-                        log($"Warning: driver restore-all returned exit code {rc}.");
-                    }
+                    throw new InvalidOperationException("Driver recovery is incomplete. Setup kept the recovery tools and data.");
                 }
 
                 progress(35, "Closing tray application and stopping WindowsHiResBtSvc...");
@@ -379,70 +437,46 @@ public sealed class InstallEngine
 
             progress(75, "Removing installed application files...");
             string? selfPath = Environment.ProcessPath is not null ? Path.GetFullPath(Environment.ProcessPath) : null;
-            if (Directory.Exists(installDir))
+            if (options.Sandbox) files.Add("whbt-setup-last.log");
+            foreach (string file in files.Append("Uninstall.exe").Append("install-manifest.json"))
             {
-                foreach (string file in Directory.EnumerateFiles(installDir, "*", SearchOption.AllDirectories))
+                string full = Path.GetFullPath(Path.Combine(installDir, file));
+                if (!File.Exists(full)) continue;
+                if (string.Equals(full, selfPath, StringComparison.OrdinalIgnoreCase))
                 {
-                    string full = Path.GetFullPath(file);
-                    if (selfPath is not null && string.Equals(full, selfPath, StringComparison.OrdinalIgnoreCase))
+                    if (!options.Sandbox)
                     {
-                        if (!options.Sandbox)
-                        {
-                            WindowsIntegration.ScheduleDeleteOnReboot(full);
-                            rebootRecommended = true;
-                            log("Scheduled active Uninstall.exe for automatic removal on next restart.");
-                        }
-                        continue;
+                        WindowsIntegration.ScheduleDeleteOnReboot(full);
+                        rebootRecommended = true;
+                        log("Scheduled active Uninstall.exe for automatic removal on next restart.");
                     }
-
-                    try
-                    {
-                        File.Delete(full);
-                    }
-                    catch
-                    {
-                        if (!options.Sandbox)
-                        {
-                            WindowsIntegration.ScheduleDeleteOnReboot(full);
-                            rebootRecommended = true;
-                        }
-                    }
-                }
-
-                // Clean empty subdirectories bottom-up.
-                foreach (string dir in Directory.EnumerateDirectories(installDir, "*", SearchOption.AllDirectories)
-                             .OrderByDescending(d => d.Length))
-                {
-                    try
-                    {
-                        if (!Directory.EnumerateFileSystemEntries(dir).Any())
-                        {
-                            Directory.Delete(dir, recursive: false);
-                        }
-                    }
-                    catch { }
+                    continue;
                 }
 
                 try
                 {
-                    if (!Directory.EnumerateFileSystemEntries(installDir).Any())
-                    {
-                        Directory.Delete(installDir, recursive: false);
-                    }
-                    else if (!options.Sandbox)
-                    {
-                        WindowsIntegration.ScheduleDeleteOnReboot(installDir);
-                    }
+                    File.Delete(full);
                 }
-                catch { }
+                catch (IOException) when (!options.Sandbox)
+                {
+                    WindowsIntegration.ScheduleDeleteOnReboot(full);
+                    rebootRecommended = true;
+                }
             }
 
             if (options.RemoveUserDataOnUninstall && Directory.Exists(programData))
             {
                 progress(90, "Removing saved preferences and baseline data...");
-                Directory.Delete(programData, recursive: true);
-                log($"Removed {programData}.");
+                File.Delete(Path.Combine(programData, "prefs.cfg"));
+                File.Delete(Path.Combine(programData, "baseline-preinstall.tsv"));
+                DeleteIfEmpty(programData);
             }
+
+            if (files.Any(f => f.StartsWith("driver/", StringComparison.OrdinalIgnoreCase)))
+                DeleteIfEmpty(Path.Combine(installDir, "driver"));
+            DeleteIfEmpty(installDir);
+            if (rebootRecommended && Directory.Exists(installDir))
+                WindowsIntegration.ScheduleDeleteOnReboot(installDir);
 
             progress(100, "Uninstall complete.");
             log("Windows Hi-res BT has been removed cleanly.");
@@ -462,6 +496,12 @@ public sealed class InstallEngine
                 Summary = $"Uninstall failed: {ex.Message}",
             };
         }
+    }
+
+    private static void DeleteIfEmpty(string directory)
+    {
+        if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any())
+            Directory.Delete(directory);
     }
 
     private static long ExtractAndVerifyPayload(

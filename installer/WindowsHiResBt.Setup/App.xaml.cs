@@ -18,7 +18,7 @@ public partial class App : Application
 
             try
             {
-                string logDir = options.Sandbox
+                string logDir = options.Sandbox && options.Action == SetupAction.Install && result.Success
                     ? options.InstallDir
                     : System.IO.Path.GetTempPath();
                 System.IO.Directory.CreateDirectory(logDir);

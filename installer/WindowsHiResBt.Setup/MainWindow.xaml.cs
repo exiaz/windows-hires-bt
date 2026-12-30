@@ -361,7 +361,8 @@ public partial class MainWindow : Window
         _succeeded = result.Success;
         CompleteHeadingText.Text = result.Success ? "Uninstall complete" : "Uninstall encountered an issue";
         CompleteSummaryText.Text = result.Summary;
-        CompleteDetailText.Text = result.RebootRecommended
+        CompleteDetailText.Text = !result.Success ? "Review the setup log before trying again."
+            : result.RebootRecommended
             ? "Uninstall.exe will finish removing itself automatically on the next Windows restart."
             : "All application files, shortcuts, and service registrations were removed cleanly.";
         CompleteLogTextBox.Text = _logBuilder.ToString();
