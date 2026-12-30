@@ -34,10 +34,13 @@ struct Link : a2dp::Transport {
     bool outgoing = false;
     bool signal_ok = true;
     bool media_ok = true;
+    bool deferred = false;
+    uint64_t token = 0;
+    Packet in_flight;
     int closes = 0;
-    a2dp::Session session{*this};
+    a2dp::Session session;
 
-    Link() { reset_sink(); }
+    explicit Link(bool abr = false) : session(*this, abr) { reset_sink(); }
 
     void reset_sink() {
         sim_sink_init(&sink, [](void* ctx, const uint8_t* data, size_t size) {
@@ -69,6 +72,34 @@ struct Link : a2dp::Transport {
         if (!media_ok) return false;
         packets.emplace_back(data, data + size);
         return true;
+    }
+
+    a2dp::SendResult submit_media(uint64_t id, const uint8_t* data, size_t size) override {
+        if (!deferred) return Transport::submit_media(id, data, size);
+        CHECK(pending && sink.streaming && !token && id);
+        if (!media_ok) return a2dp::SendResult::Failed;
+        token = id;
+        in_flight.assign(data, data + size);
+        return a2dp::SendResult::Pending;
+    }
+
+    void cancel_media(uint64_t id) override {
+        CHECK(token && id == token);
+        token = 0;
+        in_flight.clear();
+    }
+
+    bool complete(bool success = true) {
+        const auto id = token;
+        token = 0;
+        if (success) packets.push_back(in_flight);
+        in_flight.clear();
+        return session.media_completed(id, success);
+    }
+
+    void drain() {
+        for (size_t n = 0; token && n < session.kMaxPending; ++n) CHECK(complete());
+        CHECK(!token && !session.queue_depth());
     }
 
     void pump() {
@@ -256,6 +287,194 @@ void cancel_during_close() {
     CHECK(next.packets.empty() && next.closes == 1);
 }
 
+void async_close_and_cancel() {
+    Link l;
+    l.deferred = true;
+    auto& s = l.session;
+    l.negotiate();
+    l.start();
+    CHECK(!s.abr_tick()); // Disabled unless the caller provides a clock.
+    CHECK(s.write(pcm, 4096, 48000));
+    CHECK(s.queue_depth() > 0 && s.tx_stats().submitted == 1);
+    CHECK(s.active_codec() == A2DP_SEL_NONE && !s.tx_stats().completed);
+    const auto first = l.token;
+    CHECK(l.complete());
+    CHECK(l.token != first && s.active_codec() == A2DP_SEL_LDAC);
+    CHECK(!s.media_completed(first, true) && !s.media_timeout(first));
+    CHECK(s.tx_stats().completed == 1);
+    CHECK(s.close() && l.to_sink.empty());
+    CHECK(!s.suspend() && !s.write(pcm, 1, 48000));
+    l.drain();
+    CHECK(s.state() == AVDTP_SRC_CLOSING);
+    l.pump();
+    CHECK(l.closes == 1 && s.tx_stats().completed == l.packets.size());
+    l.verify_packets(0xaa, 128, 679);
+
+    l.negotiate();
+    l.start();
+    CHECK(s.write(pcm, 4096, 48000));
+    const auto cancelled = l.token;
+    const auto backlog = s.queue_depth();
+    CHECK(s.suspend());
+    CHECK(!l.token && s.queue_depth() == 0 && s.tx_stats().dropped == backlog);
+    l.pump();
+    CHECK(s.resume());
+    l.pump();
+    CHECK(s.write(pcm, 4096, 48000));
+    CHECK(!s.media_completed(cancelled, false) && l.token != cancelled);
+    const auto previous = l.token;
+    s.disconnected();
+    CHECK(!l.token && s.tx_stats().cancelled == 2);
+    l.reset_sink();
+    l.negotiate();
+    l.start();
+    CHECK(s.write(pcm, 4096, 48000));
+    CHECK(!s.media_completed(previous, true) && !s.media_timeout(previous));
+    CHECK(s.active_codec() == A2DP_SEL_NONE && l.token != previous);
+    CHECK(s.close() && s.media_timeout(l.token));
+    CHECK(s.state() == AVDTP_SRC_ABORTING && !l.token && s.tx_stats().cancelled == 3);
+    l.pump();
+    CHECK(l.closes == 3 && s.state() == AVDTP_SRC_IDLE);
+}
+
+void tx_failures() {
+    for (bool fail_next : {false, true}) {
+        Link l;
+        l.deferred = true;
+        l.negotiate();
+        l.start();
+        auto& s = l.session;
+        CHECK(s.write(pcm, 4096, 48000));
+        const auto queued = s.queue_depth();
+        l.media_ok = false;
+        CHECK(!l.complete(fail_next));
+        CHECK(!l.token && !s.queue_depth() && s.state() == AVDTP_SRC_ABORTING);
+        const auto& stats = s.tx_stats();
+        CHECK(stats.submitted == (fail_next ? 2u : 1u) && stats.failed == 1);
+        CHECK(stats.completed == (fail_next ? 1u : 0u) && stats.cancelled == 0);
+        CHECK(stats.dropped + stats.completed == queued);
+        l.pump();
+    }
+
+    Link l;
+    l.deferred = true;
+    l.sink.has_ldac = 0;
+    l.negotiate();
+    l.start(160); // One SBC frame per packet.
+    auto& s = l.session;
+    CHECK(s.write(pcm, 4096, 48000));
+    CHECK(s.queue_depth() == s.kMaxPending - 1 && l.token);
+    CHECK(!s.write(pcm, 128, 48000));
+    CHECK(!s.queue_depth() && !l.token && s.tx_stats().cancelled == 1);
+    CHECK(s.tx_stats().dropped == s.kMaxPending && !s.tx_stats().completed);
+    CHECK(s.state() == AVDTP_SRC_ABORTING);
+    l.pump();
+}
+
+size_t first_frame_size(const Packet& packet) {
+    if (packet.size() < 16 || packet[13] != 0xaa) return 0;
+    const unsigned header = (packet[14] << 8) | packet[15];
+    return ((header >> 2) & 511) + 4;
+}
+
+void simulated_radio() {
+    Link l(true);
+    l.deferred = true;
+    l.negotiate();
+    l.start();
+    auto& s = l.session;
+    // 960 stereo frames at 48 kHz per tick. Keep one send in flight even
+    // on a healthy link, then stall completions for 100 ms and recover.
+    size_t peak = 0;
+    size_t normal = 0;
+    size_t congested = 0;
+    int recovery_ms = 0;
+    for (int tick = 0; tick < 2000; ++tick) {
+        CHECK(s.write(pcm, 960, 48000));
+        if (tick < 100 || tick >= 105) {
+            while (l.token && s.queue_depth()) CHECK(l.complete());
+        }
+        if (s.queue_depth() > peak) peak = s.queue_depth();
+        CHECK(s.abr_tick());
+        if (tick == 99) normal = first_frame_size(l.in_flight);
+        if (tick == 105) congested = first_frame_size(l.in_flight);
+        if (tick > 105 && first_frame_size(l.in_flight) >= normal) {
+            recovery_ms = (tick - 105) * ldac::kAbrIntervalMs;
+            break;
+        }
+    }
+    const auto recovered = first_frame_size(l.in_flight);
+    std::printf("LDAC 48 kHz: %zu -> %zu -> %zu bytes/frame, peak queue %zu, recovery %d ms\n",
+                normal, congested, recovered, peak, recovery_ms);
+    CHECK(peak > 1 && peak < s.kMaxPending);
+    CHECK(normal == 220 && congested > 0 && congested < normal);
+    CHECK(recovery_ms > 0 && recovered >= normal);
+    CHECK(s.close());
+    l.drain();
+    l.pump();
+    CHECK(!s.tx_stats().failed && !s.tx_stats().dropped && !s.tx_stats().cancelled);
+    CHECK(s.tx_stats().submitted == s.tx_stats().completed);
+    l.verify_packets(0xaa, 128, 679);
+}
+
+void bandwidth_limit(bool adaptive) {
+    Link l(adaptive);
+    l.deferred = true;
+    l.negotiate();
+    l.start();
+    auto& s = l.session;
+    // 450 kbit/s of simulated RTP capacity for 3 s, below fixed 48 kHz SQ.
+    // Spend each tick's byte budget on the actual SDU, including partial sends.
+    size_t remaining = 0;
+    for (int tick = 0; tick < 150; ++tick) {
+        if (!s.write(pcm, 960, 48000)) break;
+        size_t budget = 450 * ldac::kAbrIntervalMs / 8;
+        while (l.token && budget) {
+            if (!remaining) remaining = l.in_flight.size();
+            if (remaining > budget) {
+                remaining -= budget;
+                break;
+            }
+            budget -= remaining;
+            remaining = 0;
+            CHECK(l.complete());
+        }
+        if (adaptive) CHECK(s.abr_tick());
+    }
+    const auto& stats = s.tx_stats();
+    if (adaptive) {
+        CHECK(s.active_codec() == A2DP_SEL_LDAC && !stats.dropped && !stats.failed);
+        CHECK(s.close());
+        l.drain();
+        CHECK(stats.completed == stats.submitted && !stats.cancelled);
+        l.verify_packets(0xaa, 128, 679);
+    } else {
+        CHECK(s.state() == AVDTP_SRC_ABORTING && stats.dropped == s.kMaxPending);
+        CHECK(!l.token && !s.queue_depth() && stats.cancelled == 1);
+    }
+    std::printf("450 kbit/s, ABR %s: completed %llu, dropped %llu, cancelled %llu\n",
+                adaptive ? "on" : "off", static_cast<unsigned long long>(stats.completed),
+                static_cast<unsigned long long>(stats.dropped),
+                static_cast<unsigned long long>(stats.cancelled));
+    l.pump();
+    CHECK(s.state() == AVDTP_SRC_IDLE);
+}
+
+void interrupted_drain() {
+    Link l;
+    l.deferred = true;
+    l.negotiate();
+    l.start();
+    auto& s = l.session;
+    CHECK(s.write(pcm, 4096, 48000) && s.close());
+    const uint8_t suspend[] = {0, AVDTP_SUSPEND, AVDTP_SRC_SEID_LDAC << 2};
+    CHECK(s.on_signal(suspend, sizeof(suspend)));
+    CHECK(!l.token && !s.queue_depth() && s.tx_stats().cancelled == 1);
+    CHECK(s.state() == AVDTP_SRC_CLOSING && !s.resume());
+    l.pump();
+    CHECK(l.closes == 1 && s.state() == AVDTP_SRC_IDLE);
+}
+
 void failures_and_timeout() {
     for (bool sbc_only : {false, true}) {
         Link l;
@@ -302,6 +521,12 @@ int main() {
     start_rejection_and_late_reply();
     cancel_during_close();
     failures_and_timeout();
+    async_close_and_cancel();
+    tx_failures();
+    simulated_radio();
+    bandwidth_limit(false);
+    bandwidth_limit(true);
+    interrupted_drain();
     std::printf("p2_session_tests: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }
