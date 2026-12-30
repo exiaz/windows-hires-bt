@@ -96,6 +96,7 @@ if(WIN32)
     target_link_libraries(whbt_service PUBLIC whbt_io a2dp_session cfgmgr32)
 
     add_library(whbt_host STATIC
+        src/audio_capture.cpp
         src/device_prefs.cpp
         src/service_ipc.cpp
         src/service_host.cpp
@@ -103,7 +104,7 @@ if(WIN32)
         "${sim_dir}/sim_sink.c")
     target_compile_features(whbt_host PUBLIC cxx_std_17)
     target_include_directories(whbt_host PUBLIC src PRIVATE "${sim_dir}")
-    target_link_libraries(whbt_host PUBLIC whbt_service device_binding advapi32 cfgmgr32)
+    target_link_libraries(whbt_host PUBLIC whbt_service device_binding advapi32 cfgmgr32 ole32 avrt)
 
     add_executable(whbt_svc tools/whbt_svc.cpp)
     target_link_libraries(whbt_svc PRIVATE whbt_host)
@@ -115,6 +116,11 @@ if(WIN32)
     target_link_libraries(p3_service_host_tests PRIVATE whbt_host)
     add_test(NAME service_host_tests COMMAND p3_service_host_tests)
     set_tests_properties(service_host_tests PROPERTIES TIMEOUT 30)
+
+    add_executable(p3_audio_capture_tests tests/p3_audio_capture_tests.cpp)
+    target_link_libraries(p3_audio_capture_tests PRIVATE whbt_host)
+    add_test(NAME audio_capture_tests COMMAND p3_audio_capture_tests)
+    set_tests_properties(audio_capture_tests PROPERTIES TIMEOUT 30)
     add_executable(p2_service_tests tests/p2_service_tests.cpp "${sim_dir}/sim_sink.c")
     target_include_directories(p2_service_tests PRIVATE "${sim_dir}")
     target_link_libraries(p2_service_tests PRIVATE whbt_service)
@@ -156,6 +162,7 @@ if(WIN32)
         target_compile_options(whbt_svc PRIVATE /W4 /WX)
         target_compile_options(whbt_ctl PRIVATE /W4 /WX)
         target_compile_options(p3_service_host_tests PRIVATE /W4 /WX)
+        target_compile_options(p3_audio_capture_tests PRIVATE /W4 /WX)
         target_compile_options(p2_kmdf_tests PRIVATE /W4 /WX)
         target_compile_options(p2_bth_state_tests PRIVATE /W4 /WX)
         target_compile_options(p2_service_tests PRIVATE /W4 /WX)

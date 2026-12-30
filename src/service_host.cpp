@@ -135,8 +135,37 @@ bool ServiceHost::start(const ServiceHostOptions& options, std::string& error) {
         start_wall_ = std::chrono::steady_clock::now();
         power_suspended_ = false;
         driver_attached_ = false;
+        audio_feed_active_ = false;
+        hfp_active_ = false;
+        monitored_endpoint_name_.clear();
         pending_notifications_.clear();
         prefs_store_.clear();
+
+        // Prepare configured audio feed source (WASAPI loopback, WAV file, or custom factory).
+        const AudioFeedMode resolved_mode =
+            (options_.audio_mode == AudioFeedMode::Default)
+                ? (options_.simulated ? AudioFeedMode::SimulatedTone : AudioFeedMode::None)
+                : options_.audio_mode;
+        if (options_.audio_source_factory) {
+            audio_source_ = options_.audio_source_factory();
+        } else if (resolved_mode == AudioFeedMode::WasapiLoopback) {
+            audio_source_ = std::make_unique<WasapiLoopbackSource>(options_.audio_endpoint_match);
+        } else if (resolved_mode == AudioFeedMode::WavFile) {
+            audio_source_ = std::make_unique<WavFileAudioSource>(
+                options_.wav_path, options_.realtime_pacing, options_.wav_loop);
+        }
+        if (audio_source_) {
+            if (!audio_source_->open(error)) {
+                audio_source_.reset();
+                return false;
+            }
+            audio_feed_active_ = true;
+            monitored_endpoint_name_ = audio_source_->endpoint_name();
+            hfp_active_ = audio_source_->is_hfp_active();
+        } else if (resolved_mode == AudioFeedMode::SimulatedTone) {
+            audio_feed_active_ = true;
+            monitored_endpoint_name_ = "Simulated Stereo Tone";
+        }
 
         if (options_.persist_prefs && !options_.prefs_path.empty()) {
             std::string load_err;
@@ -197,6 +226,12 @@ void ServiceHost::stop() {
         stop_event_ = nullptr;
     }
     std::lock_guard<std::mutex> lock(mutex_);
+    if (audio_source_) {
+        audio_source_->close();
+        audio_source_.reset();
+    }
+    audio_feed_active_ = false;
+    hfp_active_ = false;
     if (engine_) {
         engine_->detach();
         engine_.reset();
@@ -318,6 +353,13 @@ void ServiceHost::pump_sim_locked() {
         }
     }
 
+    // Feed synthetic stereo audio ONLY when no external AudioFeedSource (WASAPI/WAV) is active
+    // and AudioFeedMode allows SimulatedTone.
+    const bool use_sim_tone =
+        !audio_source_ &&
+        (options_.audio_mode == AudioFeedMode::Default || options_.audio_mode == AudioFeedMode::SimulatedTone);
+    if (!use_sim_tone) return;
+
     // Feed synthetic stereo audio matching elapsed clock time (like a live WASAPI endpoint).
     const auto st = engine_->link().session().state();
     if (st == AVDTP_SRC_STREAMING || (st == AVDTP_SRC_OPEN && !sim_->emit_silence)) {
@@ -356,6 +398,23 @@ void ServiceHost::step_locked() {
     if (!engine_ || power_suspended_) return;
 
     if (driver_attached_) {
+        if (audio_source_ && audio_source_->is_open()) {
+            const auto st = engine_->link().session().state();
+            if (st == AVDTP_SRC_STREAMING || st == AVDTP_SRC_OPEN) {
+                std::vector<float> captured;
+                if (audio_source_->read_frames(captured, 0u)) {
+                    monitored_endpoint_name_ = audio_source_->endpoint_name();
+                    hfp_active_ = audio_source_->is_hfp_active();
+                    const size_t frames = captured.size() / 2u;
+                    if (frames > 0u) {
+                        (void)engine_->push_pcm_ex(
+                            captured.data(), frames, audio_source_->sample_rate(), PcmFormat::F32LE);
+                    }
+                } else {
+                    audio_feed_active_ = false;
+                }
+            }
+        }
         if (!engine_->step()) {
             driver_attached_ = false;
         }
@@ -416,6 +475,9 @@ size_t ServiceHost::push_audio_pcm(const void* stereo_pcm, size_t frames,
 void ServiceHost::on_power_suspend() {
     std::lock_guard<std::mutex> lock(mutex_);
     power_suspended_ = true;
+    if (audio_source_) {
+        audio_source_->flush();
+    }
     if (engine_) {
         engine_->on_device_removed();
     }
@@ -457,6 +519,7 @@ uint64_t ServiceHost::uptime_ms_locked() const {
 }
 
 void ServiceHost::background_loop() {
+    MmcssProAudioGuard mmcss;
     HANDLE stop_ev = static_cast<HANDLE>(stop_event_);
     const DWORD wait_ms = (std::max)(options_.sim_tick_ms, uint32_t{5});
     while (running_.load()) {
@@ -567,7 +630,9 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
                       (snap.pending_renegotiation ? 4u : 0u) |
                       (snap.idle_suspended ? 8u : 0u) |
                       (snap.abr_enabled ? 16u : 0u) |
-                      (prefs.has_last_good ? 32u : 0u);
+                      (prefs.has_last_good ? 32u : 0u) |
+                      (hfp_active_ ? 64u : 0u) |
+                      (audio_feed_active_ ? 128u : 0u);
             r.state = static_cast<uint8_t>(snap.state);
             r.profile = static_cast<uint8_t>(snap.profile);
             r.requested_codec = static_cast<uint8_t>(snap.requested_codec);
@@ -609,6 +674,7 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
                 copy_fixed_str(r.device_name, sizeof(r.device_name), dev->record.friendly_name);
             }
             copy_fixed_str(r.fallback_reason, sizeof(r.fallback_reason), snap.fallback_reason);
+            copy_fixed_str(r.monitored_endpoint, sizeof(r.monitored_endpoint), monitored_endpoint_name_);
 
             resp.resize(sizeof(r));
             std::memcpy(resp.data(), &r, sizeof(r));

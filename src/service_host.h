@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio_capture.h"
 #include "device_binding.h"
 #include "device_prefs.h"
 #include "service_engine.h"
@@ -16,6 +17,14 @@
 
 namespace whbt {
 
+enum class AudioFeedMode : uint8_t {
+    Default = 0, // SimulatedTone when simulated==true, else None
+    None = 1,
+    SimulatedTone = 2,
+    WasapiLoopback = 3,
+    WavFile = 4,
+};
+
 struct ServiceHostOptions {
     std::wstring pipe_name = kDefaultIpcPipeName;
     std::wstring prefs_path;
@@ -25,8 +34,13 @@ struct ServiceHostOptions {
     bool start_background_loop = true;
     bool realtime_pacing = true;
     uint32_t sim_tick_ms = 10u;
+    AudioFeedMode audio_mode = AudioFeedMode::Default;
+    std::string audio_endpoint_match;
+    std::wstring wav_path;
+    bool wav_loop = false;
     std::function<a2dp::L2capLink::Time()> clock;
     std::function<bool(std::vector<binding::PnpDeviceRecord>&, std::string&)> device_enumerator;
+    std::function<std::unique_ptr<AudioFeedSource>()> audio_source_factory;
 };
 
 // Owns ServiceEngine, DevicePrefsStore, ServiceIpcServer, device discovery,
@@ -90,6 +104,10 @@ private:
     std::unique_ptr<SimContext> sim_;
     std::unique_ptr<WinDeviceDriver> win_driver_;
     std::unique_ptr<ServiceEngine> engine_;
+    std::unique_ptr<AudioFeedSource> audio_source_;
+    std::string monitored_endpoint_name_;
+    bool audio_feed_active_ = false;
+    bool hfp_active_ = false;
     std::deque<CodecNotification> pending_notifications_;
     ServiceIpcServer ipc_;
 

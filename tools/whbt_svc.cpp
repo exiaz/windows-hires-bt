@@ -117,12 +117,16 @@ BOOL WINAPI console_ctrl_handler(DWORD ctrl_type) {
 void print_usage() {
     std::fprintf(
         stderr,
-        "Usage: whbt_svc [--console] [--sim] [--pipe \\\\.\\pipe\\Name] [--prefs PATH] [--no-persist]\n"
-        "  --console     Run interactively instead of connecting to Windows SCM.\n"
-        "  --sim         Use offline simulated A2DP transport (no kernel driver required).\n"
-        "  --pipe NAME   Override local Named Pipe endpoint.\n"
-        "  --prefs PATH  Override per-device preferences file path.\n"
-        "  --no-persist  Keep preferences in memory only.\n");
+        "Usage: whbt_svc [--console] [--sim] [--audio sim|loopback|none|wav:PATH] [--endpoint NAME]\n"
+        "                [--loop] [--pipe \\\\.\\pipe\\Name] [--prefs PATH] [--no-persist]\n"
+        "  --console          Run interactively instead of connecting to Windows SCM.\n"
+        "  --sim              Use offline simulated A2DP transport (no kernel driver required).\n"
+        "  --audio MODE       Audio feed: sim (tone), loopback (live WASAPI), none, or wav:PATH.\n"
+        "  --endpoint NAME    Optional render endpoint substring for --audio loopback.\n"
+        "  --loop             Loop WAV file input continuously.\n"
+        "  --pipe NAME        Override local Named Pipe endpoint.\n"
+        "  --prefs PATH       Override per-device preferences file path.\n"
+        "  --no-persist       Keep preferences in memory only.\n");
 }
 
 } // namespace
@@ -139,6 +143,26 @@ int main(int argc, char** argv) {
             opts.simulated = true;
         } else if (std::strcmp(arg, "--no-persist") == 0) {
             opts.persist_prefs = false;
+        } else if (std::strcmp(arg, "--loop") == 0) {
+            opts.wav_loop = true;
+        } else if (std::strcmp(arg, "--audio") == 0 && i + 1 < argc) {
+            const char* mode = argv[++i];
+            if (std::strcmp(mode, "sim") == 0) {
+                opts.audio_mode = whbt::AudioFeedMode::SimulatedTone;
+            } else if (std::strcmp(mode, "loopback") == 0) {
+                opts.audio_mode = whbt::AudioFeedMode::WasapiLoopback;
+            } else if (std::strcmp(mode, "none") == 0) {
+                opts.audio_mode = whbt::AudioFeedMode::None;
+            } else if (std::strncmp(mode, "wav:", 4) == 0 && mode[4] != '\0') {
+                opts.audio_mode = whbt::AudioFeedMode::WavFile;
+                opts.wav_path = widen_utf8(mode + 4);
+            } else {
+                std::fprintf(stderr, "Invalid --audio value: %s\n", mode);
+                print_usage();
+                return 1;
+            }
+        } else if (std::strcmp(arg, "--endpoint") == 0 && i + 1 < argc) {
+            opts.audio_endpoint_match = argv[++i];
         } else if (std::strcmp(arg, "--pipe") == 0 && i + 1 < argc) {
             opts.pipe_name = widen_utf8(argv[++i]);
         } else if (std::strcmp(arg, "--prefs") == 0 && i + 1 < argc) {

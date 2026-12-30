@@ -1,3 +1,4 @@
+#include "audio_capture.h"
 #include "device_binding.h"
 #include "pnp_probe_win.h"
 #include "service_ipc.h"
@@ -83,6 +84,7 @@ void print_usage() {
         "  rollback                              Restore last-known-good codec preferences\n"
         "  notify                                Poll pending codec-change notification\n"
         "  diagnostics                           Print redacted copy-safe diagnostics\n"
+        "  endpoints                             List active Windows render endpoints (read-only)\n"
         "  offline-devices                       Read-only PnP A2DP list without service\n");
 }
 
@@ -106,6 +108,30 @@ int main(int argc, char** argv) {
     }
 
     const char* cmd = argv[idx++];
+    if (std::strcmp(cmd, "endpoints") == 0) {
+        std::vector<whbt::AudioEndpointInfo> eps;
+        std::string err;
+        if (!whbt::enumerate_render_endpoints_readonly(eps, err)) {
+            std::fprintf(stderr, "Error: %s\n", err.c_str());
+            return 1;
+        }
+        std::printf("Active Windows Render Endpoints (read-only): %zu\n", eps.size());
+        for (size_t i = 0; i < eps.size(); ++i) {
+            const auto& e = eps[i];
+            std::printf("  [%zu]%s %s | %u Hz %u ch %u-bit%s | bt=%u hfp=%u\n",
+                        i + 1u,
+                        e.is_default_console ? "*" : " ",
+                        e.friendly_name.c_str(),
+                        e.mix_sample_rate,
+                        e.mix_channels,
+                        e.mix_bits_per_sample,
+                        e.mix_is_float ? " float" : " PCM",
+                        e.is_bluetooth ? 1u : 0u,
+                        e.is_hfp_handsfree ? 1u : 0u);
+        }
+        return 0;
+    }
+
     if (std::strcmp(cmd, "offline-devices") == 0) {
         std::vector<binding::PnpDeviceRecord> devs;
         std::string err;
@@ -185,6 +211,12 @@ int main(int argc, char** argv) {
                     r.peer_supports_ldac, r.peer_supports_sbc, r.peer_supports_aac,
                     r.peer_delay_100us / 10u, r.peer_delay_100us % 10u,
                     (r.flags >> 2) & 1u, (r.flags >> 5) & 1u);
+        const std::string ep = whbt::read_fixed_str(r.monitored_endpoint, sizeof(r.monitored_endpoint));
+        if (!ep.empty()) {
+            std::printf("AudioFeed: %s%s%s\n", ep.c_str(),
+                        (r.flags & 128u) ? " [Active]" : " [Idle]",
+                        (r.flags & 64u) ? " [Hands-Free HFP Active]" : "");
+        }
         const std::string fb = whbt::read_fixed_str(r.fallback_reason, sizeof(r.fallback_reason));
         if (!fb.empty()) std::printf("Fallback: %s\n", fb.c_str());
         return 0;

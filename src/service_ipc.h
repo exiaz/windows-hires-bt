@@ -137,7 +137,7 @@ struct IpcStatusResp {
     uint64_t session_id;
     uint64_t snapshot_seq;
     uint64_t uptime_ms;
-    uint32_t flags; // bit0=simulated, bit1=resampling, bit2=pending_renegotiation, bit3=idle_suspended, bit4=abr_enabled, bit5=has_last_good
+    uint32_t flags; // bit0=simulated, bit1=resampling, bit2=pending_renegotiation, bit3=idle_suspended, bit4=abr_enabled, bit5=has_last_good, bit6=hfp_active, bit7=audio_feed_active
     uint8_t state;  // ConnectionState
     uint8_t profile;
     uint8_t requested_codec;
@@ -179,6 +179,7 @@ struct IpcStatusResp {
     char device_key[40];
     char device_name[96];
     char fallback_reason[96];
+    char monitored_endpoint[96];
 };
 
 struct IpcNotificationResp {
