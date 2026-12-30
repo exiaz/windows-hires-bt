@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.3'
+$NewVersion = '0.1.4'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
 $dir = "$env:ProgramFiles\Windows Hi-res BT"
@@ -214,6 +214,20 @@ function Invoke-InstallPhase {
     Check 'Setup window does not select shortcuts' (-not (Get-WizardChoice 'ShortcutsCheck' 'TogglePattern'))
     Invoke-Setup $NewSetup '/install /shortcuts=1' 0
     Check 'Four shortcuts are back after /shortcuts=1' ((Get-ShortcutCount) -eq 4)
+
+    Invoke-Setup $NewSetup '/install /no-service' 0
+    Check 'Service is gone after /no-service' ($null -eq (Get-Svc))
+    Invoke-Setup $NewSetup '/install' 0
+    Check 'Upgrade without a service option does not add the service' ($null -eq (Get-Svc))
+    Invoke-Setup $NewSetup '/install /service=1' 0
+    Test-Healthy 'Service is back after /service=1' $NewVersion
+    Stop-Service $service
+    $null = sc.exe delete $service
+    Check 'Service was removed outside Setup' ($null -eq (Get-Svc))
+    Invoke-Setup $NewSetup '/install' 0
+    Test-Healthy 'Repair of a missing service' $NewVersion
+    Check 'Service changes keep shortcuts, sign-in start and preferences' ((Get-ShortcutCount) -eq 4 -and (& $autoStart) -and
+        (Get-FileHash -LiteralPath "$data\prefs.cfg").Hash -eq $prefs)
 }
 
 # The service accepts the stop request but does not finish it: its own worker threads (std::thread) do not end.

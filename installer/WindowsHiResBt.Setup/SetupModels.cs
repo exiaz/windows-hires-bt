@@ -25,8 +25,8 @@ public sealed class SetupOptions
     public string InstallDir { get; set; } = DefaultInstallDir;
     // Null keeps the mode of an existing installation. A new installation then uses Simulation.
     public ServiceStartupMode? ServiceMode { get; set; }
-    public bool RegisterService { get; set; } = true;
-    // Null keeps the choice of an existing installation. A new installation then has both.
+    // Null keeps the choice of an existing installation. A new installation then has all three.
+    public bool? RegisterService { get; set; }
     public bool? CreateStartMenuShortcuts { get; set; }
     public bool? AutoStartTray { get; set; }
     public bool StageDriverPackage { get; set; }
@@ -72,6 +72,10 @@ public sealed class SetupOptions
             else if (lower is "/no-service" or "--no-service")
             {
                 opts.RegisterService = false;
+            }
+            else if (lower.StartsWith("/service=", StringComparison.Ordinal))
+            {
+                opts.RegisterService = lower.EndsWith("=1", StringComparison.Ordinal) || lower.EndsWith("=true", StringComparison.Ordinal);
             }
             else if (lower is "/stage-driver" or "--stage-driver")
             {
@@ -124,7 +128,7 @@ public sealed class SetupOptions
         if (ServiceMode is { } mode) parts.Add($"/mode={(mode == ServiceStartupMode.Live ? "live" : "sim")}");
         if (CreateStartMenuShortcuts is { } shortcuts) parts.Add($"/shortcuts={(shortcuts ? "1" : "0")}");
         if (AutoStartTray is { } autoStart) parts.Add($"/autostart={(autoStart ? "1" : "0")}");
-        if (!RegisterService) parts.Add("/no-service");
+        if (RegisterService is { } service) parts.Add($"/service={(service ? "1" : "0")}");
         if (StageDriverPackage) parts.Add("/stage-driver");
         if (RemoveUserDataOnUninstall) parts.Add("/remove-data");
         if (!LaunchAfterInstall) parts.Add("/no-launch");

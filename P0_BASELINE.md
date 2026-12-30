@@ -123,6 +123,7 @@ Di user mode, [service_engine.h](src/service_engine.h) menyediakan `PcmRingBuffe
 | Mode `Live` | Tetap `Live` setelah upgrade tanpa `/mode`. Wizard memilih `Live` secara default |
 | Autostart tray (0.1.2) | Pilihan mati tetap mati setelah upgrade tanpa `/autostart`, dan wizard menampilkan pilihan itu. Instalasi baru menyalakannya |
 | Shortcut Start Menu (0.1.3) | `/shortcuts=0` menghapus shortcut yang ada. Upgrade tanpa `/shortcuts` tidak membuatnya lagi, dan wizard menampilkan pilihan itu. Instalasi baru membuat empat shortcut |
+| Pilihan service (0.1.4) | Setelah `/no-service`, upgrade tidak memasang service. `/service=1` memasangnya kembali. Service yang dihapus di luar Setup dipulihkan oleh install ulang |
 | Uninstall dengan recovery record rusak | Exit 1, service dan file tetap |
 | Uninstall | Tray ditutup. Service, registry, shortcut dan folder program langsung hilang. Preferensi tetap, kecuali dengan `/remove-data` |
 | Install ulang tanpa restart | Exit 0. Setelah restart, `Uninstall.exe` baru tetap ada dan sisa `.whbt-*.removed` hilang |
@@ -130,7 +131,7 @@ Di user mode, [service_engine.h](src/service_engine.h) menyediakan `PcmRingBuffe
 
 Semua fase lulus dengan 0.1.1: `install` 66, `stuck` 17, `frozen` 9, `afterboot` 44 dan `final` 18 (154 checks, 0 gagal). Di host, [p6_installer.ps1](tests/p6_installer.ps1) lulus dengan 0.1.1 dan menolak 0.1.0 karena tray crash. Mode `Live` hanya diuji tanpa driver.
 
-Pada 31 Desember 2026, build 0.1.2 (SHA256 `8cfe656d…`) lulus `install` 75, `afterboot` 45 dan `final` 18 (138 checks, 0 gagal), serta uji sandbox di host. Build 0.1.3 (SHA256 `08e94b0b…`) lulus `install` 85, `afterboot` 46 dan `final` 18 (149 checks, 0 gagal), serta uji sandbox yang sama. Fase `stuck` dan `frozen` tidak diulang untuk 0.1.2 dan 0.1.3 karena kode kontrol service tidak berubah.
+Pada 31 Desember 2026, build 0.1.2 (SHA256 `8cfe656d…`) lulus `install` 75, `afterboot` 45 dan `final` 18 (138 checks, 0 gagal), serta uji sandbox di host. Build 0.1.3 (SHA256 `08e94b0b…`) lulus `install` 85, `afterboot` 46 dan `final` 18 (149 checks, 0 gagal), serta uji sandbox yang sama. Fase `stuck` dan `frozen` tidak diulang untuk 0.1.2 dan 0.1.3. Build 0.1.4 (SHA256 `c1ab33c8…`) lulus kelima fase: `install` 105, `stuck` 17, `frozen` 9, `afterboot` 46 dan `final` 18 (195 checks, 0 gagal), serta uji sandbox yang sama.
 
 Dengan 4 vCPU, timer guest berhenti sampai 240 detik di VirtualBox NEM. Dengan 1 vCPU masalah itu tidak muncul. Setelah uji, snapshot `p6-before-installer` dipulihkan (4 vCPU, `poweroff`), adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9.
 

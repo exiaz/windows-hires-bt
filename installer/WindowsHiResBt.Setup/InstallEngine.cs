@@ -55,7 +55,7 @@ public sealed class InstallEngine
 
         try
         {
-            if (existing.InstallDir is not null) existingMode = ReadInstalledMode(existing.InstallDir);
+            if (existing.InstallDir is not null) existingMode = ReadInstalledService(existing.InstallDir).Mode;
         }
         catch
         {
@@ -150,10 +150,13 @@ public sealed class InstallEngine
         };
     }
 
-    private static ServiceStartupMode ReadInstalledMode(string installDir)
+    private static (ServiceStartupMode Mode, bool Registered) ReadInstalledService(string installDir)
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(installDir, "install-manifest.json")));
-        return Enum.Parse<ServiceStartupMode>(document.RootElement.GetProperty("serviceMode").GetString()!);
+        var root = document.RootElement;
+        // Versions before 0.1.4 did not save this choice. Register the service then, so that a repair restores it.
+        return (Enum.Parse<ServiceStartupMode>(root.GetProperty("serviceMode").GetString()!),
+            !root.TryGetProperty("registerService", out var registered) || registered.GetBoolean());
     }
 
     private static HashSet<string> ReadInstalledFiles(string installDir, bool sandbox)
@@ -235,13 +238,13 @@ public sealed class InstallEngine
             CheckDirectories(installDir, programData);
             string installMetaPath = Path.Combine(installDir, "install-manifest.json");
             var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            ServiceStartupMode previousMode = ServiceStartupMode.Simulation;
+            var (previousMode, previousRegistered) = (ServiceStartupMode.Simulation, true);
             if (File.Exists(installMetaPath))
             {
                 owned = ReadInstalledFiles(installDir, options.Sandbox);
                 owned.Add("Uninstall.exe");
                 owned.Add("install-manifest.json");
-                previousMode = ReadInstalledMode(installDir);
+                (previousMode, previousRegistered) = ReadInstalledService(installDir);
             }
             else if (Directory.Exists(installDir) && Directory.EnumerateFileSystemEntries(installDir)
                          .Any(path => !options.Sandbox || !string.Equals(path, programData, StringComparison.OrdinalIgnoreCase)))
@@ -250,6 +253,7 @@ public sealed class InstallEngine
             }
             ServiceStartupMode serviceMode = options.ServiceMode ?? previousMode;
             log($"Service mode: {serviceMode}.");
+            bool registerService = options.RegisterService ?? previousRegistered;
             bool shortcuts = options.CreateStartMenuShortcuts ?? (owned.Count == 0 || WindowsIntegration.HasStartMenuShortcuts());
             bool autoStart = options.AutoStartTray ?? (owned.Count == 0 || WindowsIntegration.IsAutoStartEnabled());
 
@@ -294,6 +298,7 @@ public sealed class InstallEngine
                 installDir,
                 sandbox = options.Sandbox,
                 serviceMode = serviceMode.ToString(),
+                registerService,
                 baselinePath = savedBaseline,
                 files = manifest.Files.Select(f => f.Path).ToArray(),
             };
@@ -340,7 +345,7 @@ public sealed class InstallEngine
             bool serviceRunning = false;
             if (!options.Sandbox)
             {
-                if (options.RegisterService)
+                if (registerService)
                 {
                     progress(72, "Registering and starting WindowsHiResBtSvc...");
                     undo.Push(() => WindowsIntegration.StopWindowsService(log, delete: previousService is null));
@@ -386,8 +391,11 @@ public sealed class InstallEngine
                 progress(90, "Registering in Windows Installed Apps...");
                 WindowsIntegration.WriteUninstallRegistration(installDir, manifest.Version, totalBytes);
                 log("Registered Windows Hi-res BT in Installed Apps (Add/Remove Programs).");
-                if (!options.RegisterService && previousService.HasValue)
-                    WindowsIntegration.StopWindowsService(log, delete: true);
+                if (!registerService)
+                {
+                    if (previousService.HasValue) WindowsIntegration.StopWindowsService(log, delete: true);
+                    log("Windows service left out.");
+                }
                 undo.Clear();
 
                 if (options.StageDriverPackage)
