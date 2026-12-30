@@ -2,7 +2,7 @@
 
 Rencana pengembangan driver A2DP Source independen untuk Windows 11 x64. Tujuannya agar seluruh audio PC bisa memakai LDAC pada headset yang mendukungnya, dengan kontrol kualitas dan latency per perangkat.
 
-**Status 29 Desember 2026 · P1 offline & P2.1 offline selesai, toolchain WDK + VirtualBox lab siap.** Adapter streaming [ldac_stream.h](src/ldac_stream.h) dan [sbc_stream.h](src/sbc_stream.h) serta resolver PnP per-instance [device_binding.h](src/device_binding.h) + CLI read-only [pnp_probe.cpp](tools/pnp_probe.cpp) lulus seluruh 5/5 suite CTest (`protocol`, `stream_tests`, `binding_tests`, `packets --strict-rtp` 0/32 selisih, dan `continuity` `>= 0,99992`). WDK `10.0.28000.2526` + VS WDK/Spectre lulus uji compile offline KMDF/ACX (`Inf2Cat` 0 error), dan `Oracle VirtualBox 7.2.24` (`D:\DevHome\vms`) + `WinDbg` sudah terpasang. Belum ada driver project yang dimuat ke host maupun guest VM.
+**Status 30 Desember 2026 · P1 offline selesai, P2 berjalan.** [Session A2DP](src/a2dp_session.h) menghubungkan negosiasi AVDTP ke encoder [LDAC](src/ldac_stream.h) dan [SBC](src/sbc_stream.h) di user mode. [Resolver PnP per-instance](src/device_binding.h) dan [CLI read-only](tools/pnp_probe.cpp) tersedia untuk verifikasi binding. Seluruh 6 suite CTest aktif lulus (`protocol`, `stream_tests`, `session_tests`, `binding_tests`, `packets --strict-rtp` 0/32 selisih, dan `continuity` `>= 0,99992`). WDK `10.0.28000.2526` + VS WDK/Spectre lulus uji compile offline KMDF/ACX (`Inf2Cat` 0 error), dan `Oracle VirtualBox 7.2.24` (`D:\DevHome\vms`) + `WinDbg` sudah terpasang. Transport masih simulasi. Belum ada driver project yang dimuat ke host maupun guest VM.
 
 | Dokumen | Kapan digunakan |
 |---|---|

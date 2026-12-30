@@ -1,6 +1,6 @@
 # Windows Hi-res BT · Rencana pengembangan
 
-**29 Desember 2026.** P0 parsial, P1 offline selesai, P2–P6 masih direncanakan. Hasil saat ini berasal dari pengujian offline. P2 fisik menunggu target lab yang aman. P5 dengan data simulasi bisa dimulai sebelum P2.
+**30 Desember 2026.** P0 parsial, P1 offline selesai, P2 berjalan. Uji P2 dengan radio dan headset menunggu perangkat fisik. P3–P6 masih direncanakan. P5 dengan data simulasi bisa dimulai sebelum P2 selesai.
 
 ## P0 · Baseline dan kelayakan alat
 
@@ -40,6 +40,8 @@ Jika B belum tersedia, catat NOT RUN dan lanjutkan A/C. Hindari klaim setara ata
 ## P2 · Keputusan kelayakan driver Windows
 
 **Checkpoint P2.2.** Build offline KMDF 1.31 + ACX 1.1 (`LdacA2dp.vcxproj`, `Release|x64`, `Inf2Cat` 0 error / 0 warning), `binding_tests` (118 checks) dan [uji per-instance pada dua software device](P0_BASELINE.md#4-verifikasi-lab-virtualbox) lulus. Dua restart guest dan recovery dari BSOD manual berhasil. KD dan DumpChk membaca kedua dump. Penyebab Event 161 dari `volmgr` belum diketahui. CLI `pnp_probe --verify-switch` memeriksa hasil switch A2DP secara read-only. Pairing dua headset dan binding driver A2DP fisik masih terbuka. Jangan menginstal driver eksperimen di Axioo.
+
+**P2 · Sesi offline.** [Session](src/a2dp_session.h) memakai PCM stereo S16LE pada sample rate hasil negosiasi, dengan preferensi LDAC SQ 48 kHz dan fallback SBC. Encoder harus menerima MTU sebelum `Start`. Codec baru aktif setelah transport menerima paket RTP pertama. [Tes simulator](tests/p2_session_tests.cpp) lulus 611 pemeriksaan di host dan VM, termasuk LDAC 48/96 kHz, penolakan LDAC, suspend/resume, timeout, respons terlambat dan disconnect. Transport L2CAP fisik dan timer Windows belum terhubung.
 
 1. Build sample driver tanpa instalasi. Tinjau INF, cakupan matching dan pemulihan. Simpan baseline binding. Uji kasus dua instance dengan VID/PID sama dan dua instance dengan LOCALMFG saja. Batalkan operasi jika identitas ambigu. Uji install dan restore pada target terisolasi sebelum menambah streaming.
 2. Jalankan eksperimen [binding, L2CAP dan AVDTP](ARCHITECTURE.md) untuk satu headset. Pertahankan perangkat kontrol pada driver Windows. Verifikasi koneksi dari PC dan dari headset secara terpisah.
