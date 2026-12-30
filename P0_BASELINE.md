@@ -56,6 +56,12 @@ Diverifikasi secara read-only melalui `pnp_probe.exe --summary --check-collision
 - Saat memilih radio, cocokkan satu blok USB berdasarkan VID, PID, manufacturer dan UUID saat ini. Percobaan awal salah menargetkan kamera Sunplus karena pemisah baris. Tidak ada attach kamera di log VM. Setelah restart `VBoxSVC` saat VM mati, status kamera kembali ke `Busy` dan PnP host `OK`. Jangan gunakan status `Captured` saja sebagai bukti passthrough.
 - Dua shutdown terakhir mencapai `PoweredOff` dan proses VM keluar normal. Uji cold boot di antaranya mengonfirmasi aktivasi, test-signing, akses shared folder, 97/97 checks dan 0 node kamera atau radio host di guest. VM ditinggalkan dalam keadaan mati tanpa filter USB otomatis.
 
+### Baseline Microsoft sebelum pairing (30 Desember 2026)
+
+- **Guest tanpa radio.** Windows `26100.1742`, test-signing aktif, Secure Boot dan HVCI nonaktif. `Audiosrv` dan `AudioEndpointBuilder` berjalan. Hanya speaker dan mikrofon High Definition Audio yang terdeteksi. MediaTek tetap di host dan `pnp_probe --summary` melaporkan 0 sink A2DP.
+- **Driver guest.** File Microsoft `BthA2dp.sys` versi `10.0.26100.1591` dan `microsoft_bluetooth_a2dp_src.inf` dengan `DriverVer` `10.0.26100.1` tersedia. `BthA2dp`, `bthserv` dan `DeviceAssociationService` berstatus `Stopped` dengan start mode `Manual` saat diperiksa.
+- **Host.** Entri PnP WH950NB dan CAMBRIAN memakai `BthA2dp`, provider Microsoft, `microsoft_bluetooth_a2dp_src.inf` versi `10.0.26100.1`. Kedua headset belum tersedia untuk pairing guest. Binding guest, codec aktif, playback, volume, reconnect dan latency belum terukur.
+
 ### P2.2 · Uji binding per-instance di guest
 
 Build eksplisit dengan `cmake --build <build> --target p2_lab_binding`. Jalankan [p2_lab_binding.exe](tests/p2_lab_binding.cpp) tanpa argumen dari terminal Administrator di `Win11-BT-Lab`. Target ini tidak berjalan lewat CTest. Host menolak eksekusi dengan exit code 2.
