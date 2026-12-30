@@ -77,6 +77,16 @@ Untuk uji A2DP kelak, simpan baseline dengan `pnp_probe --summary --save-baselin
 - KD (WinDbg) membaca `0xE2` dari `C:\Windows\MEMORY.DMP` (Kernel Bitmap Dump, 344.191.445 byte) dan minidump (724.796 byte). DumpChk selesai dengan exit code 0 untuk keduanya. SHA-256 salinan dump utama cocok dengan file guest. Pemeriksaan offline terbatas pada identifikasi crash tanpa simbol lengkap. `volmgr` mencatat Event 161 (`BugCheckProgress=0x53`) dan 162 (berhasil) pada waktu yang sama. Penyebab Event 161 belum diketahui.
 - Setelah restore `p2-before-dump` dan cold boot, `CrashOnCtrlScroll` serta dump uji sudah tidak ada. Guest Control berjalan, test-signing tetap aktif, 118/118 checks lulus, 0 node uji dan 0 sink A2DP. Guest shutdown normal. Salinan dump sementara di host dihapus. MediaTek host `OK`, baseline A2DP cocok 9/9.
 
+### P2.2 · Runtime KMDF tanpa radio
+
+Pada 30 Desember 2026, snapshot offline `p2-before-kmdf-runtime` dibuat sebelum uji di `Win11-BT-Lab`. Kabel jaringan guest terputus, USB kosong, dan shared folder read-only. Catalog hasil `Inf2Cat /os:10_GE_X64` ditandatangani dengan test certificate non-exportable di guest saja. SignTool memverifikasi SYS dan INF. DevCon memasang satu `Root\WhbtOfflineLab`. Hash SYS aktif di DriverStore cocok dengan build x64 KMDF 1.31.
+
+- Build manual dengan `cmake --build <build> --target p2_lab_kmdf`. [Probe](tests/p2_lab_kmdf.cpp) mengembalikan exit 2 di host. Jalankan tanpa argumen di guest untuk memastikan read, write dan read/write ditolak, termasuk dari Administrator.
+- Uji SCM memakai executable yang sama sebagai `WindowsHiResBtSvc` dengan proses tersendiri, akun `LocalService` dan startup manual. Berikan argumen start `deny` saat SID type `NONE`, lalu `allow` saat `UNRESTRICTED`. Tunggu status Stopped dan periksa kedua exit code bernilai 0. Probe memeriksa token dan hanya menerima satu interface lab. Saat gagal, service-specific code menunjukkan nomor baris atau 10000 ditambah error Win32 untuk query.
+- Setelah perbaikan hak akses, `deny` lulus. Dua kali `allow` dan satu kali lagi setelah restart device lulus. Query, penolakan owner kedua, versi dan IOCTL salah, signaling tanpa channel, sesi lama setelah reopen dan pembatasan handle read-only diuji melalui `DeviceIoControl`. Belum ada transfer radio atau pending request kernel.
+- Setelah service dihapus dan node dilepas, driver tidak aktif. Restore snapshot dan cold boot mengonfirmasi tidak ada service, paket WhbtLab, device uji, folder instalasi atau test certificate. Probe menemukan 0 sink A2DP.
+- Setelah restore, penutupan sesi Guest Control mengalami `VERR_TIMEOUT`. Log mencatat jeda heartbeat 63 dan 74 detik. Setelah permintaan shutdown ACPI dan pause/resume, VirtualBox mencatat `PoweredOff` dan VBoxHeadless keluar tanpa hard reset. Penyebab jeda belum diketahui. MediaTek host tetap `OK`, baseline 9/9 dengan 0 perubahan.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

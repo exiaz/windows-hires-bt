@@ -21,11 +21,11 @@ constexpr UINT32 rw = FILE_READ_ACCESS | FILE_WRITE_ACCESS;
 constexpr size_t n = sizeof(WHBT_STATUS);
 
 void reject(const WHBT_DEVICE& d, WHBT_RESULT expected, UINT64 file = owner,
-            UINT32 access = rw, UINT32 code = WHBT_QUERY,
+            UINT32 code = WHBT_QUERY,
             whbt::Buffer bytes = whbt::request(), size_t output = n) {
     const auto before = bytes;
     size_t returned = SIZE_MAX;
-    CHECK(WhbtDispatch(&d, file, access, code, bytes.data(), bytes.size(),
+    CHECK(WhbtDispatch(&d, file, code, bytes.data(), bytes.size(),
                        output, &returned) == expected);
     CHECK(!returned && bytes == before);
 }
@@ -34,7 +34,7 @@ UINT64 query(const WHBT_DEVICE& d, UINT64 file) {
     auto bytes = whbt::request();
     bytes.resize(n + 1, 0xa5);
     size_t returned = 0;
-    CHECK(WhbtDispatch(&d, file, FILE_READ_ACCESS, WHBT_QUERY, bytes.data(),
+    CHECK(WhbtDispatch(&d, file, WHBT_QUERY, bytes.data(),
                        sizeof(WHBT_REQUEST), bytes.size(), &returned) == WhbtOk);
     CHECK(returned == n && bytes[n] == 0xa5);
     WHBT_STATUS status{};
@@ -61,30 +61,39 @@ int main() {
     CHECK(WhbtOpen(&d, owner, rw) == WhbtOk);
     CHECK(WhbtOpen(&d, other, rw) == WhbtBusy);
     reject(d, WhbtDenied, other);
-    reject(d, WhbtDenied, owner, FILE_WRITE_ACCESS);
-    reject(d, WhbtUnknownCode, owner, rw, WHBT_QUERY ^ 1);
-    reject(d, WhbtBadSize, owner, rw, WHBT_QUERY, whbt::request(), n - 1);
+    WhbtCleanup(&d, owner);
+    CHECK(!d.owner_access);
+    CHECK(WhbtOpen(&d, owner, FILE_WRITE_DATA) == WhbtOk);
+    reject(d, WhbtDenied);
+    WhbtCleanup(&d, owner);
+    CHECK(WhbtOpen(&d, owner, FILE_READ_DATA) == WhbtOk);
+    reject(d, WhbtDenied, owner, WHBT_CANCEL, whbt::request(d.binding.session, 0x41, 1), 0);
+    WhbtCleanup(&d, owner);
+    CHECK(WhbtOpen(&d, owner, rw) == WhbtOk);
+    reject(d, WhbtUnknownCode, owner, WHBT_QUERY ^ 1);
+    reject(d, WhbtBadSize, owner, WHBT_QUERY, whbt::request(), n - 1);
     auto bad = whbt::request();
     bad[0]++;
-    reject(d, WhbtBadVersion, owner, rw, WHBT_QUERY, bad);
+    reject(d, WhbtBadVersion, owner, WHBT_QUERY, bad);
     bad.pop_back();
-    reject(d, WhbtBadSize, owner, rw, WHBT_QUERY, bad);
+    reject(d, WhbtBadSize, owner, WHBT_QUERY, bad);
 
     WhbtCleanup(&d, other);
     const auto first = query(d, owner);
-    reject(d, WhbtNotReady, owner, rw, WHBT_READ_SIGNAL, whbt::request(first, 0x40));
-    reject(d, WhbtNotReady, owner, rw, WHBT_SEND_SIGNAL, whbt::request(first, 0x40, 0, {1, 2}), 0);
-    reject(d, WhbtNotReady, owner, rw, WHBT_SEND_MEDIA, whbt::request(first, 0x41, 1, {1}), 0);
-    reject(d, WhbtNotReady, owner, rw, WHBT_CANCEL, whbt::request(first, 0x41, 1), 0);
+    reject(d, WhbtNotReady, owner, WHBT_READ_SIGNAL, whbt::request(first, 0x40));
+    reject(d, WhbtNotReady, owner, WHBT_SEND_SIGNAL, whbt::request(first, 0x40, 0, {1, 2}), 0);
+    reject(d, WhbtNotReady, owner, WHBT_SEND_MEDIA, whbt::request(first, 0x41, 1, {1}), 0);
+    reject(d, WhbtNotReady, owner, WHBT_CANCEL, whbt::request(first, 0x41, 1), 0);
     WhbtCleanup(&d, owner);
     WhbtCleanup(&d, owner);
     reject(d, WhbtDenied);
     CHECK(WhbtOpen(&d, owner, rw) == WhbtOk);
     const auto second = query(d, owner);
     CHECK(second != first);
-    reject(d, WhbtWrongSession, owner, rw, WHBT_CANCEL, whbt::request(first, 0x41, 1), 0);
+    reject(d, WhbtWrongSession, owner, WHBT_CANCEL, whbt::request(first, 0x41, 1), 0);
 
     WhbtPowerDown(&d, FALSE);
+    CHECK(!d.owner_access);
     reject(d, WhbtNotReady);
     CHECK(WhbtPowerUp(&d) == WhbtOk);
     reject(d, WhbtDenied);
@@ -94,6 +103,7 @@ int main() {
     WhbtPowerDown(&d, TRUE);
     WhbtCleanup(&d, other);
     WhbtPowerDown(&d, FALSE);
+    CHECK(!d.owner_access);
     CHECK(WhbtPowerUp(&d) == WhbtNotReady);
     CHECK(WhbtOpen(&d, other, rw) == WhbtNotReady);
     reject(d, WhbtNotReady, other);

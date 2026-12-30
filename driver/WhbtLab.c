@@ -1,10 +1,6 @@
 #include "driver_lifecycle.h"
 #include <wdf.h>
 
-// Private interface for the root-enumerated lab device only.
-static const GUID LabInterface = {0x14bd6cd7, 0xaa5f, 0x486f,
-    {0xa3, 0x3c, 0x47, 0x99, 0x78, 0xb4, 0x32, 0x64}};
-
 typedef struct LAB_CONTEXT {
     WDFSPINLOCK lock;
     WHBT_DEVICE state;
@@ -77,7 +73,7 @@ NTSTATUS LabAdd(WDFDRIVER driver, PWDFDEVICE_INIT init)
     queue.EvtIoDeviceControl = LabControl;
     status = WdfIoQueueCreate(device, &queue, WDF_NO_OBJECT_ATTRIBUTES, WDF_NO_HANDLE);
     if (!NT_SUCCESS(status)) return status;
-    return WdfDeviceCreateDeviceInterface(device, &LabInterface, NULL);
+    return WdfDeviceCreateDeviceInterface(device, &WHBT_LAB_INTERFACE, NULL);
 }
 
 NTSTATUS LabPowerUp(WDFDEVICE device, WDF_POWER_DEVICE_STATE previous)
@@ -142,21 +138,18 @@ void LabControl(WDFQUEUE queue, WDFREQUEST request, size_t output, size_t input,
 {
     LAB_CONTEXT* ctx = LabContext(WdfIoQueueGetDevice(queue));
     WDFFILEOBJECT file = WdfRequestGetFileObject(request);
-    PFILE_OBJECT object = file ? WdfFileObjectWdmGetFileObject(file) : NULL;
     size_t returned = 0;
     void* buffer;
     NTSTATUS status = STATUS_ACCESS_DENIED;
-    if (object && WdfRequestGetRequestorMode(request) == UserMode) {
-        UINT32 access = (object->ReadAccess ? FILE_READ_ACCESS : 0) |
-                        (object->WriteAccess ? FILE_WRITE_ACCESS : 0);
+    if (file && WdfRequestGetRequestorMode(request) == UserMode) {
         // Only METHOD_BUFFERED shares one system buffer for input and output.
         status = STATUS_INVALID_DEVICE_REQUEST;
         if (METHOD_FROM_CTL_CODE(code) == METHOD_BUFFERED) {
             status = WdfRequestRetrieveInputBuffer(request, sizeof(WHBT_REQUEST), &buffer, NULL);
             if (NT_SUCCESS(status)) {
                 WdfSpinLockAcquire(ctx->lock);
-                status = LabStatus(WhbtDispatch(&ctx->state, (UINT64)file, access,
-                                               code, buffer, input, output, &returned));
+                status = LabStatus(WhbtDispatch(&ctx->state, (UINT64)file, code,
+                                               buffer, input, output, &returned));
                 WdfSpinLockRelease(ctx->lock);
             }
         }

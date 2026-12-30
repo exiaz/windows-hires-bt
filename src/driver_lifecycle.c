@@ -11,7 +11,7 @@ void WhbtPowerDown(WHBT_DEVICE* device, BOOLEAN removed)
 {
     device->powered = FALSE;
     if (removed) device->removed = TRUE;
-    RtlZeroMemory(&device->binding, sizeof(device->binding));
+    WhbtCleanup(device, device->binding.owner_file);
 }
 
 WHBT_RESULT WhbtOpen(WHBT_DEVICE* device, UINT64 file, UINT32 desired)
@@ -21,6 +21,8 @@ WHBT_RESULT WhbtOpen(WHBT_DEVICE* device, UINT64 file, UINT32 desired)
     if (!file || !(desired & (FILE_READ_DATA | FILE_WRITE_DATA))) return WhbtDenied;
     if (device->binding.owner_file) return WhbtBusy;
     if (device->generation == MAXUINT64) return WhbtFailed;
+    // The I/O manager also enforces each IOCTL's access bits on the calling handle.
+    device->owner_access = desired & (FILE_READ_DATA | FILE_WRITE_DATA);
     device->binding.owner_file = file;
     device->binding.session = ++device->generation;
     return WhbtOk;
@@ -28,11 +30,13 @@ WHBT_RESULT WhbtOpen(WHBT_DEVICE* device, UINT64 file, UINT32 desired)
 
 void WhbtCleanup(WHBT_DEVICE* device, UINT64 file)
 {
-    if (device->binding.owner_file == file)
+    if (device->binding.owner_file == file) {
+        device->owner_access = 0;
         RtlZeroMemory(&device->binding, sizeof(device->binding));
+    }
 }
 
-WHBT_RESULT WhbtDispatch(const WHBT_DEVICE* device, UINT64 file, UINT32 access,
+WHBT_RESULT WhbtDispatch(const WHBT_DEVICE* device, UINT64 file,
                          UINT32 code, void* buffer, size_t input, size_t output,
                          size_t* returned)
 {
@@ -41,7 +45,8 @@ WHBT_RESULT WhbtDispatch(const WHBT_DEVICE* device, UINT64 file, UINT32 access,
     WHBT_RESULT result;
     *returned = 0;
     if (!device->powered) return WhbtNotReady;
-    result = WhbtValidate(&device->binding, file, access, code, buffer, input, output, &request);
+    result = WhbtValidate(&device->binding, file, device->owner_access, code,
+                          buffer, input, output, &request);
     // The lab driver has no BthPort channels and never acknowledges a transfer.
     if (result == WhbtWrongChannel && !device->binding.signal_cid) return WhbtNotReady;
     if (result != WhbtOk) return result;
