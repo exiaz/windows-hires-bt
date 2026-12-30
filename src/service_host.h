@@ -38,6 +38,7 @@ struct ServiceHostOptions {
     std::string audio_endpoint_match;
     std::wstring wav_path;
     bool wav_loop = false;
+    bool allow_deferred_audio = false;
     std::function<a2dp::L2capLink::Time()> clock;
     std::function<bool(std::vector<binding::PnpDeviceRecord>&, std::string&)> device_enumerator;
     std::function<std::unique_ptr<AudioFeedSource>()> audio_source_factory;

@@ -157,11 +157,20 @@ bool ServiceHost::start(const ServiceHostOptions& options, std::string& error) {
         if (audio_source_) {
             if (!audio_source_->open(error)) {
                 audio_source_.reset();
-                return false;
+                if (options_.allow_deferred_audio &&
+                    resolved_mode == AudioFeedMode::WasapiLoopback &&
+                    options_.audio_endpoint_match.empty()) {
+                    audio_feed_active_ = false;
+                    monitored_endpoint_name_ = "Waiting for Windows audio output";
+                    error.clear();
+                } else {
+                    return false;
+                }
+            } else {
+                audio_feed_active_ = true;
+                monitored_endpoint_name_ = audio_source_->endpoint_name();
+                hfp_active_ = audio_source_->is_hfp_active();
             }
-            audio_feed_active_ = true;
-            monitored_endpoint_name_ = audio_source_->endpoint_name();
-            hfp_active_ = audio_source_->is_hfp_active();
         } else if (resolved_mode == AudioFeedMode::SimulatedTone) {
             audio_feed_active_ = true;
             monitored_endpoint_name_ = "Simulated Stereo Tone";
@@ -263,6 +272,12 @@ void ServiceHost::refresh_devices_locked() {
         td.device_key = make_device_key(r.instance_id, r.container_id);
         td.record = r;
         td.binding = binding::classify_binding(r, binding::kProjectService);
+        if (td.binding != binding::BindingKind::CustomDriver) {
+            const auto bth_kind = binding::classify_binding(r, binding::kBthDriverService);
+            if (bth_kind == binding::BindingKind::CustomDriver) {
+                td.binding = binding::BindingKind::CustomDriver;
+            }
+        }
         devices_.push_back(std::move(td));
     }
 }

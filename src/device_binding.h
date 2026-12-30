@@ -12,6 +12,8 @@ inline constexpr const char* kA2dpSinkServiceUuid = "{0000110B-0000-1000-8000-00
 inline constexpr const char* kMicrosoftA2dpService = "BthA2dp";
 inline constexpr const char* kMicrosoftA2dpInf = "microsoft_bluetooth_a2dp_src.inf";
 inline constexpr const char* kProjectService = "WindowsHiResBt";
+inline constexpr const char* kBthDriverService = "WhbtBth";
+inline constexpr const char* kBthDriverInf = "WhbtBth.inf";
 
 enum class BindingKind : uint8_t {
     MicrosoftInbox = 0,

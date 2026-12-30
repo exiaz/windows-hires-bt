@@ -98,19 +98,23 @@ if(WIN32)
     add_library(whbt_host STATIC
         src/audio_capture.cpp
         src/device_prefs.cpp
+        src/driver_transaction.cpp
         src/service_ipc.cpp
         src/service_host.cpp
         src/pnp_probe_win.cpp
         "${sim_dir}/sim_sink.c")
     target_compile_features(whbt_host PUBLIC cxx_std_17)
     target_include_directories(whbt_host PUBLIC src PRIVATE "${sim_dir}")
-    target_link_libraries(whbt_host PUBLIC whbt_service device_binding advapi32 cfgmgr32 ole32 avrt)
+    target_link_libraries(whbt_host PUBLIC whbt_service device_binding advapi32 cfgmgr32 ole32 avrt wintrust)
 
     add_executable(whbt_svc tools/whbt_svc.cpp)
     target_link_libraries(whbt_svc PRIVATE whbt_host)
 
     add_executable(whbt_ctl tools/whbt_ctl.cpp)
     target_link_libraries(whbt_ctl PRIVATE whbt_host)
+
+    add_executable(whbt_driver_ctl tools/whbt_driver_ctl.cpp)
+    target_link_libraries(whbt_driver_ctl PRIVATE whbt_host setupapi newdev)
 
     add_executable(p3_service_host_tests tests/p3_service_host_tests.cpp)
     target_link_libraries(p3_service_host_tests PRIVATE whbt_host)
@@ -121,6 +125,11 @@ if(WIN32)
     target_link_libraries(p3_audio_capture_tests PRIVATE whbt_host)
     add_test(NAME audio_capture_tests COMMAND p3_audio_capture_tests)
     set_tests_properties(audio_capture_tests PROPERTIES TIMEOUT 30)
+
+    add_executable(p3_driver_ctl_tests tests/p3_driver_ctl_tests.cpp)
+    target_link_libraries(p3_driver_ctl_tests PRIVATE whbt_host)
+    add_test(NAME driver_ctl_tests COMMAND p3_driver_ctl_tests)
+    set_tests_properties(driver_ctl_tests PROPERTIES TIMEOUT 20)
     add_executable(p2_service_tests tests/p2_service_tests.cpp "${sim_dir}/sim_sink.c")
     target_include_directories(p2_service_tests PRIVATE "${sim_dir}")
     target_link_libraries(p2_service_tests PRIVATE whbt_service)
@@ -161,8 +170,10 @@ if(WIN32)
         target_compile_options(whbt_host PRIVATE /W4 /WX)
         target_compile_options(whbt_svc PRIVATE /W4 /WX)
         target_compile_options(whbt_ctl PRIVATE /W4 /WX)
+        target_compile_options(whbt_driver_ctl PRIVATE /W4 /WX)
         target_compile_options(p3_service_host_tests PRIVATE /W4 /WX)
         target_compile_options(p3_audio_capture_tests PRIVATE /W4 /WX)
+        target_compile_options(p3_driver_ctl_tests PRIVATE /W4 /WX)
         target_compile_options(p2_kmdf_tests PRIVATE /W4 /WX)
         target_compile_options(p2_bth_state_tests PRIVATE /W4 /WX)
         target_compile_options(p2_service_tests PRIVATE /W4 /WX)

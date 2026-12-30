@@ -1,0 +1,33 @@
+Windows Hi-res BT — Third-Party Licenses & Safety Notices
+=========================================================
+
+1. Safety & Driver Isolation Notice
+-----------------------------------
+- Installing Windows Hi-res BT does NOT modify existing Microsoft Windows
+  Bluetooth A2DP (BthA2dp) device bindings.
+- Per-device switching to WhbtBth.sys is strictly opt-in for one Bluetooth
+  Audio Sink (0x110B) instance at a time and preserves AVRCP and control
+  devices on Microsoft inbox drivers.
+- On Windows 11 systems with UEFI Secure Boot enabled and Test Signing
+  disabled, unsigned or test-signed kernel drivers are intentionally blocked
+  by the built-in safety guard to prevent Code 52 audio failures.
+- Standalone recovery (whbt_driver_ctl.exe restore-all) and Uninstall.exe
+  remain usable even if the tray app or WindowsHiResBtSvc service is stopped.
+
+2. Third-Party Open-Source Components
+-------------------------------------
+This build links the reviewed Apache-2.0 open-source codec libraries and
+AVDTP core fetched from pinned upstream snapshot:
+  yariktop133/ldac-a2dp-windows @ b616e01a514af840e99d454051175b4a50518f54
+  (Archive SHA-256: 73dcdf3c6d0d18106f32adc56fa2ba945037be280a39cae53c270efa8f80272e)
+
+Components included via static linking in whbt_svc.exe:
+- AOSP libldac (Apache License 2.0, Copyright Sony Corporation / AOSP)
+  Note: LDAC is a trademark of Sony Corporation. Open-source libldac encoder
+  licensing does not grant Hi-Res Audio logo or Sony LDAC certification.
+- AOSP sbc_encoder (Apache License 2.0)
+- AVDTP/A2DP signaling core (Apache License 2.0, adapted with AOSP-compliant
+  sample-clock RTP timing and per-session state management)
+
+Licensed under the Apache License, Version 2.0:
+  http://www.apache.org/licenses/LICENSE-2.0

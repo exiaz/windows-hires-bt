@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>WindowsHiResBtSetup</AssemblyName>
+    <RootNamespace>WindowsHiResBt.Setup</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>Windows Hi-res BT</Product>
+    <Company>Windows Hi-res BT</Company>
+    <FileDescription>Windows Hi-res BT Setup and Uninstaller</FileDescription>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('Payload\payload.zip')">
+    <EmbeddedResource Include="Payload\payload.zip" LogicalName="WindowsHiResBt.Setup.Payload.payload.zip" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,242 @@
+<Window x:Class="WindowsHiResBt.Setup.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Windows Hi-res BT Setup"
+        Width="660"
+        Height="560"
+        MinWidth="600"
+        MinHeight="500"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable, Segoe UI"
+        Loaded="OnWindowLoaded">
+  <Grid Margin="24,20,24,20">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Header -->
+    <Grid Grid.Row="0" Margin="0,0,0,16">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <Border Width="42" Height="42" CornerRadius="10"
+              Background="{DynamicResource AccentFillColorDefaultBrush}"
+              Margin="0,0,14,0" VerticalAlignment="Center">
+        <TextBlock Text="BT" FontSize="16" FontWeight="Bold" Foreground="White"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock x:Name="HeaderTitleText" Text="Windows Hi-res BT Setup"
+                   FontSize="20" FontWeight="SemiBold" />
+        <TextBlock x:Name="HeaderSubtitleText" Text="Independent Windows 11 LDAC &amp; SBC A2DP audio suite · v0.1.0 (x64)"
+                   FontSize="12" Opacity="0.72" Margin="0,2,0,0" />
+      </StackPanel>
+      <Border Grid.Column="2" x:Name="ElevationBadge" CornerRadius="12" Padding="10,4"
+              Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+              VerticalAlignment="Center">
+        <TextBlock x:Name="ElevationBadgeText" Text="Standard user" FontSize="11.5" Opacity="0.82" />
+      </Border>
+    </Grid>
+
+    <!-- Body Pages -->
+    <Grid Grid.Row="1">
+      <!-- Page 1: Welcome / Maintenance -->
+      <ScrollViewer x:Name="WelcomePage" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock x:Name="WelcomeHeadingText"
+                         Text="Install Windows Hi-res BT on this PC"
+                         FontSize="15" FontWeight="SemiBold" />
+              <TextBlock x:Name="WelcomeBodyText" TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.84"
+                         Text="Installs the Windows 11 Fluent tray &amp; Device Settings app, the WindowsHiResBtSvc local audio service, CLI control tools, and standalone recovery utilities. Your existing Bluetooth headsets stay on the Microsoft Windows default driver until you opt in per device." />
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Environment &amp; safety check" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="170" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Operating system" Opacity="0.7" Margin="0,0,0,6" />
+                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="OsStatusText" Text="Checking..." Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Bluetooth A2DP sinks" Opacity="0.7" Margin="0,0,0,6" />
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SinksStatusText" Text="Checking..." Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Kernel protection" Opacity="0.7" Margin="0,0,0,6" />
+                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="SecurityStatusText" Text="Checking..." TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Existing installation" Opacity="0.7" />
+                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="ExistingStatusText" Text="Not installed" TextWrapping="Wrap" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource InfoBannerStyle}">
+            <TextBlock x:Name="SafetyNoticeText" TextWrapping="Wrap" FontSize="12" Opacity="0.86"
+                       Text="Safe by default: this installer saves a read-only Bluetooth baseline before making changes, never installs wildcard driver bindings, and keeps Secure Boot and Memory Integrity untouched." />
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Page 2: Install Options -->
+      <ScrollViewer x:Name="OptionsPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Installation folder" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="InstallDirBox" Grid.Column="0" VerticalContentAlignment="Center" Margin="0,0,8,0" />
+                <Button Grid.Column="1" Content="Browse..." Click="OnBrowseFolderClick" Padding="14,6" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Audio service startup mode" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <RadioButton x:Name="ModeSimRadio" GroupName="ServiceMode" IsChecked="True" Margin="0,0,0,8">
+                <StackPanel>
+                  <TextBlock Text="Try-out simulation mode (Recommended for preview on this PC)" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
+                             Text="Runs WindowsHiResBtSvc with a real-time simulated LDAC 990 kbps / SBC-XQ A2DP stream so you can test the Tray Flyout, Device Settings, profiles, codec switching, and rollback immediately without changing any Bluetooth driver." />
+                </StackPanel>
+              </RadioButton>
+              <RadioButton x:Name="ModeLiveRadio" GroupName="ServiceMode">
+                <StackPanel>
+                  <TextBlock Text="Live hardware mode (Driver-ready, read-only until switched)" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
+                             Text="Monitors real Windows Bluetooth A2DP sinks read-only and streams via WhbtBth.sys once a headset is explicitly switched per-instance on a test-signed or WHQL-signed system." />
+                </StackPanel>
+              </RadioButton>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource CardBorderStyle}">
+            <StackPanel>
+              <TextBlock Text="Shortcuts &amp; driver staging" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <CheckBox x:Name="ShortcutsCheck" Content="Create Start Menu shortcuts (App, Settings, Recovery, Uninstall)" IsChecked="True" Margin="0,0,0,6" />
+              <CheckBox x:Name="AutoStartCheck" Content="Launch Windows Hi-res BT tray app when signing in to Windows" IsChecked="True" Margin="0,0,0,8" />
+              <CheckBox x:Name="StageDriverCheck" Content="Stage WhbtBth.inf in Windows Driver Store (Lab / Test-Signing only — no auto-bind)" IsChecked="False" />
+              <TextBlock x:Name="StageDriverHintText" FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" Margin="24,3,0,0"
+                         Text="Driver files are always copied to the install folder's driver\ subdirectory for manual lab use." />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Page 3: Uninstall Confirmation -->
+      <ScrollViewer x:Name="UninstallConfirmPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <StackPanel>
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Uninstall Windows Hi-res BT" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.84"
+                         Text="This will stop the tray application, stop and remove the WindowsHiResBtSvc service, restore any headset switched to Windows Hi-res BT back to the Microsoft inbox BthA2dp driver, and remove shortcuts and installed binaries." />
+              <TextBlock x:Name="UninstallPathText" FontSize="12" Opacity="0.72" Margin="0,10,0,0" />
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource CardBorderStyle}">
+            <StackPanel>
+              <CheckBox x:Name="RemoveDataCheck"
+                        Content="Also remove saved per-device preferences and PnP baselines (%ProgramData%\WindowsHiResBT)"
+                        IsChecked="False" />
+              <TextBlock FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" Margin="24,4,0,0"
+                         Text="Leave unchecked if you plan to reinstall or keep your pre-install Bluetooth baseline file." />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Page 4: Progress -->
+      <Grid x:Name="ProgressPage" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="ProgressStatusText" Grid.Row="0" Text="Preparing..." FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
+        <ProgressBar x:Name="ProgressBar" Grid.Row="1" Height="8" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,14" />
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+          <TextBox x:Name="LogTextBox"
+                   IsReadOnly="True"
+                   VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Auto"
+                   TextWrapping="NoWrap"
+                   FontFamily="Cascadia Mono, Consolas, Courier New"
+                   FontSize="11.5"
+                   BorderThickness="0"
+                   Background="Transparent" />
+        </Border>
+      </Grid>
+
+      <!-- Page 5: Finished -->
+      <StackPanel x:Name="CompletePage" Visibility="Collapsed">
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock x:Name="CompleteHeadingText" Text="Installation complete" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock x:Name="CompleteSummaryText" TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.86" />
+            <TextBlock x:Name="CompleteDetailText" TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,10,0,0" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="LaunchCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+          <CheckBox x:Name="LaunchAppCheck" Content="Launch Windows Hi-res BT now (opens Device Settings and tray icon)" IsChecked="True" />
+        </Border>
+
+        <Expander Header="View installation log" IsExpanded="False">
+          <TextBox x:Name="CompleteLogTextBox"
+                   Height="135"
+                   IsReadOnly="True"
+                   VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Auto"
+                   FontFamily="Cascadia Mono, Consolas, Courier New"
+                   FontSize="11"
+                   Margin="0,8,0,0" />
+        </Expander>
+      </StackPanel>
+    </Grid>
+
+    <!-- Footer Buttons -->
+    <Grid Grid.Row="2" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <Button x:Name="SecondaryLeftButton" Grid.Column="0" Content="Uninstall existing"
+              Padding="14,7" Visibility="Collapsed" Click="OnSecondaryLeftClick" />
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal">
+        <Button x:Name="BackButton" Content="Back" MinWidth="88" Padding="14,7" Margin="0,0,8,0"
+                Visibility="Collapsed" Click="OnBackClick" />
+        <Button x:Name="PrimaryButton" Content="Next" MinWidth="116" Padding="16,7" Margin="0,0,8,0"
+                Style="{DynamicResource AccentButtonStyle}" Click="OnPrimaryClick" />
+        <Button x:Name="CancelButton" Content="Cancel" MinWidth="88" Padding="14,7" Click="OnCancelClick" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

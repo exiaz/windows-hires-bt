@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -223,22 +225,127 @@ public partial class SettingsWindow : Window
 
     private void OnSwitchDriverClick(object sender, RoutedEventArgs e)
     {
-        MessageBox.Show(
+        if (_demoBackend is not null || string.IsNullOrWhiteSpace(_vm.SelectedDeviceKey))
+        {
+            MessageBox.Show(
+                this,
+                $"Switching '{_vm.HeaderDeviceName}' to Windows Hi-res BT requires administrator elevation, applies only to this single Bluetooth audio sink instance, and briefly interrupts playback.\n\nBefore switching on hardware, save a PnP baseline with pnp_probe --save-baseline and verify target isolation.",
+                "Switch driver (elevation required)",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        string appDir = AppContext.BaseDirectory;
+        string ctlPath = Path.Combine(appDir, "whbt_driver_ctl.exe");
+        string infPath = Path.Combine(appDir, "driver", "WhbtBth.inf");
+        if (!File.Exists(ctlPath) || !File.Exists(infPath) || !IsSafeDeviceKey(_vm.SelectedDeviceKey))
+        {
+            MessageBox.Show(
+                this,
+                "Driver control package (whbt_driver_ctl.exe and driver\\WhbtBth.inf) is not present in this installation directory.",
+                "Driver package unavailable",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        var confirm = MessageBox.Show(
             this,
-            $"Switching '{_vm.HeaderDeviceName}' to Windows Hi-res BT requires administrator elevation, applies only to this single Bluetooth audio sink instance, and briefly interrupts playback.\n\nBefore switching on hardware, save a PnP baseline with pnp_probe --save-baseline and verify target isolation.",
+            $"Switch ONLY '{_vm.HeaderDeviceName}' to the Windows Hi-res BT driver?\n\n" +
+            "• Audio on this headset will briefly pause.\n" +
+            "• Other Bluetooth headsets remain on the Microsoft Windows default driver.\n" +
+            "• Administrator elevation (UAC) is required.\n" +
+            "• On Secure Boot systems without a WHQL-signed driver, the safety guard will block switching rather than breaking audio.",
             "Switch driver (elevation required)",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        RunElevatedDriverCtl(ctlPath, $"switch --device-key {_vm.SelectedDeviceKey} --inf \"{infPath}\"", "Switch driver");
     }
 
     private void OnRestoreDriverClick(object sender, RoutedEventArgs e)
     {
-        MessageBox.Show(
+        if (_demoBackend is not null || string.IsNullOrWhiteSpace(_vm.SelectedDeviceKey))
+        {
+            MessageBox.Show(
+                this,
+                $"Restoring '{_vm.HeaderDeviceName}' to the Microsoft inbox BthA2dp driver requires administrator elevation and briefly interrupts playback.\n\nStandalone recovery remains available even if this app or service is stopped via whbt_driver_ctl restore-all.",
+                "Restore Windows driver (elevation required)",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        string ctlPath = Path.Combine(AppContext.BaseDirectory, "whbt_driver_ctl.exe");
+        if (!File.Exists(ctlPath) || !IsSafeDeviceKey(_vm.SelectedDeviceKey))
+        {
+            MessageBox.Show(
+                this,
+                "Standalone driver control tool (whbt_driver_ctl.exe) was not found next to this application.",
+                "Recovery tool unavailable",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        var confirm = MessageBox.Show(
             this,
-            $"Restoring '{_vm.HeaderDeviceName}' to the Microsoft inbox BthA2dp driver requires administrator elevation and briefly interrupts playback.\n\nStandalone recovery remains available even if this app or service is stopped via pnp_probe --verify-baseline and Windows Device Manager rollback.",
+            $"Restore '{_vm.HeaderDeviceName}' back to the Microsoft Windows default Bluetooth A2DP driver (BthA2dp)?\n\n" +
+            "• Audio on this headset will briefly pause.\n" +
+            "• Administrator elevation (UAC) is required.",
             "Restore Windows driver (elevation required)",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        RunElevatedDriverCtl(ctlPath, $"restore --device-key {_vm.SelectedDeviceKey}", "Restore Windows driver");
+    }
+
+    private static bool IsSafeDeviceKey(string key) =>
+        key.Length is >= 8 and <= 64 &&
+        key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-');
+
+    private void RunElevatedDriverCtl(string ctlPath, string arguments, string title)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(ctlPath, arguments)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WorkingDirectory = Path.GetDirectoryName(ctlPath) ?? AppContext.BaseDirectory,
+            };
+            using var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                MessageBox.Show(this, "Could not launch elevated driver control tool.", title, MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            proc.WaitForExit();
+            _vm.Refresh();
+
+            string msg = proc.ExitCode switch
+            {
+                0 => "Operation completed successfully. Device bindings have been refreshed.",
+                2 => "Target Bluetooth A2DP sink could not be uniquely resolved or is already in the requested state.",
+                3 => "Blocked by Windows safety guard: UEFI Secure Boot is enabled or Test Signing is disabled, and WhbtBth.sys is not Microsoft WHQL-signed yet. Your Bluetooth driver was not modified.",
+                4 => "Isolation check detected an unexpected change on another device and automatically rolled back.",
+                5 => "Administrator elevation was required and not granted.",
+                _ => $"Driver operation did not complete (exit code {proc.ExitCode}). Run whbt_driver_ctl status for details.",
+            };
+            MessageBoxImage icon = proc.ExitCode == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning;
+            MessageBox.Show(this, msg, title, MessageBoxButton.OK, icon);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // User cancelled UAC prompt.
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Unable to run driver tool: {ex.Message}", title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void OnCopyDiagnosticsClick(object sender, RoutedEventArgs e)

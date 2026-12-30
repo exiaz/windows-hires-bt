@@ -14,6 +14,7 @@ HANDLE g_stop_event = nullptr;
 SERVICE_STATUS_HANDLE g_status_handle = nullptr;
 SERVICE_STATUS g_service_status{};
 whbt::ServiceHost* g_host = nullptr;
+whbt::ServiceHostOptions g_startup_opts{};
 
 std::wstring widen_utf8(const char* text) {
     if (!text || !text[0]) return {};
@@ -79,12 +80,11 @@ void WINAPI service_main(DWORD, LPWSTR*) {
 
     whbt::ServiceHost host;
     g_host = &host;
-    whbt::ServiceHostOptions opts{};
-    opts.simulated = false;
-    opts.persist_prefs = true;
+    whbt::ServiceHostOptions opts = g_startup_opts;
     opts.start_ipc = true;
     opts.start_background_loop = true;
     opts.realtime_pacing = true;
+    opts.allow_deferred_audio = true;
 
     std::string err;
     if (!host.start(opts, err)) {
@@ -178,6 +178,7 @@ int main(int argc, char** argv) {
     }
 
     if (!console_mode) {
+        g_startup_opts = opts;
         SERVICE_TABLE_ENTRYW table[] = {
             {const_cast<LPWSTR>(kServiceName), service_main},
             {nullptr, nullptr}
