@@ -32,6 +32,12 @@ public:
     bool receive_signal(const UINT8* data, size_t size);
     bool take_signal(Buffer& packet);
     void set_streaming(bool active);
+    bool open_signal_channel(UINT16 cid, UINT16 mtu);
+    bool open_media_channel(UINT16 cid, UINT16 mtu);
+    void close_media_channel();
+    void close_signal_channel();
+    bool consume_open_signal_request();
+    bool consume_open_media_request();
     const Buffer& pending_data() const { return media_; }
 
     // Peer-side completion and service-side dequeue are separate events.
@@ -48,6 +54,9 @@ private:
     UINT64 last_token_ = 0;
     bool cancelled_ = false;
     bool posted_ = false;
+    bool event_dirty_ = false;
+    bool open_signal_req_ = false;
+    bool open_media_req_ = false;
 };
 
 } // namespace whbt

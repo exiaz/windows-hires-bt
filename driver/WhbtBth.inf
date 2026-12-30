@@ -1,0 +1,59 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Bluetooth
+ClassGuid={e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+Provider=%Provider%
+DriverVer=12/30/2026,0.1.0.0
+CatalogFile=WhbtBth.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...22000
+
+; Per-instance opt-in only. Never match generic 0x110B or LOCALMFG wildcards.
+[Models.NTamd64.10.0...22000]
+%Description%=BthProfile,WhbtOptInA2dpSink
+
+[SourceDisksNames]
+1=%Description%,,,
+
+[SourceDisksFiles]
+WhbtBth.sys=1
+
+[DestinationDirs]
+BthFiles=13
+
+[BthProfile.NT]
+CopyFiles=BthFiles
+
+[BthFiles]
+WhbtBth.sys
+
+[BthProfile.NT.HW]
+AddReg=BthSecurity
+
+[BthSecurity]
+HKR,,DeviceType,0x00010001,0x8337
+HKR,,Characteristics,0x00010001,0x100
+; NT SERVICE\WindowsHiResBtSvc
+HKR,,Security,,"D:P(A;;GRGW;;;S-1-5-80-2223793949-1955342621-945377843-1208658334-837086116)"
+
+[BthProfile.NT.Services]
+AddService=WhbtBth,0x00000002,BthService
+
+[BthService]
+DisplayName=%Description%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\WhbtBth.sys
+
+[BthProfile.NT.Wdf]
+KmdfService=WhbtBth,BthFramework
+
+[BthFramework]
+KmdfLibraryVersion=1.31
+
+[Strings]
+Provider="Windows Hi-res BT"
+Description="Windows Hi-res BT A2DP Profile"

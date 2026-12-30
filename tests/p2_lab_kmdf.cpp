@@ -720,6 +720,12 @@ DWORD probe(bool allow) {
         REQUIRE(rejected(file.handle, WHBT_SEND_MEDIA,
                          whbt::request(first, 0x41, 1, sampleRtp(233, 0xaa)),
                          0, ERROR_NOT_READY));
+        REQUIRE(rejected(file.handle, WHBT_OPEN_SIGNAL, whbt::request(first), 0, ERROR_NOT_READY));
+        REQUIRE(rejected(file.handle, WHBT_CLOSE_SIGNAL, whbt::request(first), 0, ERROR_NOT_READY));
+        REQUIRE(rejected(file.handle, WHBT_OPEN_MEDIA, whbt::request(first), 0, ERROR_NOT_READY));
+        REQUIRE(rejected(file.handle, WHBT_CLOSE_MEDIA, whbt::request(first, 0x41), 0, ERROR_NOT_READY));
+        REQUIRE(rejected(file.handle, WHBT_WAIT_EVENT, whbt::request(first),
+                         sizeof(WHBT_STATUS), ERROR_NOT_READY));
     }
     {
         File reopened(path, rw);
@@ -733,6 +739,8 @@ DWORD probe(bool allow) {
     REQUIRE(read.valid());
     if (const DWORD error = query(read.handle, second)) return error;
     REQUIRE(rejected(read.handle, WHBT_CANCEL, whbt::request(second, 0x41, 1),
+                     0, ERROR_ACCESS_DENIED));
+    REQUIRE(rejected(read.handle, WHBT_OPEN_SIGNAL, whbt::request(second),
                      0, ERROR_ACCESS_DENIED));
     REQUIRE(rejected(read.handle, WHBT_LAB_TRANSFER,
                      whbt::request(second, 0, 1, sampleRtp(233, 0xaa)),

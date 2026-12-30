@@ -25,11 +25,16 @@ WHBT_RESULT WhbtValidate(const WHBT_BINDING* binding, UINT64 file, UINT32 access
         break;
     case WHBT_QUERY:
     case WHBT_READ_SIGNAL:
+    case WHBT_WAIT_EVENT:
         required = FILE_READ_ACCESS;
         break;
     case WHBT_SEND_SIGNAL:
     case WHBT_SEND_MEDIA:
     case WHBT_CANCEL:
+    case WHBT_OPEN_SIGNAL:
+    case WHBT_CLOSE_SIGNAL:
+    case WHBT_OPEN_MEDIA:
+    case WHBT_CLOSE_MEDIA:
         required = FILE_WRITE_ACCESS;
         break;
     default:
@@ -62,6 +67,24 @@ WHBT_RESULT WhbtValidate(const WHBT_BINDING* binding, UINT64 file, UINT32 access
     } else if (code == WHBT_QUERY) {
         if (output < sizeof(WHBT_STATUS)) return WhbtBadSize;
         if (h.session || h.remote_cid || h.token || h.length) return WhbtBadHeader;
+    } else if (code == WHBT_WAIT_EVENT) {
+        if (h.session != binding->session) return WhbtWrongSession;
+        if (output < sizeof(WHBT_STATUS) || h.length) return WhbtBadSize;
+        if (h.remote_cid || h.token) return WhbtBadHeader;
+    } else if (code == WHBT_OPEN_SIGNAL || code == WHBT_CLOSE_SIGNAL ||
+               code == WHBT_OPEN_MEDIA || code == WHBT_CLOSE_MEDIA) {
+        if (h.session != binding->session) return WhbtWrongSession;
+        if (output || h.length) return WhbtBadSize;
+        if (h.token) return WhbtBadHeader;
+        if (code == WHBT_CLOSE_MEDIA) {
+            if (binding->media_cid < 0x40 || h.remote_cid != binding->media_cid ||
+                binding->signal_cid == binding->media_cid)
+                return WhbtWrongChannel;
+        } else {
+            if (h.remote_cid) return WhbtBadHeader;
+            if (code == WHBT_OPEN_MEDIA && binding->signal_cid < 0x40)
+                return WhbtNotReady;
+        }
     } else {
         const int media = code == WHBT_SEND_MEDIA || code == WHBT_CANCEL;
         const UINT16 cid = media ? binding->media_cid : binding->signal_cid;

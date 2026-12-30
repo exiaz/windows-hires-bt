@@ -85,9 +85,88 @@ Reply OfflineDriver::ioctl(UINT64 file, UINT32 access, UINT32 code, Buffer& buff
         if (media_.empty() || h.token != last_token_ || posted_ || cancelled_) return {WhbtStale};
         cancelled_ = true;
         return {WhbtOk};
+    case WHBT_OPEN_SIGNAL:
+        if (binding_.signal_cid || open_signal_req_) return {WhbtBusy};
+        open_signal_req_ = true;
+        return {WhbtOk};
+    case WHBT_CLOSE_SIGNAL:
+        close_signal_channel();
+        return {WhbtOk};
+    case WHBT_OPEN_MEDIA:
+        if (binding_.media_cid || open_media_req_) return {WhbtBusy};
+        open_media_req_ = true;
+        return {WhbtOk};
+    case WHBT_CLOSE_MEDIA:
+        close_media_channel();
+        return {WhbtOk};
+    case WHBT_WAIT_EVENT: {
+        if (!event_dirty_) return {WhbtEmpty};
+        event_dirty_ = false;
+        const WHBT_STATUS status{
+            WHBT_VERSION, 0, sizeof(WHBT_STATUS), binding_.session, media_.empty() ? 0 : last_token_,
+            binding_.signal_cid, binding_.signal_mtu, binding_.media_cid, binding_.media_mtu
+        };
+        std::memcpy(buffer.data(), &status, sizeof(status));
+        return {WhbtOk, sizeof(status)};
+    }
     default:
         return {WhbtUnknownCode};
     }
+}
+
+bool OfflineDriver::open_signal_channel(UINT16 cid, UINT16 mtu) {
+    if (!binding_.owner_file || binding_.signal_cid || cid < 0x40 || mtu < 48 ||
+        cid == binding_.media_cid) return false;
+    binding_.signal_cid = cid;
+    binding_.signal_mtu = mtu > WHBT_MAX_SIGNAL ? static_cast<UINT16>(WHBT_MAX_SIGNAL) : mtu;
+    open_signal_req_ = false;
+    event_dirty_ = true;
+    return true;
+}
+
+bool OfflineDriver::open_media_channel(UINT16 cid, UINT16 mtu) {
+    if (!binding_.owner_file || !binding_.signal_cid || binding_.media_cid ||
+        cid < 0x40 || mtu < 48 || cid == binding_.signal_cid) return false;
+    binding_.media_cid = cid;
+    binding_.media_mtu = mtu > WHBT_MAX_MEDIA ? static_cast<UINT16>(WHBT_MAX_MEDIA) : mtu;
+    binding_.streaming = 1;
+    open_media_req_ = false;
+    event_dirty_ = true;
+    return true;
+}
+
+void OfflineDriver::close_media_channel() {
+    set_streaming(false);
+    open_media_req_ = false;
+    if (binding_.media_cid || binding_.media_mtu) {
+        binding_.media_cid = 0;
+        binding_.media_mtu = 0;
+        event_dirty_ = true;
+    }
+}
+
+void OfflineDriver::close_signal_channel() {
+    close_media_channel();
+    open_signal_req_ = false;
+    incoming_.clear();
+    outgoing_.clear();
+    if (binding_.signal_cid || binding_.signal_mtu) {
+        binding_.signal_cid = 0;
+        binding_.signal_mtu = 0;
+        event_dirty_ = true;
+    }
+}
+
+bool OfflineDriver::consume_open_signal_request() {
+    if (!open_signal_req_) return false;
+    open_signal_req_ = false;
+    return true;
+}
+
+bool OfflineDriver::consume_open_media_request() {
+    if (!open_media_req_) return false;
+    open_media_req_ = false;
+    return true;
 }
 
 bool OfflineDriver::receive_signal(const UINT8* data, size_t size) {
