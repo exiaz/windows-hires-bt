@@ -39,7 +39,7 @@ Jika B belum tersedia, catat NOT RUN dan lanjutkan A/C. Hindari klaim setara ata
 
 ## P2 · Keputusan kelayakan driver Windows
 
-**Checkpoint P2.2.** Build offline KMDF 1.31 + ACX 1.1 (`LdacA2dp.vcxproj`, `Release|x64`, `Inf2Cat` 0 error / 0 warning), `binding_tests` (118 checks) dan [uji per-instance pada dua software device](P0_BASELINE.md#4-verifikasi-lab-virtualbox) lulus. Dua restart guest berhasil. CLI `pnp_probe --verify-switch` memeriksa hasil switch A2DP secara read-only. Pairing dua headset, verifikasi crash dump (WinDbg) dan binding driver A2DP fisik masih terbuka. Jangan menginstal driver eksperimen di Axioo.
+**Checkpoint P2.2.** Build offline KMDF 1.31 + ACX 1.1 (`LdacA2dp.vcxproj`, `Release|x64`, `Inf2Cat` 0 error / 0 warning), `binding_tests` (118 checks) dan [uji per-instance pada dua software device](P0_BASELINE.md#4-verifikasi-lab-virtualbox) lulus. Dua restart guest dan recovery dari BSOD manual berhasil. KD dan DumpChk membaca kedua dump. Penyebab Event 161 dari `volmgr` belum diketahui. CLI `pnp_probe --verify-switch` memeriksa hasil switch A2DP secara read-only. Pairing dua headset dan binding driver A2DP fisik masih terbuka. Jangan menginstal driver eksperimen di Axioo.
 
 1. Build sample driver tanpa instalasi. Tinjau INF, cakupan matching dan pemulihan. Simpan baseline binding. Uji kasus dua instance dengan VID/PID sama dan dua instance dengan LOCALMFG saja. Batalkan operasi jika identitas ambigu. Uji install dan restore pada target terisolasi sebelum menambah streaming.
 2. Jalankan eksperimen [binding, L2CAP dan AVDTP](ARCHITECTURE.md) untuk satu headset. Pertahankan perangkat kontrol pada driver Windows. Verifikasi koneksi dari PC dan dari headset secara terpisah.

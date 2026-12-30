@@ -13,6 +13,6 @@ Rencana pengembangan driver A2DP Source independen untuk Windows 11 x64. Tujuann
 | [P1_AUDIT.md](P1_AUDIT.md) | Melihat hasil REA, keputusan adaptasi per komponen dan cara mengulang tes |
 | [ROADMAP.md](ROADMAP.md) | Menjalankan fase berikut, mencatat bukti dan menentukan kapan harus berhenti |
 
-**Checkpoint 30 Desember 2026.** Di [lab VirtualBox](P0_BASELINE.md#4-verifikasi-lab-virtualbox), restore snapshot `clean-os`, test-signing guest dan passthrough MediaTek berhasil. P2.2 lulus tiga siklus switch/restore pada dua software device dengan Hardware ID identik dan dua restart guest. Baseline A2DP host tetap cocok 9/9. Berikutnya, ambil baseline Microsoft dengan headset fisik dan verifikasi crash dump. Jangan memuat driver eksperimen di laptop utama Axioo.
+**Checkpoint 30 Desember 2026.** Di [lab VirtualBox](P0_BASELINE.md#4-verifikasi-lab-virtualbox), restore snapshot `clean-os`, test-signing guest dan passthrough MediaTek berhasil. P2.2 lulus tiga siklus switch/restore pada dua software device dengan Hardware ID identik dan dua restart guest. Setelah satu BSOD manual, guest boot otomatis dan KD membaca `0xE2` dari kedua dump. Baseline A2DP host tetap cocok 9/9. Berikutnya, ambil baseline Microsoft dengan headset fisik. Jangan memuat driver eksperimen di laptop utama Axioo.
 
 Penggunaan awal bersifat pribadi. Open-source merupakan opsi yang akan dievaluasi. Belum ada keputusan lisensi atau publikasi. Repository ini tidak menyertakan installer, source atau aset milik Bluetooth Goodies.
