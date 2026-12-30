@@ -55,6 +55,8 @@ public:
     bool media_timeout(uint64_t token);
     // The owner supplies a 20 ms clock. Do not replay missed ticks.
     bool abr_tick();
+    bool abr_ready() const;
+    bool signal_pending() const { return source_.pend_active != 0; }
     size_t queue_depth() const { return waiting_.size(); }
     const TxStats& tx_stats() const { return tx_; } // Cumulative for this session.
     void timeout();

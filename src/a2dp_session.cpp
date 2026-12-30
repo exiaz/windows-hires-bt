@@ -150,9 +150,12 @@ bool Session::media_timeout(uint64_t token) {
     return true;
 }
 
+bool Session::abr_ready() const {
+    return enable_abr_ && ldac_ && !draining_ && state() == AVDTP_SRC_STREAMING;
+}
+
 bool Session::abr_tick() {
-    if (!enable_abr_ || !ldac_ || draining_ || state() != AVDTP_SRC_STREAMING)
-        return false;
+    if (!abr_ready()) return false;
     if (!ldac_->abr_tick(static_cast<unsigned>(queue_depth()))) return abort_stream();
     return true;
 }
