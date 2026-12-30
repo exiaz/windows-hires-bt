@@ -1,0 +1,80 @@
+#pragma once
+
+// Shared Windows ABI v1. All messages are little-endian and pointer-free.
+#ifdef _KERNEL_MODE
+#include <ntddk.h>
+#else
+#include <windows.h>
+#include <winioctl.h>
+#endif
+
+#define WHBT_VERSION 1u
+#define WHBT_DEVICE_TYPE 0x8337u
+#define WHBT_QUERY       CTL_CODE(WHBT_DEVICE_TYPE, 0x800, METHOD_BUFFERED, FILE_READ_ACCESS)
+#define WHBT_READ_SIGNAL CTL_CODE(WHBT_DEVICE_TYPE, 0x801, METHOD_BUFFERED, FILE_READ_ACCESS)
+#define WHBT_SEND_SIGNAL CTL_CODE(WHBT_DEVICE_TYPE, 0x802, METHOD_BUFFERED, FILE_WRITE_ACCESS)
+#define WHBT_SEND_MEDIA  CTL_CODE(WHBT_DEVICE_TYPE, 0x803, METHOD_BUFFERED, FILE_WRITE_ACCESS)
+#define WHBT_CANCEL      CTL_CODE(WHBT_DEVICE_TYPE, 0x804, METHOD_BUFFERED, FILE_WRITE_ACCESS)
+#define WHBT_MAX_SIGNAL 672u
+#define WHBT_MAX_MEDIA 1024u
+
+typedef struct WHBT_REQUEST {
+    UINT16 version;
+    UINT16 reserved;
+    UINT32 size;
+    UINT64 session;
+    UINT64 token;
+    UINT32 offset;
+    UINT16 length;
+    UINT16 remote_cid;
+} WHBT_REQUEST;
+
+typedef struct WHBT_STATUS {
+    UINT16 version;
+    UINT16 reserved;
+    UINT32 size;
+    UINT64 session;
+    UINT64 pending_token;
+    UINT16 signal_cid;
+    UINT16 signal_mtu;
+    UINT16 media_cid;
+    UINT16 media_mtu;
+} WHBT_STATUS;
+
+C_ASSERT(sizeof(WHBT_REQUEST) == 32);
+C_ASSERT(FIELD_OFFSET(WHBT_REQUEST, session) == 8);
+C_ASSERT(FIELD_OFFSET(WHBT_REQUEST, offset) == 24);
+C_ASSERT(sizeof(WHBT_STATUS) == 32);
+C_ASSERT(FIELD_OFFSET(WHBT_STATUS, signal_cid) == 24);
+
+// Trusted dispatch metadata. Never populate this from an IOCTL payload.
+// The file must already have passed service authorization at open time.
+typedef struct WHBT_BINDING {
+    UINT64 owner_file;
+    UINT64 session;
+    UINT16 signal_cid;
+    UINT16 signal_mtu;
+    UINT16 media_cid;
+    UINT16 media_mtu;
+    UINT32 streaming; // Set by the trusted channel state, never by the sender.
+} WHBT_BINDING;
+
+typedef enum WHBT_RESULT {
+    WhbtOk, WhbtDenied, WhbtUnknownCode, WhbtBadSize, WhbtBadVersion,
+    WhbtBadHeader, WhbtWrongSession, WhbtWrongChannel, WhbtBadPacket,
+    WhbtBusy, WhbtPending, WhbtStale, WhbtCancelled, WhbtFailed, WhbtEmpty, WhbtNotReady
+} WHBT_RESULT;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Validate the complete METHOD_BUFFERED input before writing any output.
+// On success, request receives an aligned header copy.
+WHBT_RESULT WhbtValidate(const WHBT_BINDING* binding, UINT64 file, UINT32 access,
+                         UINT32 code, const void* buffer, size_t input, size_t output,
+                         WHBT_REQUEST* request);
+
+#ifdef __cplusplus
+}
+#endif

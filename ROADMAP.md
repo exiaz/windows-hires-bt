@@ -47,6 +47,10 @@ Jika B belum tersedia, catat NOT RUN dan lanjutkan A/C. Hindari klaim setara ata
 
 [Tes L2CAP](tests/p2_l2cap_tests.cpp) lulus 273 pemeriksaan di host dan VM. Cakupan meliputi koneksi dari kedua arah, MTU, LDAC/SBC, pembatalan Start yang masih mengantre, completion terlambat dan timer Windows. Belum ada I/O BthPort, BRB, pairing atau pengukuran latency fisik.
 
+**Kontrak service–driver offline (30 Desember 2026).** [ABI v1](src/driver_contract.h) memakai header 32 byte tanpa pointer untuk query status, baca/kirim signaling, kirim media dan cancel. [Validator C](src/driver_contract.c) memeriksa kode IOCTL lengkap, akses file, versi, sesi, CID, ukuran buffer, offset, MTU dan header RTP. Compile x64 dengan WDK `10.0.28000.0` dan `/kernel /W4 /WX` berhasil sampai object file.
+
+[Simulator](src/offline_driver.cpp) memakai satu transfer media aktif per sesi dan Windows I/O completion port tanpa handle perangkat. Buffer tetap tersedia sampai completion diambil. [Tes IOCTL](tests/p2_ioctl_tests.cpp) lulus 537 pemeriksaan di host dan VM, termasuk transfer LDAC/SBC, timeout, cancel, token lama dan shutdown. Identitas file dan hak akses disimulasikan. ACL service, dispatch KMDF dan I/O kernel belum diuji.
+
 **Antrean TX dan ABR offline (30 Desember 2026).** Mengacu pada [audit upstream](P1_AUDIT.md), sesi membatasi total 32 paket dengan satu pengiriman aktif. ABR bersifat opt-in dan memakai jumlah paket yang menunggu setiap 20 ms. Close normal menunggu antrean selesai. Timeout atau antrean penuh memicu Abort. Completion dari pengiriman lama diabaikan.
 
 - Pada simulasi kapasitas RTP 450 kbit/s untuk input 48 kHz selama tiga detik, SQ tetap mencapai batas antrean dan berhenti lebih awal (32 paket dibuang, satu dibatalkan). Dengan ABR, 207 paket selesai termasuk drain akhir, tanpa drop atau cancel.
