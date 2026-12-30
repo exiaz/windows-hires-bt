@@ -367,7 +367,8 @@ IsolationCheckResult verify_post_operation_isolation(
             }
             const auto id = to_upper_ascii(trim_ascii(d.instance_id));
             if (id.empty() || trim_ascii(d.container_id).empty() ||
-                trim_ascii(d.service_name).empty() || trim_ascii(d.inf_name).empty() ||
+                (d.driverless ? (!d.service_name.empty() || !d.inf_name.empty())
+                              : (trim_ascii(d.service_name).empty() || trim_ascii(d.inf_name).empty())) ||
                 !index.emplace(id, &d).second) {
                 res.message = "Incomplete or duplicate A2DP binding";
                 return false;

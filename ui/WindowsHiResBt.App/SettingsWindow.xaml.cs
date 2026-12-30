@@ -225,7 +225,8 @@ public partial class SettingsWindow : Window
 
     private void OnSwitchDriverClick(object sender, RoutedEventArgs e)
     {
-        if (_demoBackend is not null || string.IsNullOrWhiteSpace(_vm.SelectedDeviceKey))
+        var key = _vm.SelectedDeviceKey;
+        if (_demoBackend is not null || _vm.CurrentSnapshot?.IsSimulated != false || string.IsNullOrWhiteSpace(key))
         {
             MessageBox.Show(
                 this,
@@ -239,7 +240,7 @@ public partial class SettingsWindow : Window
         string appDir = AppContext.BaseDirectory;
         string ctlPath = Path.Combine(appDir, "whbt_driver_ctl.exe");
         string infPath = Path.Combine(appDir, "driver", "WhbtBth.inf");
-        if (!File.Exists(ctlPath) || !File.Exists(infPath) || !IsSafeDeviceKey(_vm.SelectedDeviceKey))
+        if (!File.Exists(ctlPath) || !File.Exists(infPath) || !IsSafeDeviceKey(key))
         {
             MessageBox.Show(
                 this,
@@ -260,14 +261,15 @@ public partial class SettingsWindow : Window
             "Switch driver (elevation required)",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != MessageBoxResult.Yes || _vm.SelectedDeviceKey != key || _vm.CurrentSnapshot?.IsSimulated != false) return;
 
-        RunElevatedDriverCtl(ctlPath, $"switch --device-key {_vm.SelectedDeviceKey} --inf \"{infPath}\"", "Switch driver");
+        RunElevatedDriverCtl(ctlPath, $"switch --device-key {key} --inf \"{infPath}\"", "Switch driver");
     }
 
     private void OnRestoreDriverClick(object sender, RoutedEventArgs e)
     {
-        if (_demoBackend is not null || string.IsNullOrWhiteSpace(_vm.SelectedDeviceKey))
+        var key = _vm.SelectedDeviceKey;
+        if (_demoBackend is not null || _vm.CurrentSnapshot?.IsSimulated != false || string.IsNullOrWhiteSpace(key))
         {
             MessageBox.Show(
                 this,
@@ -279,7 +281,7 @@ public partial class SettingsWindow : Window
         }
 
         string ctlPath = Path.Combine(AppContext.BaseDirectory, "whbt_driver_ctl.exe");
-        if (!File.Exists(ctlPath) || !IsSafeDeviceKey(_vm.SelectedDeviceKey))
+        if (!File.Exists(ctlPath) || !IsSafeDeviceKey(key))
         {
             MessageBox.Show(
                 this,
@@ -298,16 +300,16 @@ public partial class SettingsWindow : Window
             "Restore Windows driver (elevation required)",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != MessageBoxResult.Yes || _vm.SelectedDeviceKey != key || _vm.CurrentSnapshot?.IsSimulated != false) return;
 
-        RunElevatedDriverCtl(ctlPath, $"restore --device-key {_vm.SelectedDeviceKey}", "Restore Windows driver");
+        RunElevatedDriverCtl(ctlPath, $"restore --device-key {key}", "Restore Windows driver");
     }
 
     private static bool IsSafeDeviceKey(string key) =>
         key.Length is >= 8 and <= 64 &&
         key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-');
 
-    private void RunElevatedDriverCtl(string ctlPath, string arguments, string title)
+    private async void RunElevatedDriverCtl(string ctlPath, string arguments, string title)
     {
         try
         {
@@ -323,16 +325,18 @@ public partial class SettingsWindow : Window
                 MessageBox.Show(this, "Could not launch elevated driver control tool.", title, MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
-            proc.WaitForExit();
+            await proc.WaitForExitAsync();
+            if (!IsLoaded) return;
             _vm.Refresh();
 
             string msg = proc.ExitCode switch
             {
-                0 => "Operation completed successfully. Device bindings have been refreshed.",
+                0 => "Windows verified the device binding. The audio service checks for changes every two seconds.",
                 2 => "Target Bluetooth A2DP sink could not be uniquely resolved or is already in the requested state.",
                 3 => "Blocked by Windows safety guard: UEFI Secure Boot is enabled or Test Signing is disabled, and WhbtBth.sys is not Microsoft WHQL-signed yet. Your Bluetooth driver was not modified.",
-                4 => "Isolation check detected an unexpected change on another device and automatically rolled back.",
+                4 => "Switch verification failed. The target is back on the Microsoft driver. Check other devices before retrying.",
                 5 => "Administrator elevation was required and not granted.",
+                6 => "Restart Windows and verify the binding before using the device.",
                 _ => $"Driver operation did not complete (exit code {proc.ExitCode}). Run whbt_driver_ctl status for details.",
             };
             MessageBoxImage icon = proc.ExitCode == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning;

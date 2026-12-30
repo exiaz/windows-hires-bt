@@ -240,7 +240,9 @@ void test_wav_source_and_service_host_integration() {
 
 class MockHfpSource final : public whbt::AudioFeedSource {
 public:
-    bool open(std::string&) override { open_ = true; return true; }
+    bool open(std::string&) override { open_ = ++attempts > failures; return open_; }
+    int failures = 0;
+    int attempts = 0;
     void close() override { open_ = false; }
     bool is_open() const noexcept override { return open_; }
     uint32_t sample_rate() const noexcept override { return 48000u; }
@@ -256,6 +258,31 @@ public:
 private:
     bool open_ = false;
 };
+
+void test_deferred_capture_retry() {
+    whbt::ServiceHost host;
+    whbt::ServiceHostOptions opts{};
+    auto now = a2dp::L2capLink::Time{};
+    opts.clock = [&] { return now; };
+    opts.start_background_loop = opts.start_ipc = opts.persist_prefs = false;
+    opts.simulated = opts.allow_deferred_audio = true;
+    opts.audio_mode = whbt::AudioFeedMode::WasapiLoopback;
+    MockHfpSource* source = nullptr;
+    opts.audio_source_factory = [&] {
+        auto mock = std::make_unique<MockHfpSource>();
+        source = mock.get();
+        mock->failures = 1;
+        return mock;
+    };
+    std::string err;
+    CHECK(host.start(opts, err));
+    host.step_once();
+    host.step_once();
+    CHECK(source && source->attempts == 1 && !source->is_open());
+    now += std::chrono::seconds(2);
+    host.step_once();
+    CHECK(source && source->attempts == 2 && source->is_open());
+}
 
 void test_hfp_telemetry_over_ipc() {
     const std::wstring pipe = unique_pipe(L"hfp");
@@ -328,6 +355,7 @@ int main() {
     test_stereo_normalization();
     test_wav_source_and_service_host_integration();
     test_hfp_telemetry_over_ipc();
+    test_deferred_capture_retry();
     test_wasapi_readonly_endpoints_and_loopback_smoke();
     std::printf("p3_audio_capture_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0 ? 1 : 0;

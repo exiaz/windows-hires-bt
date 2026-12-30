@@ -32,10 +32,11 @@ std::string wide_to_utf8(const std::wstring& ws) {
     return wide_to_utf8(ws.c_str(), ws.size());
 }
 
-std::string read_string_prop(DEVINST devinst, const DEVPROPKEY& key) {
+std::string read_string_prop(DEVINST devinst, const DEVPROPKEY& key, bool* absent = nullptr) {
     DEVPROPTYPE type = DEVPROP_TYPE_EMPTY;
     ULONG bytes = 0;
     CONFIGRET cr = CM_Get_DevNode_PropertyW(devinst, &key, &type, nullptr, &bytes, 0);
+    if (absent) *absent = cr == CR_NO_SUCH_VALUE;
     if (cr != CR_BUFFER_SMALL || bytes == 0u || type != DEVPROP_TYPE_STRING) {
         return {};
     }
@@ -140,7 +141,10 @@ bool enumerate_a2dp_sinks_readonly(
         const CONFIGRET loc = CM_Locate_DevNodeW(
             &devinst, const_cast<DEVINSTID_W>(wid.c_str()), CM_LOCATE_DEVNODE_PHANTOM);
         if (loc != CR_SUCCESS) {
-            continue;
+            // A partial list cannot prove isolation or that recovery has finished.
+            out_devices.clear();
+            error = "Cannot inspect an enumerated A2DP sink (CONFIGRET " + std::to_string(loc) + ")";
+            return false;
         }
 
         ULONG status_flags = 0;
@@ -155,8 +159,10 @@ bool enumerate_a2dp_sinks_readonly(
         if (rec.friendly_name.empty()) {
             rec.friendly_name = read_string_prop(devinst, DEVPKEY_Device_DeviceDesc);
         }
-        rec.service_name = read_string_prop(devinst, DEVPKEY_Device_Service);
-        rec.inf_name = read_string_prop(devinst, DEVPKEY_Device_DriverInfPath);
+        bool no_service = false, no_inf = false;
+        rec.service_name = read_string_prop(devinst, DEVPKEY_Device_Service, &no_service);
+        rec.inf_name = read_string_prop(devinst, DEVPKEY_Device_DriverInfPath, &no_inf);
+        rec.driverless = no_service && no_inf;
         rec.hardware_ids = read_string_list_prop(devinst, DEVPKEY_Device_HardwareIds);
         rec.present = present;
 

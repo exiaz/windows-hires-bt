@@ -41,9 +41,9 @@ void test_manifest_roundtrip() {
     CHECK(m.staged_oem_infs.size() == 1u);
 
     whbt::DriverTransactionEntry e{};
-    e.device_key = "0123456789abcdef0123456789abcdef";
     e.instance_id = "BTHENUM\\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\\7&1111&0&AABBCCDDEEFF";
     e.container_id = "{11111111-2222-3333-4444-555555555555}";
+    e.device_key = whbt::make_device_key(e.instance_id, e.container_id);
     e.prior_service = "BthA2dp";
     e.prior_inf = "microsoft_bluetooth_a2dp_src.inf";
     e.custom_service = "WhbtBth";
@@ -65,6 +65,17 @@ void test_manifest_roundtrip() {
     CHECK(found != nullptr);
     CHECK(found && found->prior_inf == "microsoft_bluetooth_a2dp_src.inf");
     CHECK(found && found->oem_inf == "oem42.inf");
+    const auto good = loaded.serialize();
+    CHECK(!loaded.parse(good + "STAGE\tbad.inf\n", err));
+    CHECK(!loaded.parse(good.substr(0, good.size() - 1), err));
+    CHECK(!loaded.parse(good + good.substr(good.find("SWITCH")), err));
+    {
+        std::ofstream damaged(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+        damaged << std::string(40, '\0');
+    }
+    CHECK(!loaded.load_file(path, err) && !err.empty());
+    CHECK(std::filesystem::file_size(path) == 40u);
+    CHECK(loaded.serialize() == good);
 
     CHECK(loaded.remove_switched_by_instance(e.instance_id));
     CHECK(loaded.switched_devices.empty());
@@ -106,6 +117,30 @@ void test_device_key_resolution() {
     avrcp.friendly_name = "WH950NB Avrcp";
 
     const std::vector<binding::PnpDeviceRecord> list{d1, d2, avrcp};
+    const binding::TargetSelector target{d1.instance_id, d1.container_id};
+    auto after = list;
+    std::string err;
+    auto verified = [&] { return whbt::verify_binding_change(list, after, target, "WhbtBth", "oem42.inf", err); };
+    CHECK(!verified());
+    after[0].service_name = "WhbtBth";
+    CHECK(!verified());
+    after[0].inf_name = "OEM42.INF";
+    CHECK(verified());
+    after[1].service_name = "WhbtBth";
+    CHECK(!verified());
+    after.clear();
+    CHECK(!verified());
+    auto driverless = list;
+    for (auto& d : driverless) {
+        d.service_name.clear();
+        d.inf_name.clear();
+        d.driverless = true;
+    }
+    after = driverless;
+    after[0] = d1;
+    CHECK(whbt::verify_binding_change(driverless, after, target, d1.service_name, d1.inf_name, err));
+    after[1].driverless = false; // Failed property reads cannot prove isolation.
+    CHECK(!whbt::verify_binding_change(driverless, after, target, d1.service_name, d1.inf_name, err));
     const std::string key1 = whbt::make_device_key(d1.instance_id, d1.container_id);
     const std::string avrcp_key = whbt::make_device_key(avrcp.instance_id, avrcp.container_id);
 

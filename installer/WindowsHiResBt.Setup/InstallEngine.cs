@@ -193,6 +193,10 @@ public sealed class InstallEngine
             ? Path.Combine(installDir, "_sandbox_data")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsHiResBT");
         string baselinePath = Path.Combine(programData, "baseline-preinstall.tsv");
+        string stage = Path.Combine(installDir, ".whbt-" + Guid.NewGuid().ToString("N"));
+        var undo = new Stack<Action>();
+        bool keepBackup = false;
+        bool staged = false;
 
         try
         {
@@ -203,13 +207,23 @@ public sealed class InstallEngine
                 : $"Mode: Standard Windows installation (Service mode: {options.ServiceMode}).");
 
             var manifest = ReadManifest(options.ExternalPayloadZip);
-            log($"Package: {manifest.Product} v{manifest.Version} ({manifest.Architecture}), {manifest.Files.Count} verified file(s).");
+            var packaged = ReadManifest(null).Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (manifest.Product != WindowsIntegration.ProductName || manifest.Architecture != "x64" ||
+                manifest.Files.Count != packaged.Count || !packaged.SetEquals(manifest.Files.Select(f => f.Path)))
+                throw new InvalidDataException("The payload does not match this installer.");
+            log($"Package: {manifest.Product} v{manifest.Version} ({manifest.Architecture}), {manifest.Files.Count} file(s).");
 
             CheckDirectories(installDir, programData);
             string installMetaPath = Path.Combine(installDir, "install-manifest.json");
+            var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ServiceStartupMode previousMode = ServiceStartupMode.Simulation;
             if (File.Exists(installMetaPath))
             {
-                ReadInstalledFiles(installDir, options.Sandbox);
+                owned = ReadInstalledFiles(installDir, options.Sandbox);
+                owned.Add("Uninstall.exe");
+                owned.Add("install-manifest.json");
+                using var previous = JsonDocument.Parse(File.ReadAllBytes(installMetaPath));
+                previousMode = Enum.Parse<ServiceStartupMode>(previous.RootElement.GetProperty("serviceMode").GetString()!);
             }
             else if (Directory.Exists(installDir) && Directory.EnumerateFileSystemEntries(installDir)
                          .Any(path => !options.Sandbox || !string.Equals(path, programData, StringComparison.OrdinalIgnoreCase)))
@@ -217,41 +231,18 @@ public sealed class InstallEngine
                 throw new IOException("Choose an empty folder or an existing Windows Hi-res BT installation.");
             }
 
-            if (!options.Sandbox)
-            {
-                progress(15, "Stopping existing tray application and service (if running)...");
-                WindowsIntegration.StopRunningTrayProcesses(installDir);
-                try
-                {
-                    WindowsIntegration.StopAndDeleteWindowsService(log);
-                }
-                catch (Exception ex)
-                {
-                    log($"Note while stopping prior service: {ex.Message}");
-                }
-            }
-
-            progress(28, "Extracting and verifying SHA-256 checksums...");
-            Directory.CreateDirectory(installDir);
+            progress(20, "Extracting and verifying the entire package...");
+            Directory.CreateDirectory(stage);
+            staged = true;
+            long totalBytes = ExtractAndVerifyPayload(options.ExternalPayloadZip, manifest, stage, log);
+            string uninstallDest = Path.Combine(stage, "Uninstall.exe");
+            File.Copy(Environment.ProcessPath ?? throw new IOException("Cannot locate Setup."), uninstallDest);
+            totalBytes += new FileInfo(uninstallDest).Length;
             Directory.CreateDirectory(programData);
-            long totalBytes = ExtractAndVerifyPayload(options.ExternalPayloadZip, manifest, installDir, log);
-
-            // Copy current installer binary as Uninstall.exe inside install directory.
-            progress(48, "Installing standalone Uninstaller...");
-            string? selfPath = Environment.ProcessPath;
-            string uninstallDest = Path.Combine(installDir, "Uninstall.exe");
-            if (!string.IsNullOrWhiteSpace(selfPath) &&
-                File.Exists(selfPath) &&
-                !string.Equals(Path.GetFullPath(selfPath), Path.GetFullPath(uninstallDest), StringComparison.OrdinalIgnoreCase))
-            {
-                File.Copy(selfPath, uninstallDest, overwrite: true);
-                totalBytes += new FileInfo(uninstallDest).Length;
-                log("Installed Uninstall.exe.");
-            }
 
             // Capture read-only Bluetooth A2DP baseline before any optional actions.
-            progress(60, "Saving read-only Bluetooth A2DP baseline...");
-            string pnpProbe = Path.Combine(installDir, "pnp_probe.exe");
+            progress(42, "Saving read-only Bluetooth A2DP baseline...");
+            string pnpProbe = Path.Combine(stage, "pnp_probe.exe");
             string? savedBaseline = null;
             if (File.Exists(baselinePath))
             {
@@ -284,7 +275,45 @@ public sealed class InstallEngine
                 baselinePath = savedBaseline,
                 files = manifest.Files.Select(f => f.Path).ToArray(),
             };
-            File.WriteAllText(installMetaPath, JsonSerializer.Serialize(installMeta, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(Path.Combine(stage, "install-manifest.json"),
+                JsonSerializer.Serialize(installMeta, new JsonSerializerOptions { WriteIndented = true }));
+
+            progress(56, "Preparing to replace installed files...");
+            bool? previousService = null;
+            string svcExe = Path.Combine(installDir, "whbt_svc.exe");
+            if (!options.Sandbox)
+            {
+                var existing = WindowsIntegration.ReadExistingInstall();
+                if (existing.Installed && (!File.Exists(installMetaPath) ||
+                    !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(existing.InstallDir!)),
+                                   Path.TrimEndingDirectorySeparator(installDir), StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("Use the existing installation folder for an upgrade.");
+                WindowsIntegration.StopRunningTrayProcesses(installDir);
+                previousService = WindowsIntegration.StopWindowsService(log, recoverOnTimeout: true);
+                if (previousService is bool wasRunning)
+                    undo.Push(() => WindowsIntegration.InstallAndStartWindowsService(svcExe, previousMode, log, wasRunning));
+            }
+
+            foreach (string name in packaged.Append("Uninstall.exe").Append("install-manifest.json"))
+            {
+                string dest = Path.Combine(installDir, name);
+                string backup = Path.Combine(stage, "previous", name);
+                string parent = Path.GetDirectoryName(dest)!;
+                if (!Directory.Exists(parent))
+                {
+                    Directory.CreateDirectory(parent);
+                    undo.Push(() => DeleteIfEmpty(parent));
+                }
+                if (File.Exists(dest))
+                {
+                    if (!owned.Contains(name)) throw new IOException($"Setup does not own {name}.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    File.Move(dest, backup);
+                    undo.Push(() => File.Move(backup, dest, overwrite: true));
+                }
+                File.Move(Path.Combine(stage, name), dest);
+                undo.Push(() => File.Delete(dest));
+            }
 
             bool serviceRunning = false;
             if (!options.Sandbox)
@@ -292,7 +321,7 @@ public sealed class InstallEngine
                 if (options.RegisterService)
                 {
                     progress(72, "Registering and starting WindowsHiResBtSvc...");
-                    string svcExe = Path.Combine(installDir, "whbt_svc.exe");
+                    undo.Push(() => WindowsIntegration.StopWindowsService(log, delete: previousService is null));
                     WindowsIntegration.InstallAndStartWindowsService(svcExe, options.ServiceMode, log);
 
                     // Verify service responds on local Named Pipe IPC.
@@ -307,15 +336,16 @@ public sealed class InstallEngine
                         }
                         else
                         {
-                            log($"Service started, IPC ping returned {pingRc}: {(pingErr + pingOut).Trim()}");
+                            throw new IOException($"Service IPC ping returned {pingRc}: {(pingErr + pingOut).Trim()}");
                         }
                     }
                     else
                     {
-                        serviceRunning = true;
+                        throw new FileNotFoundException("Cannot verify service IPC.", ctlExe);
                     }
                 }
 
+                undo.Push(WindowsIntegration.CaptureShellRegistration());
                 if (options.CreateStartMenuShortcuts)
                 {
                     progress(84, "Creating Start Menu shortcuts...");
@@ -329,6 +359,9 @@ public sealed class InstallEngine
                 progress(90, "Registering in Windows Installed Apps...");
                 WindowsIntegration.WriteUninstallRegistration(installDir, manifest.Version, totalBytes);
                 log("Registered Windows Hi-res BT in Installed Apps (Add/Remove Programs).");
+                if (!options.RegisterService && previousService.HasValue)
+                    WindowsIntegration.StopWindowsService(log, delete: true);
+                undo.Clear();
 
                 if (options.StageDriverPackage)
                 {
@@ -344,8 +377,7 @@ public sealed class InstallEngine
                         }
                         else
                         {
-                            // Never abort user-mode install if Secure Boot safety guard blocked test-signed driver staging.
-                            log($"Driver Store staging skipped by safety guard (exit {rc}): {(stderr + stdout).Trim()}");
+                            log($"Optional Driver Store staging did not complete (exit {rc}): {(stderr + stdout).Trim()}");
                         }
                     }
                 }
@@ -366,11 +398,29 @@ public sealed class InstallEngine
         catch (Exception ex)
         {
             log($"ERROR: {ex.Message}");
+            while (undo.TryPop(out var restore))
+            {
+                try { restore(); }
+                catch (Exception failure)
+                {
+                    keepBackup = true;
+                    log($"Rollback failed: {failure.Message}. Backup folder: {stage}");
+                }
+            }
             return new InstallResult
             {
                 Success = false,
-                Summary = $"Installation failed: {ex.Message}",
+                Summary = keepBackup ? $"Recovery required. Keep the backup at {stage}. {ex.Message}"
+                    : $"Installation failed: {ex.Message}",
             };
+        }
+        finally
+        {
+            if (staged && !keepBackup)
+            {
+                try { Directory.Delete(stage, recursive: true); }
+                catch (Exception cleanup) { log($"Could not remove staging folder: {cleanup.Message}"); }
+            }
         }
     }
 
@@ -412,36 +462,41 @@ public sealed class InstallEngine
             // 1. Restore any custom-switched A2DP instances back to Microsoft inbox BthA2dp first.
             if (!options.Sandbox)
             {
-                progress(15, "Verifying and restoring Bluetooth A2DP drivers...");
+                progress(15, "Closing the tray and stopping the audio service...");
                 string driverCtl = Path.Combine(installDir, "whbt_driver_ctl.exe");
                 if (!File.Exists(driverCtl))
                     throw new FileNotFoundException("Repair the installation before removing the driver recovery tool.", driverCtl);
-                var (rc, stdout, stderr) = RunTool(driverCtl, "restore-all --remove-package", timeoutMs: 25000);
-                string msg = (stdout + " " + stderr).Trim();
-                if (!string.IsNullOrWhiteSpace(msg)) log(msg);
-                if (rc != 0 || File.Exists(Path.Combine(programData, "driver-transactions.tsv")))
-                {
-                    throw new InvalidOperationException("Driver recovery is incomplete. Setup kept the recovery tools and data.");
-                }
-
-                progress(35, "Closing tray application and stopping WindowsHiResBtSvc...");
                 WindowsIntegration.StopRunningTrayProcesses(installDir);
-                WindowsIntegration.StopAndDeleteWindowsService(log);
-
-                progress(55, "Removing Start Menu shortcuts and registry entries...");
-                WindowsIntegration.SetAutoStart(false, installDir);
-                WindowsIntegration.RemoveStartMenuShortcuts();
-                WindowsIntegration.RemoveUninstallRegistration();
-                log("Removed Start Menu shortcuts, sign-in entry, and Installed Apps registration.");
+                bool restart = WindowsIntegration.StopWindowsService(log, recoverOnTimeout: true) == true;
+                try
+                {
+                    progress(35, "Verifying and restoring Bluetooth A2DP drivers...");
+                    var (rc, stdout, stderr) = RunTool(driverCtl, "restore-all --remove-package", timeoutMs: 25000);
+                    if (rc == -1)
+                    {
+                        // Do not reopen a device while the PnP helper may still be modifying it.
+                        restart = false;
+                        throw new TimeoutException(stderr + " Check the service after recovery finishes.");
+                    }
+                    string msg = (stdout + " " + stderr).Trim();
+                    if (!string.IsNullOrWhiteSpace(msg)) log(msg);
+                    if (rc != 0 || File.Exists(Path.Combine(programData, "driver-transactions.tsv")))
+                        throw new InvalidOperationException("Driver recovery is incomplete. Setup kept the recovery tools and data.");
+                }
+                catch
+                {
+                    if (restart) WindowsIntegration.RestartExistingService(log);
+                    throw;
+                }
             }
 
             progress(75, "Removing installed application files...");
             string? selfPath = Environment.ProcessPath is not null ? Path.GetFullPath(Environment.ProcessPath) : null;
             if (options.Sandbox) files.Add("whbt-setup-last.log");
-            foreach (string file in files.Append("Uninstall.exe").Append("install-manifest.json"))
+            void RemoveInstalledFile(string file)
             {
                 string full = Path.GetFullPath(Path.Combine(installDir, file));
-                if (!File.Exists(full)) continue;
+                if (!File.Exists(full)) return;
                 if (string.Equals(full, selfPath, StringComparison.OrdinalIgnoreCase))
                 {
                     if (!options.Sandbox)
@@ -450,19 +505,21 @@ public sealed class InstallEngine
                         rebootRecommended = true;
                         log("Scheduled active Uninstall.exe for automatic removal on next restart.");
                     }
-                    continue;
+                    return;
                 }
 
                 try
                 {
                     File.Delete(full);
                 }
-                catch (IOException) when (!options.Sandbox)
+                catch (Exception ex) when (!options.Sandbox && ex is IOException or UnauthorizedAccessException)
                 {
                     WindowsIntegration.ScheduleDeleteOnReboot(full);
                     rebootRecommended = true;
                 }
             }
+            files.Remove("whbt_driver_ctl.exe");
+            foreach (string file in files) RemoveInstalledFile(file);
 
             if (options.RemoveUserDataOnUninstall && Directory.Exists(programData))
             {
@@ -474,6 +531,17 @@ public sealed class InstallEngine
 
             if (files.Any(f => f.StartsWith("driver/", StringComparison.OrdinalIgnoreCase)))
                 DeleteIfEmpty(Path.Combine(installDir, "driver"));
+            if (!options.Sandbox)
+            {
+                progress(95, "Removing Windows service and shortcuts...");
+                WindowsIntegration.StopWindowsService(log, delete: true);
+                WindowsIntegration.SetAutoStart(false, installDir);
+                WindowsIntegration.RemoveStartMenuShortcuts();
+            }
+            RemoveInstalledFile("whbt_driver_ctl.exe");
+            RemoveInstalledFile("Uninstall.exe");
+            RemoveInstalledFile("install-manifest.json");
+            if (!options.Sandbox) WindowsIntegration.RemoveUninstallRegistration();
             DeleteIfEmpty(installDir);
             if (rebootRecommended && Directory.Exists(installDir))
                 WindowsIntegration.ScheduleDeleteOnReboot(installDir);
@@ -582,13 +650,18 @@ public sealed class InstallEngine
         };
         using var proc = Process.Start(psi)
             ?? throw new InvalidOperationException($"Failed launching {Path.GetFileName(exePath)}");
-        string stdout = proc.StandardOutput.ReadToEnd();
-        string stderr = proc.StandardError.ReadToEnd();
-        if (!proc.WaitForExit(timeoutMs))
+        var stdout = proc.StandardOutput.ReadToEndAsync();
+        var stderr = proc.StandardError.ReadToEndAsync();
+        var completion = Task.WhenAll(proc.WaitForExitAsync(), stdout, stderr);
+        if (!completion.Wait(timeoutMs))
         {
-            try { proc.Kill(); } catch { }
-            return (-1, stdout, "Process timed out.");
+            // A PnP transaction must finish even if the wizard stops waiting.
+            if (arguments.StartsWith("restore-all", StringComparison.Ordinal) ||
+                arguments.StartsWith("stage-driver", StringComparison.Ordinal))
+                return (-1, "", "Driver operation timed out and may still be running. Check driver status before retrying.");
+            if (!proc.HasExited) proc.Kill();
+            return (-1, "", "Process timed out.");
         }
-        return (proc.ExitCode, stdout, stderr);
+        return (proc.ExitCode, stdout.Result, stderr.Result);
     }
 }

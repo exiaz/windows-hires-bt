@@ -78,7 +78,7 @@ private:
     };
 
     void background_loop();
-    void refresh_devices_locked();
+    void refresh_devices(bool force_attach);
     void attach_active_device_locked();
     void save_prefs_locked();
     void pump_sim_locked();
@@ -88,7 +88,7 @@ private:
     uint64_t uptime_ms_locked() const;
     TrackedDevice* find_device_locked(const std::string& key, size_t* out_index = nullptr);
     const TrackedDevice* find_device_locked(const std::string& key, size_t* out_index = nullptr) const;
-    static bool find_live_bth_interface(std::wstring& out_path);
+    static bool find_live_bth_interface(const std::string& instance, std::wstring& out_path);
 
     mutable std::mutex mutex_;
     ServiceHostOptions options_{};
@@ -97,8 +97,9 @@ private:
     DevicePrefsStore prefs_store_;
     std::vector<TrackedDevice> devices_;
     std::string active_key_;
-    uint64_t prefs_epoch_ = 1u;
-    uint64_t last_good_recorded_epoch_ = 0u;
+    bool initial_codec_confirmed_ = false;
+    bool rollback_attempted_ = false;
+    a2dp::L2capLink::Time retry_audio_at_{};
     bool power_suspended_ = false;
     bool driver_attached_ = false;
 
@@ -114,7 +115,9 @@ private:
 
     std::atomic<bool> running_{false};
     void* stop_event_ = nullptr;
+    HANDLE media_wake_ = nullptr;
     std::thread loop_thread_;
+    std::thread discovery_thread_;
 };
 
 } // namespace whbt

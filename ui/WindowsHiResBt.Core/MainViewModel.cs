@@ -10,7 +10,7 @@ public sealed record UiToastEvent(string Title, string Body);
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly IServiceBackend _backend;
-    private readonly HashSet<(ulong SessionId, A2dpCodec Prev, A2dpCodec Next)> _emittedNotifications = [];
+    private (ulong SessionId, A2dpCodec Prev, A2dpCodec Next)? _lastNotification;
 
     private ServiceStatusSnapshot? _status;
     private bool _serviceAvailable = true;
@@ -275,6 +275,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             bool changed = _serviceAvailable || _status is not null;
             _serviceAvailable = false;
             _status = null; // Never display stale live metrics when service is offline (DESIGN.md).
+            _lastNotification = null;
             _hasUnsavedChanges = false;
             Devices.Clear();
             if (changed) NotifyAll();
@@ -304,6 +305,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SyncDraftFromSelectedDevice();
         }
 
+        if (deviceChanged || snapshot.ActiveCodec == A2dpCodec.None) _lastNotification = null;
         // Drain deduplicated codec-switch notifications from service.
         while (_backend.TryPollNotification(out var notif, out _) && notif is not null)
         {
@@ -311,8 +313,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (notif.PreviousCodec != A2dpCodec.None &&
                 notif.NewCodec != A2dpCodec.None &&
                 notif.PreviousCodec != notif.NewCodec &&
-                _emittedNotifications.Add(dedupKey))
+                _lastNotification != dedupKey)
             {
+                _lastNotification = dedupKey;
                 string title = $"{notif.DeviceName} switched from {FormatCodec(notif.PreviousCodec)} to {FormatCodec(notif.NewCodec)}";
                 string body = string.IsNullOrWhiteSpace(notif.Reason)
                     ? "Active Bluetooth codec updated."

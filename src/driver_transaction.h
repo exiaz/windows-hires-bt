@@ -53,6 +53,11 @@ struct DriverTransactionManifest {
     static std::wstring default_baseline_path();
 };
 
+bool verify_binding_change(const std::vector<binding::PnpDeviceRecord>& before,
+                           const std::vector<binding::PnpDeviceRecord>& after,
+                           const binding::TargetSelector& target, const std::string& service,
+                           const std::string& inf, std::string& error);
+
 // Queries Windows elevation, UEFI Secure Boot, Code Integrity / Test Signing, and HVCI state (read-only).
 SystemSecurityStatus query_system_security_status();
 

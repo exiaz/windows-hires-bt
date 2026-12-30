@@ -264,6 +264,14 @@ void test_service_host_sim_e2e_ipc_and_persistence() {
         pref_req.ldac_pref_rate = 48000u;
         pref_req.sbc_pref_rate = 48000u;
         pref_req.idle_suspend_ms = 5000u;
+        pref_req.renegotiate_now = 0u;
+        CHECK(client.set_preferences(pref_req, st));
+        pref_req.sbc_cm_mask = SBC_CM_JOINT;
+        CHECK(client.set_preferences(pref_req, st));
+        CHECK(host.active_device_prefs().last_good_codec.allow_ldac);
+        CHECK(client.get_status(status, st) && status.active_codec == A2DP_SEL_LDAC && (status.flags & 16u));
+        pref_req.renegotiate_now = 1u;
+        pref_req.sbc_cm_mask = SBC_CM_DUAL;
         CHECK(client.set_preferences(pref_req, st));
 
         bool sbc_ready = false;
@@ -376,6 +384,48 @@ void test_service_host_sim_e2e_ipc_and_persistence() {
     (void)DeleteFileW(prefs_path.c_str());
 }
 
+void test_sustained_realtime_streams() {
+    whbt::ServiceHost host;
+    whbt::ServiceHostOptions opts{};
+    opts.pipe_name = unique_pipe(L"paced");
+    opts.simulated = true;
+    opts.persist_prefs = false;
+    std::string error;
+    CHECK(host.start(opts, error));
+    whbt::ServiceIpcClient client(opts.pipe_name);
+    whbt::IpcStatus st{};
+    whbt::IpcStatusResp snapshot{};
+    for (int i = 0; i < 100 && !snapshot.tx_completed; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (!client.get_status(snapshot, st)) break;
+    }
+    CHECK(snapshot.tx_completed > 0);
+    struct Mode { uint32_t kbps; uint8_t quality; };
+    for (const auto mode : {Mode{990, 0}, Mode{660, 1}, Mode{330, 2}, Mode{492, 0}, Mode{357, 0}}) {
+        whbt::IpcSetPreferencesReq req{};
+        req.allow_ldac = mode.kbps != 492 && mode.kbps != 357;
+        req.ldac_quality = mode.quality;
+        req.ldac_sample_format = 3;
+        req.ldac_pref_rate = req.sbc_pref_rate = 48000;
+        req.sbc_cm_mask = mode.kbps == 492 ? SBC_CM_DUAL : SBC_CM_JOINT;
+        req.sbc_max_bitpool = mode.kbps == 492 ? 38 : 53;
+        req.renegotiate_now = 1;
+        CHECK(client.set_preferences(req, st));
+        for (int i = 0; i < 100; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            if (client.get_status(snapshot, st) && snapshot.target_bitrate_kbps == mode.kbps) break;
+        }
+        CHECK(snapshot.target_bitrate_kbps == mode.kbps);
+        const auto first = snapshot.tx_completed;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        CHECK(client.get_status(snapshot, st));
+        CHECK(snapshot.state == static_cast<uint8_t>(whbt::ConnectionState::Streaming));
+        CHECK(snapshot.target_bitrate_kbps == mode.kbps);
+        CHECK(snapshot.tx_completed > first + (mode.kbps == 990 ? 240u : 70u));
+        CHECK(!snapshot.tx_failed && !snapshot.tx_cancelled && !snapshot.tx_dropped);
+    }
+}
+
 void test_live_mode_denies_sim_control() {
     const std::wstring pipe = unique_pipe(L"live");
     whbt::ServiceHost host;
@@ -384,8 +434,9 @@ void test_live_mode_denies_sim_control() {
     opts.persist_prefs = false;
     opts.simulated = false;
     opts.start_ipc = true;
-    opts.start_background_loop = false;
-    opts.device_enumerator = [](std::vector<binding::PnpDeviceRecord>& out, std::string&) {
+    opts.start_background_loop = true;
+    std::atomic<bool> switched{false};
+    opts.device_enumerator = [&](std::vector<binding::PnpDeviceRecord>& out, std::string&) {
         binding::PnpDeviceRecord r{};
         r.instance_id = "BTHENUM\\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\\LIVE_CTRL";
         r.container_id = "{22222222-2222-2222-2222-222222222222}";
@@ -393,6 +444,11 @@ void test_live_mode_denies_sim_control() {
         r.service_name = binding::kMicrosoftA2dpService;
         r.inf_name = binding::kMicrosoftA2dpInf;
         r.present = true;
+        if (switched.load()) {
+            r.service_name = binding::kBthDriverService;
+            r.inf_name = "oem42.inf";
+            r.present = false;
+        }
         out.push_back(std::move(r));
         return true;
     };
@@ -408,6 +464,15 @@ void test_live_mode_denies_sim_control() {
     whbt::IpcPingResp ping{};
     CHECK(client.ping(ping, st));
     CHECK((ping.flags & 1u) == 0u && (ping.flags & 4u) == 0u);
+    switched.store(true);
+    whbt::IpcStatusResp snapshot{};
+    for (int i = 0; i < 60; ++i) {
+        if (client.get_status(snapshot, st) &&
+            snapshot.binding_kind == static_cast<uint8_t>(binding::BindingKind::CustomDriver)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    CHECK(snapshot.binding_kind == static_cast<uint8_t>(binding::BindingKind::CustomDriver));
+    CHECK(client.ping(ping, st) && (ping.flags & 4u) == 0u);
     host.stop();
 }
 
@@ -418,6 +483,7 @@ int main() {
     test_ipc_security_and_protocol_validation();
     test_service_host_sim_e2e_ipc_and_persistence();
     test_live_mode_denies_sim_control();
+    test_sustained_realtime_streams();
     std::printf("p3_service_host_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0 ? 1 : 0;
 }

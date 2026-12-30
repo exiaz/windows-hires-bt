@@ -175,8 +175,10 @@ bool WinDeviceDriver::open(const std::wstring& device_interface_path) {
     if (file_ == INVALID_HANDLE_VALUE) return false;
     port_ = CreateIoCompletionPort(file_, nullptr, 1, 1);
     query_remove_event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    event_ev_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!port_ || !query_remove_event_ || !event_ev_) {
+    status_read_.event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    signal_read_.event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    channel_open_.event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!port_ || !query_remove_event_ || !status_read_.event || !signal_read_.event || !channel_open_.event) {
         close();
         return false;
     }
@@ -193,21 +195,23 @@ bool WinDeviceDriver::open(const std::wstring& device_interface_path) {
 
 void WinDeviceDriver::close() {
     if (file_ != INVALID_HANDLE_VALUE) {
-        if (event_pending_) CancelIoEx(file_, &event_io_);
-        if (media_pending_) CancelIoEx(file_, &media_io_);
-        CloseHandle(file_);
-        file_ = INVALID_HANDLE_VALUE;
-        if (event_pending_ && event_ev_) {
-            (void)WaitForSingleObject(event_ev_, 5000);
-            event_pending_ = false;
+        CancelIoEx(file_, nullptr);
+        for (auto* read : {&status_read_, &signal_read_, &channel_open_}) {
+            if (read->pending) {
+                DWORD ignored = 0;
+                (void)GetOverlappedResult(file_, &read->io, &ignored, TRUE);
+                read->pending = false;
+            }
         }
         if (media_pending_ && port_) {
             DWORD bytes = 0;
             ULONG_PTR key = 0;
             OVERLAPPED* done = nullptr;
-            (void)GetQueuedCompletionStatus(port_, &bytes, &key, &done, 5000);
+            (void)GetQueuedCompletionStatus(port_, &bytes, &key, &done, INFINITE);
             media_pending_ = false;
         }
+        CloseHandle(file_);
+        file_ = INVALID_HANDLE_VALUE;
     }
     if (notify_) {
         CM_Unregister_Notification(notify_);
@@ -217,16 +221,14 @@ void WinDeviceDriver::close() {
         CloseHandle(port_);
         port_ = nullptr;
     }
-    if (event_ev_) {
-        CloseHandle(event_ev_);
-        event_ev_ = nullptr;
+    for (auto* read : {&status_read_, &signal_read_, &channel_open_}) {
+        if (read->event) CloseHandle(read->event);
+        *read = {};
     }
     if (query_remove_event_) {
         CloseHandle(query_remove_event_);
         query_remove_event_ = nullptr;
     }
-    event_in_.clear();
-    event_out_.clear();
     media_token_ = 0;
     media_buf_.clear();
 }
@@ -273,7 +275,7 @@ WHBT_RESULT WinDeviceDriver::sync_ioctl(DWORD code, const Buffer& input, Buffer*
     if (err == ERROR_IO_PENDING) {
         if (WaitForSingleObject(ev, WHBT_LAB_TIMEOUT_MS + 5000) != WAIT_OBJECT_0) {
             CancelIoEx(file_, &ov);
-            WaitForSingleObject(ev, 5000);
+            (void)GetOverlappedResult(file_, &ov, &bytes, TRUE);
             CloseHandle(ev);
             return WhbtFailed;
         }
@@ -302,43 +304,61 @@ WHBT_RESULT WinDeviceDriver::poll_event(UINT64 session, WHBT_STATUS& status) {
         removed_ = true;
         return WhbtNotReady;
     }
-    if (event_pending_) {
-        if (WaitForSingleObject(event_ev_, 0) == WAIT_TIMEOUT) return WhbtEmpty;
-        DWORD returned = 0;
-        const BOOL ok = GetOverlappedResult(file_, &event_io_, &returned, FALSE);
-        const DWORD err = ok ? ERROR_SUCCESS : GetLastError();
-        event_pending_ = false;
-        if (err == ERROR_DEVICE_REMOVED || err == ERROR_DEV_NOT_EXIST || err == ERROR_FILE_NOT_FOUND) {
+    DWORD bytes = 0;
+    if (channel_open_.pending) {
+        const auto opened = poll_ioctl(channel_open_, 0, session, 0, 0, bytes);
+        if (opened == WhbtEmpty) return WhbtEmpty;
+        if (opened != WhbtOk && opened != WhbtBusy) {
             removed_ = true;
             return WhbtNotReady;
         }
-        if (err != ERROR_SUCCESS) return map_win32(err);
-        return decode_status(event_out_, returned, status) ? WhbtOk : WhbtFailed;
     }
-    ResetEvent(event_ev_);
-    event_in_ = request(session);
-    event_out_.assign(sizeof(WHBT_STATUS), 0);
-    event_io_ = {};
-    event_io_.hEvent = reinterpret_cast<HANDLE>(reinterpret_cast<ULONG_PTR>(event_ev_) | 1);
-    DWORD returned = 0;
-    const BOOL ok = DeviceIoControl(
-        file_, WHBT_WAIT_EVENT, event_in_.data(), static_cast<DWORD>(event_in_.size()),
-        event_out_.data(), static_cast<DWORD>(event_out_.size()), &returned, &event_io_);
-    const DWORD err = ok ? ERROR_SUCCESS : GetLastError();
-    if (err == ERROR_IO_PENDING) {
-        event_pending_ = true;
-        return WhbtEmpty;
+    const auto result = poll_ioctl(status_read_, WHBT_WAIT_EVENT, session, 0, sizeof(status), bytes);
+    if (result != WhbtOk) return result;
+    return decode_status(status_read_.output, bytes, status) ? WhbtOk : WhbtFailed;
+}
+
+WHBT_RESULT WinDeviceDriver::poll_ioctl(PendingIo& read, DWORD code, UINT64 session, UINT16 cid,
+                                        DWORD capacity, DWORD& returned) {
+    if (file_ == INVALID_HANDLE_VALUE || removed_) return WhbtNotReady;
+    auto failed = [this](DWORD err) {
+        if (err == ERROR_DEVICE_REMOVED || err == ERROR_DEV_NOT_EXIST || err == ERROR_FILE_NOT_FOUND)
+            removed_ = true;
+        return map_win32(err);
+    };
+    if (read.pending) {
+        if (WaitForSingleObject(read.event, 0) == WAIT_TIMEOUT) return WhbtEmpty;
+        read.pending = false;
+        const BOOL ok = GetOverlappedResult(file_, &read.io, &returned, FALSE);
+        if (!ok) return failed(GetLastError());
+        if (read.input != request(session, cid)) return WhbtStale;
+    } else {
+        ResetEvent(read.event);
+        read.io = {};
+        read.io.hEvent = reinterpret_cast<HANDLE>(reinterpret_cast<ULONG_PTR>(read.event) | 1);
+        read.input = request(session, cid);
+        read.output.resize(capacity);
+        if (!DeviceIoControl(file_, code, read.input.data(), static_cast<DWORD>(read.input.size()),
+                             read.output.data(), capacity, &returned, &read.io)) {
+            const DWORD err = GetLastError();
+            if (err != ERROR_IO_PENDING) return failed(err);
+            read.pending = true;
+            return WhbtEmpty;
+        }
     }
-    if (err == ERROR_DEVICE_REMOVED || err == ERROR_DEV_NOT_EXIST || err == ERROR_FILE_NOT_FOUND) {
-        removed_ = true;
-        return WhbtNotReady;
-    }
-    if (err != ERROR_SUCCESS) return map_win32(err);
-    return decode_status(event_out_, returned, status) ? WhbtOk : WhbtFailed;
+    return returned <= capacity ? WhbtOk : WhbtBadSize;
+}
+
+WHBT_RESULT WinDeviceDriver::begin_open(DWORD code, UINT64 session) {
+    if (channel_open_.pending) return WhbtBusy;
+    DWORD bytes = 0;
+    const auto result = poll_ioctl(channel_open_, code, session, 0, 0, bytes);
+    // The status event confirms the channel and MTU after the BRB completes.
+    return result == WhbtEmpty ? WhbtOk : result;
 }
 
 WHBT_RESULT WinDeviceDriver::open_signal(UINT64 session) {
-    return sync_ioctl(WHBT_OPEN_SIGNAL, request(session), nullptr, nullptr);
+    return begin_open(WHBT_OPEN_SIGNAL, session);
 }
 
 WHBT_RESULT WinDeviceDriver::close_signal(UINT64 session) {
@@ -346,7 +366,7 @@ WHBT_RESULT WinDeviceDriver::close_signal(UINT64 session) {
 }
 
 WHBT_RESULT WinDeviceDriver::open_media(UINT64 session) {
-    return sync_ioctl(WHBT_OPEN_MEDIA, request(session), nullptr, nullptr);
+    return begin_open(WHBT_OPEN_MEDIA, session);
 }
 
 WHBT_RESULT WinDeviceDriver::close_media(UINT64 session, UINT16 media_cid) {
@@ -354,10 +374,10 @@ WHBT_RESULT WinDeviceDriver::close_media(UINT64 session, UINT16 media_cid) {
 }
 
 WHBT_RESULT WinDeviceDriver::read_signal(UINT64 session, UINT16 signal_cid, Buffer& sdu) {
-    Buffer out(WHBT_MAX_SIGNAL, 0);
     DWORD returned = 0;
-    const auto res = sync_ioctl(WHBT_READ_SIGNAL, request(session, signal_cid), &out, &returned);
+    const auto res = poll_ioctl(signal_read_, WHBT_READ_SIGNAL, session, signal_cid, WHBT_MAX_SIGNAL, returned);
     if (res != WhbtOk) return res;
+    const auto& out = signal_read_.output;
     sdu.assign(out.begin(), out.begin() + static_cast<ptrdiff_t>(returned));
     return WhbtOk;
 }
@@ -371,16 +391,23 @@ WHBT_RESULT WinDeviceDriver::send_signal(UINT64 session, UINT16 signal_cid, cons
 WHBT_RESULT WinDeviceDriver::submit_media(UINT64 session, UINT16 media_cid,
                                           UINT64 token, const Buffer& rtp) {
     if (file_ == INVALID_HANDLE_VALUE || removed_) return WhbtNotReady;
-    if (media_pending_) return WhbtBusy;
+    if (media_pending_) {
+        // A closed channel may still owe an IOCP completion for the previous token.
+        UINT64 discarded = 0;
+        if (poll_media(discarded) == WhbtEmpty || media_pending_) return WhbtBusy;
+        if (removed_) return WhbtNotReady;
+    }
     media_buf_ = request(session, media_cid, token, rtp);
     if (media_buf_.empty()) return WhbtBadSize;
     media_io_ = {};
+    media_io_.hEvent = wake_;
     DWORD returned = 0;
     const BOOL ok = DeviceIoControl(
         file_, WHBT_SEND_MEDIA, media_buf_.data(), static_cast<DWORD>(media_buf_.size()),
         nullptr, 0, &returned, &media_io_);
     const DWORD err = ok ? ERROR_SUCCESS : GetLastError();
-    if (err == ERROR_IO_PENDING) {
+    // Even synchronous success queues a completion on this IOCP.
+    if (ok || err == ERROR_IO_PENDING) {
         media_pending_ = true;
         media_token_ = token;
         return WhbtPending;
@@ -513,7 +540,7 @@ void ServiceEngine::detach() {
     driver_ = nullptr;
     status_ = {};
     signal_connected_ = false;
-    media_requested_driver_ = false;
+    media_requested_driver_ = 0;
     media_connected_ = false;
     in_flight_ = false;
     pending_renegotiate_ = false;
@@ -671,7 +698,7 @@ void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
         resampler_.reset();
         pacer_.stop();
         signal_connected_ = false;
-        media_requested_driver_ = false;
+        media_requested_driver_ = 0;
         media_connected_ = false;
         in_flight_ = false;
         idle_suspended_ = false;
@@ -686,9 +713,13 @@ void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
         signal_connected_ = link_.connect(sig, initiate_);
     }
 
-    if (st.media_cid && !media_connected_ && link_.media_request()) {
+    if (st.media_cid && !media_connected_) {
+        // A BRB may complete after the AVDTP request timed out or was superseded.
+        const auto request = link_.media_request();
         const a2dp::Channel media{AVDTP_PSM, st.media_cid, st.media_cid, st.media_mtu};
-        media_connected_ = link_.attach_media(link_.media_request(), media, link_.initiate_media());
+        media_connected_ = request && (!media_requested_driver_ || media_requested_driver_ == request) &&
+            link_.attach_media(request, media, link_.initiate_media());
+        media_requested_driver_ = 0;
         if (!media_connected_ && driver_) {
             (void)driver_->close_media(status_.session, st.media_cid);
         } else if (media_connected_) {
@@ -700,7 +731,7 @@ void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
         }
     } else if (!st.media_cid && prevMedia) {
         media_connected_ = false;
-        media_requested_driver_ = false;
+        media_requested_driver_ = 0;
         in_flight_ = false;
         pcm_.clear();
         resampler_.reset();
@@ -815,6 +846,8 @@ void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
     }
 
     snapshot_.active_codec = active;
+    if (active != A2DP_SEL_NONE)
+        snapshot_.abr_enabled = active == A2DP_SEL_LDAC && link_.session().negotiated_preferences().enable_abr;
     snapshot_.active_ldac_eqmid = link_.session().active_ldac_eqmid();
     snapshot_.active_sbc_bitpool = link_.session().active_sbc_bitpool();
     snapshot_.active_sbc_channel_mode = (active == A2DP_SEL_SBC) ? link_.session().config().sbc.cm : 0u;
@@ -853,13 +886,9 @@ void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
     // Emit at most one notification per confirmed active codec switch on this session.
     if (active != A2DP_SEL_NONE) {
         if (last_confirmed_codec_ != A2DP_SEL_NONE && active != last_confirmed_codec_) {
-            if (last_notified_session_ != status_.session || last_notified_codec_ != active) {
-                notifications_.push_back({
-                    status_.session, last_confirmed_codec_, active, snapshot_.fallback_reason
-                });
-                last_notified_session_ = status_.session;
-                last_notified_codec_ = active;
-            }
+            notifications_.push_back({
+                status_.session, last_confirmed_codec_, active, snapshot_.fallback_reason
+            });
         }
         last_confirmed_codec_ = active;
     }
@@ -961,7 +990,7 @@ bool ServiceEngine::step() {
         link_.media_request() && link_.initiate_media() &&
         link_.session().state() == AVDTP_SRC_WAIT_MEDIA) {
         if (driver_->open_media(status_.session) == WhbtOk) {
-            media_requested_driver_ = true;
+            media_requested_driver_ = link_.media_request();
         }
     }
 
@@ -972,7 +1001,7 @@ bool ServiceEngine::step() {
         }
         (void)driver_->close_media(status_.session, status_.media_cid);
         media_connected_ = false;
-        media_requested_driver_ = false;
+        media_requested_driver_ = 0;
         pacer_.stop();
     }
 
@@ -1121,7 +1150,7 @@ void ServiceEngine::on_device_removed() {
     resampler_.reset();
     pacer_.stop();
     signal_connected_ = false;
-    media_requested_driver_ = false;
+    media_requested_driver_ = 0;
     media_connected_ = false;
     in_flight_ = false;
     pending_renegotiate_ = false;

@@ -178,8 +178,11 @@ std::string DriverTransactionManifest::serialize() const {
 
 bool DriverTransactionManifest::parse(const std::string& text, std::string& error) {
     error.clear();
-    staged_oem_infs.clear();
-    switched_devices.clear();
+    DriverTransactionManifest parsed;
+    if (text.find('\0') != std::string::npos || text.empty() || text.back() != '\n') {
+        error = "Invalid or truncated driver transaction manifest";
+        return false;
+    }
 
     std::istringstream iss(text);
     std::string line;
@@ -198,11 +201,14 @@ bool DriverTransactionManifest::parse(const std::string& text, std::string& erro
         if (line.empty()) continue;
         const auto cols = split_tabs(line);
         if (cols[0] == "STAGE") {
-            if (cols.size() != 2 || cols[1].empty()) {
+            const auto name = cols.size() == 2 ? binding::to_upper_ascii(cols[1]) : std::string{};
+            if (name.size() < 8 || name.compare(0, 3, "OEM") != 0 ||
+                name.substr(name.size() - 4) != ".INF" ||
+                name.find_first_not_of("0123456789", 3) != name.size() - 4) {
                 error = "Malformed STAGE line in driver transaction manifest";
                 return false;
             }
-            record_staged_inf(cols[1]);
+            parsed.record_staged_inf(cols[1]);
         } else if (cols[0] == "SWITCH") {
             if (cols.size() != 9 || cols[1].empty() || cols[2].empty()) {
                 error = "Malformed SWITCH line in driver transaction manifest";
@@ -217,12 +223,26 @@ bool DriverTransactionManifest::parse(const std::string& text, std::string& erro
             e.custom_service = cols[6];
             e.oem_inf = cols[7];
             e.timestamp_utc = cols[8];
-            upsert_switched(e);
+            binding::PnpDeviceRecord device{};
+            device.instance_id = e.instance_id;
+            if (!binding::is_a2dp_sink_instance(device) || e.container_id.empty() || e.timestamp_utc.empty() ||
+                e.device_key != make_device_key(e.instance_id, e.container_id) ||
+                !equals_icase(e.prior_service, binding::kMicrosoftA2dpService) ||
+                !equals_icase(e.prior_inf, binding::kMicrosoftA2dpInf) ||
+                !equals_icase(e.custom_service, binding::kBthDriverService) ||
+                parsed.find_by_instance(e.instance_id) ||
+                std::none_of(parsed.staged_oem_infs.begin(), parsed.staged_oem_infs.end(),
+                             [&](const auto& inf) { return equals_icase(inf, e.oem_inf); })) {
+                error = "Inconsistent SWITCH record in driver transaction manifest";
+                return false;
+            }
+            parsed.upsert_switched(e);
         } else {
             error = "Unknown record type in driver transaction manifest";
             return false;
         }
     }
+    *this = std::move(parsed);
     return true;
 }
 
@@ -230,12 +250,16 @@ bool DriverTransactionManifest::load_file(const std::wstring& path, std::string&
     error.clear();
     std::ifstream in(std::filesystem::path(path), std::ios::binary);
     if (!in.is_open()) {
-        staged_oem_infs.clear();
-        switched_devices.clear();
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec) || ec) error = "Cannot open driver transaction manifest";
         return false;
     }
     std::ostringstream ss;
     ss << in.rdbuf();
+    if (!ss || in.bad()) {
+        error = "Cannot read driver transaction manifest";
+        return false;
+    }
     return parse(ss.str(), error);
 }
 
@@ -246,20 +270,22 @@ bool DriverTransactionManifest::save_file(const std::wstring& path, std::string&
         if (target.has_parent_path()) {
             std::filesystem::create_directories(target.parent_path());
         }
+        const auto data = serialize();
         const std::wstring tmp_path = path + L".tmp";
-        {
-            std::ofstream out(std::filesystem::path(tmp_path), std::ios::binary | std::ios::trunc);
-            if (!out.is_open()) {
-                error = "Failed opening temporary manifest file for write";
-                return false;
-            }
-            const std::string data = serialize();
-            out.write(data.data(), static_cast<std::streamsize>(data.size()));
-            out.flush();
-            if (!out) {
-                error = "Failed writing temporary manifest file";
-                return false;
-            }
+        HANDLE out = CreateFileW(tmp_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                 FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (out == INVALID_HANDLE_VALUE) {
+            error = "Failed opening temporary manifest file for write";
+            return false;
+        }
+        DWORD written = 0;
+        const bool saved = data.size() <= MAXDWORD &&
+            WriteFile(out, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
+            written == data.size() && FlushFileBuffers(out);
+        if (!CloseHandle(out) || !saved) {
+            DeleteFileW(tmp_path.c_str());
+            error = "Failed flushing temporary manifest file";
+            return false;
         }
         if (!MoveFileExW(tmp_path.c_str(), path.c_str(),
                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
@@ -280,6 +306,24 @@ std::wstring DriverTransactionManifest::default_manifest_path() {
 
 std::wstring DriverTransactionManifest::default_baseline_path() {
     return program_data_dir() + L"\\baseline-preinstall.tsv";
+}
+
+bool verify_binding_change(const std::vector<binding::PnpDeviceRecord>& before,
+                           const std::vector<binding::PnpDeviceRecord>& after,
+                           const binding::TargetSelector& target, const std::string& service,
+                           const std::string& inf, std::string& error) {
+    const auto isolation = binding::verify_post_operation_isolation(before, after, target.instance_id);
+    if (!isolation.isolated) {
+        error = isolation.message;
+        return false;
+    }
+    const auto resolved = binding::resolve_a2dp_target(after, target);
+    if (resolved.status != binding::ResolveStatus::Resolved ||
+        !equals_icase(resolved.device.service_name, service) || !equals_icase(resolved.device.inf_name, inf)) {
+        error = "Target service or INF does not match the requested binding";
+        return false;
+    }
+    return true;
 }
 
 SystemSecurityStatus query_system_security_status() {

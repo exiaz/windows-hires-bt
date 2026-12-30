@@ -39,6 +39,7 @@ struct PnpDeviceRecord {
     std::string inf_name;
     std::vector<std::string> hardware_ids;
     bool present = false;
+    bool driverless = false; // Both binding properties are confirmed absent by PnP.
 };
 
 struct TargetSelector {

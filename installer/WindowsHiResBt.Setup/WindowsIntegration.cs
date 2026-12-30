@@ -156,12 +156,43 @@ internal static class WindowsIntegration
         }
     }
 
+    private static readonly string[] ShortcutNames =
+        ["Windows Hi-res BT", "Windows Hi-res BT Tray", "Uninstall Windows Hi-res BT", "Bluetooth Driver Status"];
+
+    public static Action CaptureShellRegistration()
+    {
+        using var registration = Registry.LocalMachine.OpenSubKey(UninstallRegistrySubKey);
+        var values = registration?.GetValueNames().Select(name =>
+            (name, value: registration.GetValue(name)!, kind: registration.GetValueKind(name))).ToArray();
+        using var run = Registry.CurrentUser.OpenSubKey(RunRegistrySubKey);
+        string? autoStart = run?.GetValue(RunValueName) as string;
+        var shortcuts = ShortcutNames.Select(name => Path.Combine(StartMenuFolderPath, name + ".lnk"))
+            .Where(File.Exists).ToDictionary(path => path, File.ReadAllBytes);
+        return () =>
+        {
+            if (values is null) RemoveUninstallRegistration();
+            else
+            {
+                using var key = Registry.LocalMachine.CreateSubKey(UninstallRegistrySubKey);
+                foreach (var (name, value, kind) in values) key.SetValue(name, value, kind);
+            }
+            using var startup = Registry.CurrentUser.CreateSubKey(RunRegistrySubKey);
+            if (autoStart is null) startup.DeleteValue(RunValueName, false);
+            else startup.SetValue(RunValueName, autoStart);
+            RemoveStartMenuShortcuts();
+            if (shortcuts.Count > 0) Directory.CreateDirectory(StartMenuFolderPath);
+            foreach (var (path, bytes) in shortcuts) File.WriteAllBytes(path, bytes);
+        };
+    }
+
     public static void RemoveStartMenuShortcuts()
     {
         string folder = StartMenuFolderPath;
         if (Directory.Exists(folder))
         {
-            Directory.Delete(folder, recursive: true);
+            foreach (string name in ShortcutNames)
+                File.Delete(Path.Combine(folder, name + ".lnk"));
+            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
         }
     }
 
@@ -227,7 +258,8 @@ internal static class WindowsIntegration
         }
     }
 
-    public static void InstallAndStartWindowsService(string svcExePath, ServiceStartupMode mode, Action<string> log)
+    public static void InstallAndStartWindowsService(string svcExePath, ServiceStartupMode mode, Action<string> log,
+                                                    bool start = true)
     {
         string binaryPath = mode == ServiceStartupMode.Simulation
             ? $"\"{svcExePath}\" --sim --audio sim"
@@ -264,7 +296,7 @@ internal static class WindowsIntegration
                         throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed updating WindowsHiResBtSvc configuration.");
                     }
                     ConfigureServiceMetadataAndSid(existing);
-                    StartServiceHandle(existing);
+                    if (start) StartServiceHandle(existing);
                     return;
                 }
                 finally
@@ -296,7 +328,7 @@ internal static class WindowsIntegration
             try
             {
                 ConfigureServiceMetadataAndSid(svc);
-                StartServiceHandle(svc);
+                if (start) StartServiceHandle(svc);
             }
             finally
             {
@@ -309,7 +341,45 @@ internal static class WindowsIntegration
         }
     }
 
-    public static void StopAndDeleteWindowsService(Action<string> log)
+    // Null means there was no registration to restore.
+    public static bool? StopWindowsService(Action<string> log, bool delete = false, bool recoverOnTimeout = false)
+        => WithService(log, svc =>
+        {
+            log("Stopping WindowsHiResBtSvc...");
+            if (!QueryServiceStatus(svc, out var status))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot query WindowsHiResBtSvc.");
+            bool running = status.CurrentState == ServiceRunning;
+            try { StopServiceHandle(svc); }
+            catch (TimeoutException) when (running && recoverOnTimeout)
+            {
+                // A stop already accepted by SCM may finish after the setup deadline.
+                for (int i = 0; i < 40; ++i)
+                {
+                    if (QueryServiceStatus(svc, out status) && status.CurrentState == ServiceStopped)
+                    {
+                        StartServiceHandle(svc);
+                        throw;
+                    }
+                    Thread.Sleep(250);
+                }
+                throw new TimeoutException("Service stop timed out. Check WindowsHiResBtSvc before retrying.");
+            }
+            if (delete && !DeleteService(svc))
+            {
+                int err = Marshal.GetLastWin32Error();
+                if (err != ErrorServiceMarkedForDelete)
+                    throw new Win32Exception(err, "Failed deleting WindowsHiResBtSvc.");
+            }
+            return running;
+        });
+
+    public static void RestartExistingService(Action<string> log)
+    {
+        if (WithService(log, svc => { StartServiceHandle(svc); return true; }) is null)
+            throw new IOException("Cannot restart the missing WindowsHiResBtSvc service.");
+    }
+
+    private static bool? WithService(Action<string> log, Func<IntPtr, bool> action)
     {
         IntPtr scm = OpenSCManagerW(null, null, ScManagerAllAccess);
         if (scm == IntPtr.Zero)
@@ -326,24 +396,14 @@ internal static class WindowsIntegration
                 if (err == ErrorServiceDoesNotExist)
                 {
                     log("WindowsHiResBtSvc is not registered.");
-                    return;
+                    return null;
                 }
                 throw new Win32Exception(err, "Failed opening WindowsHiResBtSvc.");
             }
 
             try
             {
-                log("Stopping WindowsHiResBtSvc...");
-                StopServiceHandle(svc);
-                log("Removing WindowsHiResBtSvc registration...");
-                if (!DeleteService(svc))
-                {
-                    int err = Marshal.GetLastWin32Error();
-                    if (err != ErrorServiceMarkedForDelete)
-                    {
-                        throw new Win32Exception(err, "Failed deleting WindowsHiResBtSvc.");
-                    }
-                }
+                return action(svc);
             }
             finally
             {
@@ -358,7 +418,8 @@ internal static class WindowsIntegration
 
     public static void ScheduleDeleteOnReboot(string path)
     {
-        MoveFileExW(path, null, MovefileDelayUntilReboot);
+        if (!MoveFileExW(path, null, MovefileDelayUntilReboot))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Cannot schedule removal of {path}.");
     }
 
     public static void ApplyWindows11Chrome(Window window)
@@ -457,6 +518,7 @@ internal static class WindowsIntegration
             }
             Thread.Sleep(250);
         }
+        throw new TimeoutException("WindowsHiResBtSvc did not stop. Setup kept the installed files.");
     }
 
     private static void StartServiceHandle(IntPtr svc)

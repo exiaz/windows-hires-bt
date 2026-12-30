@@ -134,6 +134,28 @@ void test_pc_initiated_ldac_and_profiles() {
     CHECK(!h.engine.take_notification(notif));
 }
 
+void test_late_media_open() {
+    SimHarness h;
+    CHECK(h.engine.attach(h.adapter, true));
+    bool requested = false;
+    for (int i = 0; i < 32 && !requested; ++i) {
+        h.engine.step();
+        requested = h.driver.consume_open_media_request();
+        if (!requested) h.pump_driver_and_peer();
+    }
+    CHECK(requested && h.engine.link().media_request());
+    h.now += std::chrono::seconds(6);
+    h.drive(8);
+    CHECK(!h.engine.link().media_request());
+    CHECK(h.driver.open_media_channel(0x53, 679));
+    h.drive(2);
+    WHBT_STATUS status{};
+    CHECK(h.adapter.query(status) == WhbtOk && !status.media_cid);
+    CHECK(h.engine.request_renegotiation());
+    h.drive(32);
+    CHECK(h.engine.snapshot().state == whbt::ConnectionState::Streaming);
+}
+
 void test_headset_initiated_reconnect() {
     SimHarness h(false, false);
     CHECK(h.engine.attach(h.adapter, false));
@@ -243,6 +265,7 @@ int main() {
     test_pcm_ring();
     test_pc_initiated_ldac_and_profiles();
     test_headset_initiated_reconnect();
+    test_late_media_open();
     test_abr_zero_notifications_and_codec_switch_dedup();
     test_device_removal_clears_stale_pcm_and_recovers();
     std::printf("%d checks, service engine passed\n", checks);

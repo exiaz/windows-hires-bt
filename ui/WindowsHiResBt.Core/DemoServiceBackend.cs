@@ -306,7 +306,7 @@ public sealed class DemoServiceBackend : IServiceBackend
         var dev = Find(request.DeviceKey);
         if (dev is null) { ipcStatus = IpcStatus.NotFound; return false; }
 
-        if (_activeCodec != A2dpCodec.None && string.IsNullOrEmpty(_fallbackReason))
+        if (!_pendingRenegotiation && _activeCodec != A2dpCodec.None && string.IsNullOrEmpty(_fallbackReason))
         {
             dev.HasLastGood = true;
             dev.LastGoodAllowLdac = dev.AllowLdac;

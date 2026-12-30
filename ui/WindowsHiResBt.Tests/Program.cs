@@ -183,6 +183,14 @@ void TestLiveCppIpcInterop(string svcExePath)
             Thread.Sleep(50);
         }
         Check(ldacBack, "C++ rolled back to LDAC cleanly");
+        vm.DraftCodec = CodecChoice.SbcDualChannel;
+        Check(vm.ApplyCodecPreferences(renegotiateNow: true), "repeat LDAC to SBC in the same session");
+        for (int i = 0; i < 60 && toasts.Count < 3; i++)
+        {
+            Thread.Sleep(50);
+            vm.Refresh();
+        }
+        Check(toasts.Count == 3 && toasts[2].Title.Contains("LDAC to SBC"), "one toast for each real transition");
 
         // Redacted diagnostics text over IPC.
         string diag = vm.GetRedactedDiagnosticsPreview();

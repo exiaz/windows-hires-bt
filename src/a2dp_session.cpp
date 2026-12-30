@@ -134,6 +134,7 @@ void Session::init_source() {
             caps.codec_info_len = static_cast<uint8_t>(
                 a2dp_sbc_build(&supported, caps.codec_info, sizeof(caps.codec_info)));
     }
+    negotiated_prefs_ = prefs_;
     prefs_dirty_ = false;
 }
 
@@ -328,7 +329,7 @@ bool Session::media_timeout(uint64_t token) {
 }
 
 bool Session::abr_ready() const {
-    return prefs_.enable_abr && ldac_ && !draining_ && state() == AVDTP_SRC_STREAMING;
+    return negotiated_prefs_.enable_abr && ldac_ && !draining_ && state() == AVDTP_SRC_STREAMING;
 }
 
 bool Session::abr_tick() {
@@ -339,10 +340,12 @@ bool Session::abr_tick() {
 
 bool Session::set_ldac_quality(ldac::Quality quality) {
     prefs_.ldac_quality = quality;
-    if (!ldac_ || prefs_.enable_abr || draining_ || state() != AVDTP_SRC_STREAMING) {
+    if (!ldac_ || negotiated_prefs_.enable_abr || draining_ || state() != AVDTP_SRC_STREAMING) {
         return false;
     }
-    return ldac_->set_quality(quality);
+    if (!ldac_->set_quality(quality)) return false;
+    negotiated_prefs_.ldac_quality = quality;
+    return true;
 }
 
 bool Session::open_encoder(size_t mtu) {
@@ -357,13 +360,13 @@ bool Session::open_encoder(size_t mtu) {
             return false;
         }
         ldac::StreamConfig out;
-        out.enable_abr = prefs_.enable_abr;
+        out.enable_abr = negotiated_prefs_.enable_abr;
         out.sample_rate = cfg.sample_rate;
-        out.format = prefs_.ldac_sample_format;
+        out.format = negotiated_prefs_.ldac_sample_format;
         out.channel_mode = cm;
-        out.quality = prefs_.ldac_quality;
-        out.abr_max_quality = prefs_.ldac_abr_max_quality;
-        out.abr_thresholds = prefs_.ldac_abr_thresholds;
+        out.quality = negotiated_prefs_.ldac_quality;
+        out.abr_max_quality = negotiated_prefs_.ldac_abr_max_quality;
+        out.abr_thresholds = negotiated_prefs_.ldac_abr_thresholds;
         out.mtu = (std::min)(mtu, ldac::kMaxMtu);
         ldac_ = std::make_unique<ldac::LdacStream>();
         return ldac_->open(out, send);
@@ -379,7 +382,7 @@ bool Session::open_encoder(size_t mtu) {
         blocks == 0u || subbands == 0u) {
         return false;
     }
-    const uint8_t max_allowed = std::clamp<uint8_t>(prefs_.sbc_max_bitpool, sbc::kMinBitpool, sbc::kMaxBitpool);
+    const uint8_t max_allowed = std::clamp<uint8_t>(negotiated_prefs_.sbc_max_bitpool, sbc::kMinBitpool, sbc::kMaxBitpool);
     uint8_t chosen_bitpool = (std::min)(cfg.sbc.max_bitpool, max_allowed);
     if (chosen_bitpool < cfg.sbc.min_bitpool) chosen_bitpool = cfg.sbc.min_bitpool;
     if (chosen_bitpool > sbc::kMaxBitpool) return false;
@@ -391,7 +394,7 @@ bool Session::open_encoder(size_t mtu) {
     out.subbands = subbands;
     out.allocation = sbc_alloc;
     out.bitpool = chosen_bitpool;
-    out.max_frames_per_packet = prefs_.sbc_max_frames_per_packet ? prefs_.sbc_max_frames_per_packet : 15u;
+    out.max_frames_per_packet = negotiated_prefs_.sbc_max_frames_per_packet ? negotiated_prefs_.sbc_max_frames_per_packet : 15u;
     out.mtu = (std::min)(mtu, sbc::kMaxMtu);
     sbc_ = std::make_unique<sbc::SbcStream>();
     if (!sbc_->open(out, send)) return false;

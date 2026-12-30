@@ -208,6 +208,44 @@ bool restore_instance_to_inf(const std::string& instance_id,
     return install_single_inf_on_instance(widen_utf8(instance_id), full_inf, SPDIT_CLASSDRIVER, out_reboot, error);
 }
 
+bool is_project_package(const std::wstring& path) {
+    HINF inf = SetupOpenInfFileW(path.c_str(), L"Bluetooth", INF_STYLE_WIN4, nullptr);
+    if (inf == INVALID_HANDLE_VALUE) return false;
+    INFCONTEXT line{};
+    wchar_t service[MAX_PATH]{};
+    const bool valid = SetupFindFirstLineW(inf, L"BthProfile.NT.Services", L"AddService", &line) &&
+        SetupGetStringFieldW(&line, 1, service, ARRAYSIZE(service), nullptr) &&
+        _wcsicmp(service, L"WhbtBth") == 0;
+    SetupCloseInfFile(inf);
+    return valid;
+}
+
+bool verified_restore(const std::vector<binding::PnpDeviceRecord>& before,
+                      const binding::TargetSelector& target, bool tracked, std::string& error) {
+    const auto current = binding::resolve_a2dp_target(before, target);
+    if (current.status != binding::ResolveStatus::Resolved) {
+        error = current.message;
+        return false;
+    }
+    const auto kind = binding::classify_binding(current.device, binding::kBthDriverService);
+    if (kind == binding::BindingKind::MicrosoftInbox) return true;
+    if (!(tracked && current.device.driverless) && kind != binding::BindingKind::CustomDriver &&
+        binding::classify_binding(current.device, binding::kProjectService) != binding::BindingKind::CustomDriver) {
+        error = "Refusing to replace an unrelated binding";
+        return false;
+    }
+    bool reboot = false;
+    if (!restore_instance_to_inf(target.instance_id, binding::kMicrosoftA2dpInf, reboot, error)) return false;
+    if (reboot) {
+        error = "Restart Windows and retry recovery to verify the binding";
+        return false;
+    }
+    std::vector<binding::PnpDeviceRecord> after;
+    return binding::enumerate_a2dp_sinks_readonly(after, error) &&
+        whbt::verify_binding_change(before, after, target, binding::kMicrosoftA2dpService,
+                                   binding::kMicrosoftA2dpInf, error);
+}
+
 void print_usage() {
     std::fprintf(
         stderr,
@@ -280,6 +318,10 @@ int main(int argc, char** argv) {
         whbt::DriverTransactionManifest manifest;
         std::string mf_err;
         const bool has_manifest = manifest.load_file(manifest_path, mf_err);
+        if (!has_manifest && !mf_err.empty()) {
+            std::fprintf(stderr, "%s\n", mf_err.c_str());
+            return 1;
+        }
 
         size_t inbox_count = 0;
         size_t custom_count = 0;
@@ -387,27 +429,50 @@ int main(int argc, char** argv) {
         return plan.status == binding::ResolveStatus::Resolved ? 0 : 2;
     }
 
-    if (cmd == "stage-driver") {
-        const auto sec = whbt::query_system_security_status();
-        if (!sec.is_elevated) {
-            std::fprintf(stderr, "Administrator elevation is required to stage driver packages.\n");
-            return 5;
-        }
+    if (cmd != "stage-driver" && cmd != "switch" && cmd != "restore" && cmd != "restore-all") {
+        print_usage();
+        return 1;
+    }
+    const auto sec = whbt::query_system_security_status();
+    if (!sec.is_elevated) {
+        std::fprintf(stderr, "Administrator elevation is required for driver operations.\n");
+        return 5;
+    }
+    // The one-shot CLI holds this handle until process exit, including rollback.
+    const HANDLE transaction = CreateMutexW(nullptr, FALSE, L"Global\\WindowsHiResBtDriverTransaction");
+    if (!transaction || GetLastError() == ERROR_ALREADY_EXISTS) {
+        std::fprintf(stderr, "Cannot acquire exclusive driver transaction.\n");
+        return 1;
+    }
+    whbt::DriverTransactionManifest manifest;
+    std::string mf_err;
+    const bool had_manifest = manifest.load_file(manifest_path, mf_err);
+    if (!had_manifest && !mf_err.empty()) {
+        std::fprintf(stderr, "Recovery data preserved: %s\n", mf_err.c_str());
+        // A damaged record cannot authorize writes or package deletion. Standalone
+        // recovery can still verify live project bindings without using the file.
+        if (cmd != "restore" && cmd != "restore-all") return 1;
+    }
+    const bool recovery_data_unavailable = !had_manifest && !mf_err.empty();
+    if (cmd == "stage-driver" || cmd == "switch") {
         bool trusted = false;
         std::string reason;
         if (!whbt::validate_driver_package_for_system(inf_path, sec, trusted, reason)) {
             std::fprintf(stderr, "%s\n", reason.c_str());
             return 3;
         }
+        if (!is_project_package(inf_path)) {
+            std::fprintf(stderr, "Expected the WhbtBth Bluetooth driver package.\n");
+            return 1;
+        }
+    }
+    if (cmd == "stage-driver") {
         std::string oem_inf;
         std::string stage_err;
         if (!stage_inf_in_driver_store(inf_path, oem_inf, stage_err)) {
             std::fprintf(stderr, "Failed staging driver INF: %s\n", stage_err.c_str());
             return 1;
         }
-        whbt::DriverTransactionManifest manifest;
-        std::string mf_err;
-        (void)manifest.load_file(manifest_path, mf_err);
         manifest.record_staged_inf(oem_inf);
         if (!manifest.save_file(manifest_path, mf_err)) {
             std::fprintf(stderr, "Warning: staged %s but failed saving manifest: %s\n",
@@ -419,17 +484,6 @@ int main(int argc, char** argv) {
     }
 
     if (cmd == "switch") {
-        const auto sec = whbt::query_system_security_status();
-        if (!sec.is_elevated) {
-            std::fprintf(stderr, "Administrator elevation is required to switch a Bluetooth A2DP driver.\n");
-            return 5;
-        }
-        bool trusted = false;
-        std::string reason;
-        if (!whbt::validate_driver_package_for_system(inf_path, sec, trusted, reason)) {
-            std::fprintf(stderr, "%s\n", reason.c_str());
-            return 3;
-        }
 
         std::vector<binding::PnpDeviceRecord> before;
         std::string err;
@@ -473,9 +527,6 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        whbt::DriverTransactionManifest manifest;
-        std::string mf_err;
-        (void)manifest.load_file(manifest_path, mf_err);
         manifest.record_staged_inf(oem_inf);
 
         whbt::DriverTransactionEntry tx{};
@@ -495,183 +546,133 @@ int main(int argc, char** argv) {
 
         const std::wstring staged_full_inf = windows_inf_full_path(oem_inf);
         bool reboot_req = false;
-        if (!install_single_inf_on_instance(
-                widen_utf8(tx.instance_id), staged_full_inf, SPDIT_CLASSDRIVER, reboot_req, err)) {
+        if (!install_single_inf_on_instance(widen_utf8(tx.instance_id), staged_full_inf,
+                                            SPDIT_CLASSDRIVER, reboot_req, err)) {
+            std::fprintf(stderr, "Switch failed. Recovery record retained: %s\n", err.c_str());
+            return 1;
+        }
+        if (reboot_req) {
+            std::fprintf(stderr, "Restart Windows before verifying the new driver.\n");
+            return 6;
+        }
+        const binding::TargetSelector target{tx.instance_id, tx.container_id};
+        std::vector<binding::PnpDeviceRecord> after;
+        if (!binding::enumerate_a2dp_sinks_readonly(after, err)) {
+            std::fprintf(stderr, "Switch unverified. Recovery record retained: %s\n", err.c_str());
+            return 1;
+        }
+        if (!whbt::verify_binding_change(before, after, target, tx.custom_service, oem_inf, err)) {
+            std::fprintf(stderr, "Switch verification failed: %s\n", err.c_str());
+            if (!verified_restore(after, target, true, err)) {
+                std::fprintf(stderr, "Recovery incomplete: %s\n", err.c_str());
+                return 1;
+            }
             manifest.remove_switched_by_instance(tx.instance_id);
-            (void)manifest.save_file(manifest_path, mf_err);
-            std::fprintf(stderr, "Per-instance driver switch failed: %s\n", err.c_str());
-            return 1;
-        }
-
-        // Verify strict single-instance isolation immediately after switch.
-        std::vector<binding::PnpDeviceRecord> after;
-        if (binding::enumerate_a2dp_sinks_readonly(after, err)) {
-            const auto iso = binding::verify_post_operation_isolation(before, after, tx.instance_id);
-            if (!iso.isolated) {
-                std::fprintf(stderr, "ISOLATION VIOLATION detected (%s). Rolling back immediately...\n",
-                             iso.message.c_str());
-                bool rb_reboot = false;
-                std::string rb_err;
-                (void)restore_instance_to_inf(tx.instance_id, tx.prior_inf, rb_reboot, rb_err);
-                manifest.remove_switched_by_instance(tx.instance_id);
-                (void)manifest.save_file(manifest_path, mf_err);
-                return 4;
+            if (!manifest.save_file(manifest_path, mf_err)) {
+                std::fprintf(stderr, "%s\n", mf_err.c_str());
+                return 1;
             }
+            return 4;
         }
-
-        std::printf("Switched 1 Bluetooth A2DP instance to %s (%s). Control devices untouched.%s\n",
-                    binding::kBthDriverService,
-                    oem_inf.c_str(),
-                    reboot_req ? " Reboot may be required." : "");
+        std::printf("Verified one WhbtBth binding (%s) and unchanged control devices.\n", oem_inf.c_str());
         return 0;
     }
 
-    if (cmd == "restore") {
-        const auto sec = whbt::query_system_security_status();
-        if (!sec.is_elevated) {
-            std::fprintf(stderr, "Administrator elevation is required to restore the Windows driver.\n");
-            return 5;
-        }
-
-        std::vector<binding::PnpDeviceRecord> devices;
-        std::string err;
-        if (!binding::enumerate_a2dp_sinks_readonly(devices, err)) {
-            std::fprintf(stderr, "Error enumerating A2DP sinks: %s\n", err.c_str());
-            return 1;
-        }
-
-        whbt::DriverTransactionManifest manifest;
-        std::string mf_err;
-        (void)manifest.load_file(manifest_path, mf_err);
-
-        std::string target_inst = instance_id;
-        std::string restore_inf = binding::kMicrosoftA2dpInf;
-        if (!device_key.empty()) {
-            const auto resolved = whbt::resolve_target_by_device_key(devices, device_key);
-            if (resolved.status == binding::ResolveStatus::Resolved) {
-                target_inst = resolved.device.instance_id;
-            } else if (const auto* tx = manifest.find_by_device_key(device_key)) {
-                target_inst = tx->instance_id;
-                if (!tx->prior_inf.empty()) restore_inf = tx->prior_inf;
-            } else {
-                std::fprintf(stderr, "Target device not found: %s\n", resolved.message.c_str());
-                return 2;
-            }
-        }
-        if (target_inst.empty()) {
-            std::fprintf(stderr, "Specify --device-key KEY or --instance ID.\n");
-            return 1;
-        }
-        if (const auto* tx = manifest.find_by_instance(target_inst)) {
-            if (!tx->prior_inf.empty()) restore_inf = tx->prior_inf;
-        }
-
-        bool reboot_req = false;
-        if (!restore_instance_to_inf(target_inst, restore_inf, reboot_req, err)) {
-            std::fprintf(stderr, "Restore failed: %s\n", err.c_str());
-            return 1;
-        }
-
-        manifest.remove_switched_by_instance(target_inst);
-        (void)manifest.save_file(manifest_path, mf_err);
-        std::printf("Restored Bluetooth A2DP instance to %s (BthA2dp).%s\n",
-                    restore_inf.c_str(),
-                    reboot_req ? " Reboot may be required." : "");
-        return 0;
+    std::vector<binding::PnpDeviceRecord> devices;
+    std::string err;
+    if (!binding::enumerate_a2dp_sinks_readonly(devices, err)) {
+        std::fprintf(stderr, "Cannot enumerate A2DP devices: %s\n", err.c_str());
+        return 1;
     }
-
-    if (cmd == "restore-all") {
-        const auto sec = whbt::query_system_security_status();
-        if (!sec.is_elevated) {
-            std::fprintf(stderr, "Administrator elevation is required for restore-all.\n");
-            return 5;
+    const bool all = cmd == "restore-all";
+    std::vector<binding::TargetSelector> targets;
+    if (!all) {
+        const auto resolved = device_key.empty()
+            ? binding::resolve_a2dp_target(devices, {instance_id, container_id})
+            : whbt::resolve_target_by_device_key(devices, device_key);
+        if (resolved.status != binding::ResolveStatus::Resolved) {
+            std::fprintf(stderr, "%s\n", resolved.message.c_str());
+            return 2;
         }
-
-        std::vector<binding::PnpDeviceRecord> devices;
-        std::string err;
-        if (!binding::enumerate_a2dp_sinks_readonly(devices, err)) {
-            std::fprintf(stderr, "Error enumerating A2DP sinks: %s\n", err.c_str());
-            return 1;
-        }
-
-        whbt::DriverTransactionManifest manifest;
-        std::string mf_err;
-        (void)manifest.load_file(manifest_path, mf_err);
-
-        // Gather every currently WhbtBth-bound instance plus any recorded in manifest.
-        std::vector<std::pair<std::string, std::string>> to_restore;
-        auto add_target = [&](const std::string& inst, const std::string& inf) {
-            for (const auto& item : to_restore) {
-                if (binding::to_upper_ascii(item.first) == binding::to_upper_ascii(inst)) return;
-            }
-            to_restore.emplace_back(inst, inf.empty() ? std::string(binding::kMicrosoftA2dpInf) : inf);
-        };
-
+        targets.push_back({resolved.device.instance_id, resolved.device.container_id});
+    } else {
+        for (const auto& tx : manifest.switched_devices)
+            targets.push_back({tx.instance_id, tx.container_id});
         for (const auto& d : devices) {
-            if (binding::classify_binding(d, binding::kBthDriverService) == binding::BindingKind::CustomDriver ||
-                binding::classify_binding(d, binding::kProjectService) == binding::BindingKind::CustomDriver) {
-                const auto* tx = manifest.find_by_instance(d.instance_id);
-                add_target(d.instance_id, tx ? tx->prior_inf : std::string(binding::kMicrosoftA2dpInf));
-            }
+            if (!manifest.find_by_instance(d.instance_id) &&
+                (binding::classify_binding(d, binding::kBthDriverService) == binding::BindingKind::CustomDriver ||
+                 binding::classify_binding(d, binding::kProjectService) == binding::BindingKind::CustomDriver))
+                targets.push_back({d.instance_id, d.container_id});
         }
-        for (const auto& tx : manifest.switched_devices) {
-            add_target(tx.instance_id, tx.prior_inf);
-        }
-
-        size_t restored_count = 0;
-        bool any_failed = false;
-        for (const auto& [inst, inf] : to_restore) {
-            bool reboot = false;
-            std::string rerr;
-            if (restore_instance_to_inf(inst, inf, reboot, rerr)) {
-                ++restored_count;
-                manifest.remove_switched_by_instance(inst);
-            } else {
-                any_failed = true;
-                std::fprintf(stderr, "Failed restoring instance: %s\n", rerr.c_str());
-            }
-        }
-
-        // Verify zero custom instances remain before optionally removing staged OEM packages.
-        size_t remaining_custom = 0;
-        std::vector<binding::PnpDeviceRecord> after;
-        if (binding::enumerate_a2dp_sinks_readonly(after, err)) {
-            for (const auto& d : after) {
-                if (binding::classify_binding(d, binding::kBthDriverService) == binding::BindingKind::CustomDriver ||
-                    binding::classify_binding(d, binding::kProjectService) == binding::BindingKind::CustomDriver) {
-                    ++remaining_custom;
-                }
-            }
-        }
-
-        size_t removed_pkgs = 0;
-        if (remove_package && !any_failed && remaining_custom == 0) {
-            std::vector<std::string> keep;
-            for (const auto& oem : manifest.staged_oem_infs) {
-                if (SetupUninstallOEMInfW(widen_utf8(oem).c_str(), 0, nullptr)) {
-                    ++removed_pkgs;
-                } else {
-                    const DWORD le = GetLastError();
-                    if (le != ERROR_FILE_NOT_FOUND) {
-                        keep.push_back(oem);
-                    }
-                }
-            }
-            manifest.staged_oem_infs = std::move(keep);
-        }
-
-        if (!manifest.staged_oem_infs.empty() || !manifest.switched_devices.empty()) {
-            (void)manifest.save_file(manifest_path, mf_err);
-        } else if (std::filesystem::exists(std::filesystem::path(manifest_path))) {
-            DeleteFileW(manifest_path.c_str());
-        }
-
-        std::printf("Restored %zu instance(s) to Microsoft BthA2dp; remaining_custom=%zu; removed_packages=%zu.\n",
-                    restored_count, remaining_custom, removed_pkgs);
-        return (any_failed || remaining_custom > 0) ? 1 : 0;
     }
 
-    std::fprintf(stderr, "Unknown command: %s\n", cmd.c_str());
-    print_usage();
-    return 1;
+    for (const auto& target : targets) {
+        if (!binding::enumerate_a2dp_sinks_readonly(devices, err)) {
+            std::fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+        const auto* tx = manifest.find_by_instance(target.instance_id);
+        const auto resolved = binding::resolve_a2dp_target(devices, target);
+        if (all && tx && resolved.status == binding::ResolveStatus::NotFound) {
+            // A disconnected headset still has a phantom devnode. Only retire an unpaired instance.
+            DEVINST dev = 0;
+            auto id = widen_utf8(target.instance_id);
+            if (CM_Locate_DevNodeW(&dev, id.data(), CM_LOCATE_DEVNODE_PHANTOM) != CR_NO_SUCH_DEVNODE) {
+                std::fprintf(stderr, "Cannot confirm removal of a tracked instance.\n");
+                return 1;
+            }
+        } else if ((tx && whbt::make_device_key(target.instance_id, target.container_id) != tx->device_key) ||
+                   !verified_restore(devices, target, tx != nullptr, err)) {
+            std::fprintf(stderr, "Recovery incomplete. Check target identity and binding: %s\n", err.c_str());
+            return 1;
+        }
+        manifest.remove_switched_by_instance(target.instance_id);
+    }
+
+    size_t removed = 0;
+    if (all) {
+        if (!binding::enumerate_a2dp_sinks_readonly(devices, err)) {
+            std::fprintf(stderr, "Final recovery check failed: %s\n", err.c_str());
+            return 1;
+        }
+        for (const auto& d : devices) {
+            if ((!d.driverless && (d.service_name.empty() || d.inf_name.empty())) ||
+                binding::classify_binding(d, binding::kBthDriverService) == binding::BindingKind::CustomDriver ||
+                binding::classify_binding(d, binding::kProjectService) == binding::BindingKind::CustomDriver) {
+                std::fprintf(stderr, "Custom or unverified A2DP binding remains. Recovery data retained.\n");
+                return 1;
+            }
+        }
+        if (remove_package) {
+            if (recovery_data_unavailable) {
+                std::fprintf(stderr, "Live recovery complete. Package cleanup blocked until the manifest is repaired.\n");
+                return 1;
+            }
+            for (const auto& oem : manifest.staged_oem_infs) {
+                const auto path = windows_inf_full_path(oem);
+                if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
+                    continue;
+                if (!is_project_package(path) || !SetupUninstallOEMInfW(widen_utf8(oem).c_str(), 0, nullptr)) {
+                    std::fprintf(stderr, "Cannot verify or remove %s. Recovery data retained.\n", oem.c_str());
+                    return 1;
+                }
+                ++removed;
+            }
+            manifest.staged_oem_infs.clear();
+        }
+    }
+
+    if (had_manifest) {
+        if (manifest.staged_oem_infs.empty() && manifest.switched_devices.empty()) {
+            if (!DeleteFileW(manifest_path.c_str())) {
+                std::fprintf(stderr, "Could not retire the recovery manifest.\n");
+                return 1;
+            }
+        } else if (!manifest.save_file(manifest_path, mf_err)) {
+            std::fprintf(stderr, "%s\n", mf_err.c_str());
+            return 1;
+        }
+    }
+    std::printf("Recovery verified for %zu target(s); removed_packages=%zu.\n", targets.size(), removed);
+    return 0;
 }

@@ -156,7 +156,7 @@ private:
 // and CM_Register_Notification query-remove handling.
 class WinDeviceDriver final : public ServiceDriver {
 public:
-    WinDeviceDriver() = default;
+    explicit WinDeviceDriver(HANDLE wake = nullptr) : wake_(wake) {}
     ~WinDeviceDriver() override;
     WinDeviceDriver(const WinDeviceDriver&) = delete;
     WinDeviceDriver& operator=(const WinDeviceDriver&) = delete;
@@ -188,12 +188,18 @@ private:
     HANDLE file_ = INVALID_HANDLE_VALUE;
     HANDLE port_ = nullptr;
     HANDLE query_remove_event_ = nullptr;
-    HANDLE event_ev_ = nullptr;
+    HANDLE wake_ = nullptr; // Owned by the host, outlives pending media I/O.
     HCMNOTIFICATION notify_ = nullptr;
-    OVERLAPPED event_io_{};
-    Buffer event_in_;
-    Buffer event_out_;
-    bool event_pending_ = false;
+    struct PendingIo {
+        HANDLE event = nullptr;
+        OVERLAPPED io{};
+        Buffer input;
+        Buffer output;
+        bool pending = false;
+    } status_read_, signal_read_, channel_open_;
+    WHBT_RESULT poll_ioctl(PendingIo& read, DWORD code, UINT64 session, UINT16 cid,
+                          DWORD capacity, DWORD& returned);
+    WHBT_RESULT begin_open(DWORD code, UINT64 session);
     OVERLAPPED media_io_{};
     Buffer media_buf_;
     UINT64 media_token_ = 0;
@@ -251,7 +257,7 @@ private:
     WHBT_STATUS status_{};
     bool initiate_ = false;
     bool signal_connected_ = false;
-    bool media_requested_driver_ = false;
+    uint64_t media_requested_driver_ = 0;
     bool media_connected_ = false;
     bool in_flight_ = false;
     bool pending_renegotiate_ = false;
@@ -273,8 +279,6 @@ private:
     PcmFormat input_format_ = PcmFormat::S16LE;
 
     a2dp_codec_id last_confirmed_codec_ = A2DP_SEL_NONE;
-    uint64_t last_notified_session_ = 0;
-    a2dp_codec_id last_notified_codec_ = A2DP_SEL_NONE;
     std::deque<CodecNotification> notifications_;
 
     StereoResampler resampler_;

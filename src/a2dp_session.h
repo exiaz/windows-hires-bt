@@ -87,6 +87,7 @@ public:
 
     void set_preferences(const CodecPreferences& prefs);
     const CodecPreferences& preferences() const { return prefs_; }
+    const CodecPreferences& negotiated_preferences() const { return negotiated_prefs_; }
     const PeerCapabilities& peer_capabilities() const { return peer_caps_; }
 
     bool connect();
@@ -135,6 +136,7 @@ private:
 
     Transport& transport_;
     CodecPreferences prefs_{};
+    CodecPreferences negotiated_prefs_{};
     bool prefs_dirty_ = false;
     PeerCapabilities peer_caps_{};
     TxStats tx_{};

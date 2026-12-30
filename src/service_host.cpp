@@ -105,20 +105,24 @@ ServiceHost::~ServiceHost() {
     stop();
 }
 
-bool ServiceHost::find_live_bth_interface(std::wstring& out_path) {
+bool ServiceHost::find_live_bth_interface(const std::string& instance, std::wstring& out_path) {
     out_path.clear();
+    const int chars = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, instance.c_str(), -1, nullptr, 0);
+    if (chars <= 1) return false;
+    std::wstring id(static_cast<size_t>(chars), L'\0');
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, instance.c_str(), -1, id.data(), chars)) return false;
     ULONG len = 0;
     GUID guid = WHBT_BTH_INTERFACE;
-    if (CM_Get_Device_Interface_List_SizeW(&len, &guid, nullptr, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS ||
+    if (CM_Get_Device_Interface_List_SizeW(&len, &guid, id.data(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS ||
         len <= 1u) {
         return false;
     }
     std::vector<wchar_t> list(len, L'\0');
-    if (CM_Get_Device_Interface_ListW(&guid, nullptr, list.data(), len,
+    if (CM_Get_Device_Interface_ListW(&guid, id.data(), list.data(), len,
                                       CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) {
         return false;
     }
-    if (list[0] == L'\0') return false;
+    if (list[0] == L'\0' || list[wcslen(list.data()) + 1] != L'\0') return false;
     out_path.assign(list.data());
     return true;
 }
@@ -154,18 +158,15 @@ bool ServiceHost::start(const ServiceHostOptions& options, std::string& error) {
             audio_source_ = std::make_unique<WavFileAudioSource>(
                 options_.wav_path, options_.realtime_pacing, options_.wav_loop);
         }
+        retry_audio_at_ = now_();
         if (audio_source_) {
-            if (!audio_source_->open(error)) {
+            if (options_.allow_deferred_audio && resolved_mode == AudioFeedMode::WasapiLoopback &&
+                options_.audio_endpoint_match.empty()) {
+                // Open on the capture thread so a service start before sign-in can recover.
+                monitored_endpoint_name_ = "Waiting for Windows audio output";
+            } else if (!audio_source_->open(error)) {
                 audio_source_.reset();
-                if (options_.allow_deferred_audio &&
-                    resolved_mode == AudioFeedMode::WasapiLoopback &&
-                    options_.audio_endpoint_match.empty()) {
-                    audio_feed_active_ = false;
-                    monitored_endpoint_name_ = "Waiting for Windows audio output";
-                    error.clear();
-                } else {
-                    return false;
-                }
+                return false;
             } else {
                 audio_feed_active_ = true;
                 monitored_endpoint_name_ = audio_source_->endpoint_name();
@@ -181,19 +182,15 @@ bool ServiceHost::start(const ServiceHostOptions& options, std::string& error) {
             (void)prefs_store_.load_file(options_.prefs_path, load_err);
         }
 
-        refresh_devices_locked();
-        if (!devices_.empty()) {
-            // Prefer first CustomDriver device, else first present device.
-            active_key_ = devices_.front().device_key;
-            for (const auto& d : devices_) {
-                if (d.binding == binding::BindingKind::CustomDriver && d.record.present) {
-                    active_key_ = d.device_key;
-                    break;
-                }
-            }
+        devices_.clear();
+        active_key_.clear();
+        media_wake_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!media_wake_) {
+            error = "Failed creating media completion event";
+            return false;
         }
-        attach_active_device_locked();
     }
+    refresh_devices(true);
 
     HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!ev) {
@@ -220,6 +217,11 @@ bool ServiceHost::start(const ServiceHostOptions& options, std::string& error) {
 
     if (options_.start_background_loop) {
         loop_thread_ = std::thread([this] { background_loop(); });
+        if (!options_.simulated) {
+            discovery_thread_ = std::thread([this] {
+                while (WaitForSingleObject(stop_event_, 2000) == WAIT_TIMEOUT) refresh_devices(false);
+            });
+        }
     }
     return true;
 }
@@ -229,6 +231,7 @@ void ServiceHost::stop() {
     if (running_.exchange(false)) {
         if (stop_event_) SetEvent(static_cast<HANDLE>(stop_event_));
         if (loop_thread_.joinable()) loop_thread_.join();
+        if (discovery_thread_.joinable()) discovery_thread_.join();
     }
     if (stop_event_) {
         CloseHandle(static_cast<HANDLE>(stop_event_));
@@ -251,19 +254,29 @@ void ServiceHost::stop() {
     }
     sim_.reset();
     driver_attached_ = false;
+    if (media_wake_) {
+        CloseHandle(media_wake_);
+        media_wake_ = nullptr;
+    }
 }
 
-void ServiceHost::refresh_devices_locked() {
+void ServiceHost::refresh_devices(bool force_attach) {
+    // Enumerate outside the audio mutex. A transient PnP error is not an empty list.
     std::vector<binding::PnpDeviceRecord> raw;
     std::string enum_err;
     if (options_.device_enumerator) {
-        (void)options_.device_enumerator(raw, enum_err);
+        if (!options_.device_enumerator(raw, enum_err)) return;
     } else if (options_.simulated) {
         raw = make_simulated_devices();
     } else {
-        (void)binding::enumerate_a2dp_sinks_readonly(raw, enum_err);
+        if (!binding::enumerate_a2dp_sinks_readonly(raw, enum_err)) return;
     }
 
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (power_suspended_) return;
+    const auto* prior = find_device_locked(active_key_);
+    const auto old_binding = prior ? prior->binding : binding::BindingKind::OtherOrUnknown;
+    const bool was_present = prior && prior->record.present;
     devices_.clear();
     devices_.reserve((std::min)(raw.size(), kIpcMaxDevices));
     for (const auto& r : raw) {
@@ -279,6 +292,21 @@ void ServiceHost::refresh_devices_locked() {
             }
         }
         devices_.push_back(std::move(td));
+    }
+    auto* selected = find_device_locked(active_key_);
+    if (!selected) {
+        force_attach = force_attach || !active_key_.empty() || !devices_.empty();
+        active_key_.clear();
+        for (auto& d : devices_) {
+            if (!selected || (!selected->record.present && d.record.present) ||
+                (d.record.present && d.binding == binding::BindingKind::CustomDriver)) selected = &d;
+            if (selected->record.present && selected->binding == binding::BindingKind::CustomDriver) break;
+        }
+        if (selected) active_key_ = selected->device_key;
+    }
+    if (force_attach || (selected && (selected->binding != old_binding || selected->record.present != was_present ||
+        (!driver_attached_ && selected->record.present && selected->binding == binding::BindingKind::CustomDriver)))) {
+        attach_active_device_locked();
     }
 }
 
@@ -309,6 +337,7 @@ void ServiceHost::save_prefs_locked() {
 }
 
 void ServiceHost::attach_active_device_locked() {
+    pending_notifications_.clear();
     if (engine_) {
         engine_->detach();
         engine_.reset();
@@ -319,7 +348,8 @@ void ServiceHost::attach_active_device_locked() {
     }
     sim_.reset();
     driver_attached_ = false;
-    last_good_recorded_epoch_ = 0u;
+    initial_codec_confirmed_ = false;
+    rollback_attempted_ = false;
 
     const auto* dev = find_device_locked(active_key_);
     const DevicePreferences prefs = dev ? prefs_store_.get_or_default(dev->device_key) : DevicePreferences{};
@@ -338,8 +368,8 @@ void ServiceHost::attach_active_device_locked() {
     }
 
     std::wstring iface_path;
-    if (find_live_bth_interface(iface_path)) {
-        auto drv = std::make_unique<WinDeviceDriver>();
+    if (find_live_bth_interface(dev->record.instance_id, iface_path)) {
+        auto drv = std::make_unique<WinDeviceDriver>(media_wake_);
         if (drv->open(iface_path) && engine_->attach(*drv, true)) {
             win_driver_ = std::move(drv);
             driver_attached_ = true;
@@ -365,6 +395,7 @@ void ServiceHost::pump_sim_locked() {
         if (sim_->adapter.query(st) == WhbtOk && st.pending_token) {
             const bool ok = !sim_->inject_media_fail;
             (void)sim_->driver.post(SimContext::kSession, st.pending_token, ok);
+            if (options_.realtime_pacing && options_.start_background_loop) SetEvent(media_wake_);
         }
     }
 
@@ -412,6 +443,17 @@ void ServiceHost::pump_sim_locked() {
 void ServiceHost::step_locked() {
     if (!engine_ || power_suspended_) return;
 
+    if (audio_source_ && options_.audio_mode == AudioFeedMode::WasapiLoopback &&
+        !audio_feed_active_ && now_() >= retry_audio_at_) {
+        std::string error;
+        if (audio_source_->open(error)) {
+            audio_feed_active_ = true;
+            monitored_endpoint_name_ = audio_source_->endpoint_name();
+            hfp_active_ = audio_source_->is_hfp_active();
+        } else {
+            retry_audio_at_ = now_() + std::chrono::seconds(2);
+        }
+    }
     if (driver_attached_) {
         if (audio_source_ && audio_source_->is_open()) {
             const auto st = engine_->link().session().state();
@@ -427,11 +469,19 @@ void ServiceHost::step_locked() {
                     }
                 } else {
                     audio_feed_active_ = false;
+                    if (options_.audio_mode == AudioFeedMode::WasapiLoopback) {
+                        audio_source_->close();
+                        retry_audio_at_ = now_() + std::chrono::seconds(2);
+                        monitored_endpoint_name_ = "Waiting for Windows audio output";
+                        hfp_active_ = false;
+                    }
                 }
             }
         }
         if (!engine_->step()) {
             driver_attached_ = false;
+            engine_->detach();
+            win_driver_.reset();
         }
         if (options_.simulated) {
             pump_sim_locked();
@@ -449,26 +499,24 @@ void ServiceHost::step_locked() {
     // Subsequent SetPreferences calls snapshot the prior confirmed config before switching.
     const auto& snap = engine_->snapshot();
     if (snap.active_codec != A2DP_SEL_NONE && !active_key_.empty() &&
-        last_good_recorded_epoch_ == 0u &&
+        !initial_codec_confirmed_ &&
         snap.fallback_reason.empty()) {
         const auto existing = prefs_store_.get_or_default(active_key_);
         if (!existing.has_last_good) {
-            const auto active_prefs = engine_->link().session().preferences();
+            const auto active_prefs = engine_->link().session().negotiated_preferences();
             if (prefs_store_.record_last_good(active_key_, active_prefs)) {
-                last_good_recorded_epoch_ = prefs_epoch_;
                 save_prefs_locked();
             }
-        } else {
-            last_good_recorded_epoch_ = prefs_epoch_;
         }
+        initial_codec_confirmed_ = true;
     }
 
     // Automatic rollback to last_good if a renegotiation lands in AVDTP_SRC_FAILED.
-    if (driver_attached_ && engine_->link().session().state() == AVDTP_SRC_FAILED &&
+    if (!rollback_attempted_ && driver_attached_ && engine_->link().session().state() == AVDTP_SRC_FAILED &&
         !active_key_.empty()) {
         DevicePreferences rolled{};
         if (prefs_store_.rollback_to_last_good(active_key_, rolled)) {
-            ++prefs_epoch_;
+            rollback_attempted_ = true;
             save_prefs_locked();
             engine_->set_codec_preferences(rolled.codec, true);
         }
@@ -495,6 +543,7 @@ void ServiceHost::on_power_suspend() {
     }
     if (engine_) {
         engine_->on_device_removed();
+        engine_->detach();
     }
     if (win_driver_) {
         win_driver_->close();
@@ -505,11 +554,12 @@ void ServiceHost::on_power_suspend() {
 }
 
 void ServiceHost::on_power_resume() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!power_suspended_) return;
-    power_suspended_ = false;
-    refresh_devices_locked();
-    attach_active_device_locked();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!power_suspended_) return;
+        power_suspended_ = false;
+    }
+    refresh_devices(true);
 }
 
 SessionSnapshot ServiceHost::snapshot() const {
@@ -536,13 +586,34 @@ uint64_t ServiceHost::uptime_ms_locked() const {
 void ServiceHost::background_loop() {
     MmcssProAudioGuard mmcss;
     HANDLE stop_ev = static_cast<HANDLE>(stop_event_);
-    const DWORD wait_ms = (std::max)(options_.sim_tick_ms, uint32_t{5});
+    const auto tick = std::chrono::milliseconds((std::max)(options_.sim_tick_ms, uint32_t{5}));
+    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    HANDLE waits[] = {stop_ev, media_wake_, timer};
     while (running_.load()) {
+        auto delay = std::chrono::duration_cast<std::chrono::microseconds>(tick);
         {
             std::lock_guard<std::mutex> lock(mutex_);
             step_locked();
+            if (driver_attached_ && options_.realtime_pacing) {
+                const auto deadline = engine_->next_deadline();
+                const auto now = now_();
+                if (deadline < now + tick) {
+                    delay = (std::max)(std::chrono::microseconds(1000),
+                        std::chrono::duration_cast<std::chrono::microseconds>(deadline - now));
+                }
+            }
         }
-        if (WaitForSingleObject(stop_ev, wait_ms) == WAIT_OBJECT_0) break;
+        LARGE_INTEGER due{};
+        due.QuadPart = -10 * delay.count();
+        const bool armed = timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+        const auto timeout = armed ? INFINITE : static_cast<DWORD>(delay.count() / 1000);
+        if (WaitForMultipleObjects(armed ? 3u : 2u, waits, FALSE, timeout) == WAIT_OBJECT_0) break;
+    }
+    if (timer) CloseHandle(timer);
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (audio_source_ && options_.audio_mode == AudioFeedMode::WasapiLoopback &&
+        options_.allow_deferred_audio && options_.audio_endpoint_match.empty()) {
+        audio_source_->close();
     }
 }
 
@@ -704,7 +775,6 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
             if (!find_device_locked(key)) return IpcStatus::NotFound;
             if (key != active_key_) {
                 active_key_ = key;
-                ++prefs_epoch_;
                 attach_active_device_locked();
             }
             return IpcStatus::Ok;
@@ -750,8 +820,7 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
             if (key == active_key_ && engine_ &&
                 engine_->snapshot().active_codec != A2DP_SEL_NONE &&
                 engine_->snapshot().fallback_reason.empty()) {
-                (void)prefs_store_.record_last_good(key, engine_->link().session().preferences());
-                last_good_recorded_epoch_ = prefs_epoch_;
+                (void)prefs_store_.record_last_good(key, engine_->link().session().negotiated_preferences());
             }
 
             DevicePreferences p = prefs_store_.get_or_default(key);
@@ -771,7 +840,7 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
             if (!prefs_store_.set(key, p)) return IpcStatus::Failed;
             save_prefs_locked();
             if (key == active_key_ && engine_) {
-                ++prefs_epoch_;
+                rollback_attempted_ = false;
                 if (sim_) sim_->inject_media_fail = false;
                 engine_->set_codec_preferences(p.codec, q.renegotiate_now != 0u);
             }
@@ -820,7 +889,7 @@ IpcStatus ServiceHost::handle_ipc(IpcCmd cmd, const std::vector<uint8_t>& req, s
             if (!prefs_store_.rollback_to_last_good(key, rolled)) return IpcStatus::NotFound;
             save_prefs_locked();
             if (key == active_key_ && engine_) {
-                ++prefs_epoch_;
+                rollback_attempted_ = true;
                 if (sim_) sim_->inject_media_fail = false;
                 engine_->set_codec_preferences(rolled.codec, true);
             }

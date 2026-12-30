@@ -19,7 +19,21 @@ if ($LASTEXITCODE -ne 0) { throw 'The installed probe could not verify the basel
 Set-Content -LiteralPath $baseline -Value 'original'
 Set-Content -LiteralPath "$root\personal.txt" -Value 'keep'
 Set-Content -LiteralPath "$root\driver\note.txt" -Value 'keep'
+Set-Content -LiteralPath "$root\README.md" -Value 'previous version'
+$lock = [IO.File]::Open("$root\Uninstall.exe", 'Open', 'Read', 'None')
+try {
+    Invoke-SandboxSetup '/install' 1
+} finally {
+    $lock.Dispose()
+}
+if ((Get-Content -LiteralPath "$root\README.md" -First 1) -ne 'previous version') {
+    throw 'Failed upgrade did not restore the previous files.'
+}
+if (Get-ChildItem -LiteralPath $root -Force -Filter '.whbt-*') { throw 'Upgrade left a staging directory.' }
 Invoke-SandboxSetup '/install'
+if ((Get-Content -LiteralPath "$root\README.md" -First 1) -eq 'previous version') {
+    throw 'Upgrade did not replace the previous files.'
+}
 $preserved = (Get-Content -LiteralPath $baseline -First 1) -eq 'original'
 $manifest = Join-Path $root 'install-manifest.json'
 $original = [IO.File]::ReadAllText($manifest)
@@ -47,4 +61,4 @@ Remove-Item -LiteralPath "$root\personal.txt", "$root\driver\note.txt", $baselin
 Invoke-SandboxSetup '/install'
 Invoke-SandboxSetup '/uninstall /remove-data'
 if (Test-Path -LiteralPath $root) { throw 'Quiet uninstall recreated the sandbox or left files behind.' }
-Write-Output 'PASS: sandbox install, upgrade, data retention, invalid/missing manifest, occupied folder, clean uninstall.'
+Write-Output 'PASS: sandbox install, locked-file rollback, upgrade, data retention, invalid/missing manifest, occupied folder, clean uninstall.'
