@@ -73,6 +73,18 @@ int16_t to_sbc_channel_mode(ChannelMode mode) noexcept {
             return SBC_STEREO;
         case ChannelMode::JointStereo:
             return SBC_JOINT_STEREO;
+        case ChannelMode::DualChannel:
+            return SBC_DUAL;
+    }
+    return -1;
+}
+
+int16_t to_sbc_allocation(AllocationMethod alloc) noexcept {
+    switch (alloc) {
+        case AllocationMethod::Loudness:
+            return SBC_LOUDNESS;
+        case AllocationMethod::Snr:
+            return SBC_SNR;
     }
     return -1;
 }
@@ -120,9 +132,25 @@ size_t SbcStream::compute_frame_length(
     }
     const size_t nb = blocks;
     const size_t ns = subbands;
+    if (mode == ChannelMode::DualChannel) {
+        const size_t bits = nb * kStereoChannels * bitpool;
+        return 4u + (4u * ns * kStereoChannels) / 8u + (bits + 7u) / 8u;
+    }
+    if (mode != ChannelMode::Stereo && mode != ChannelMode::JointStereo) {
+        return 0u;
+    }
     const size_t join_bits = (mode == ChannelMode::JointStereo) ? ns : 0u;
     const size_t bits = join_bits + nb * bitpool;
     return 4u + (4u * ns * kStereoChannels) / 8u + (bits + 7u) / 8u;
+}
+
+uint32_t SbcStream::compute_bitrate_kbps(
+    uint32_t sample_rate, ChannelMode mode, uint8_t blocks, uint8_t subbands, uint8_t bitpool) noexcept {
+    if (!is_valid_sample_rate(sample_rate)) return 0u;
+    const size_t frame_len = compute_frame_length(mode, blocks, subbands, bitpool);
+    if (frame_len == 0u) return 0u;
+    const uint64_t spf = static_cast<uint64_t>(blocks) * subbands;
+    return static_cast<uint32_t>((8ull * frame_len * sample_rate + spf * 500ull) / (spf * 1000ull));
 }
 
 bool SbcStream::is_open() const noexcept {
@@ -147,6 +175,10 @@ uint32_t SbcStream::samples_per_frame() const noexcept {
 
 unsigned int SbcStream::frames_per_packet() const noexcept {
     return frames_per_packet_;
+}
+
+uint32_t SbcStream::bitrate_kbps() const noexcept {
+    return bitrate_kbps_;
 }
 
 const StreamStats& SbcStream::stats() const noexcept {
@@ -205,6 +237,10 @@ bool SbcStream::open(const StreamConfig& config, PacketCallback on_packet) {
     if (sbc_mode < 0) {
         return fail("Invalid SBC channel mode");
     }
+    const int16_t sbc_alloc = to_sbc_allocation(config.allocation);
+    if (sbc_alloc < 0) {
+        return fail("Invalid SBC allocation method");
+    }
     if (!is_valid_blocks(config.blocks)) {
         return fail("Invalid SBC block count: supported values are 4, 8, 12, and 16");
     }
@@ -228,8 +264,12 @@ bool SbcStream::open(const StreamConfig& config, PacketCallback on_packet) {
     }
 
     const size_t max_payload = config.mtu - kRtpSbcHeaderBytes;
+    const unsigned int cap_frames =
+        (config.max_frames_per_packet >= 1u && config.max_frames_per_packet <= kMaxFramesPerPacket)
+            ? config.max_frames_per_packet
+            : kMaxFramesPerPacket;
     const unsigned int frames_per_pkt = static_cast<unsigned int>(
-        std::clamp<size_t>(max_payload / expected_frame_len, 1u, kMaxFramesPerPacket));
+        std::clamp<size_t>(max_payload / expected_frame_len, 1u, cap_frames));
 
     auto next = std::make_unique<Impl>();
     if (!next->active_guard.try_acquire()) {
@@ -249,7 +289,7 @@ bool SbcStream::open(const StreamConfig& config, PacketCallback on_packet) {
     next->params.s16ChannelMode = sbc_mode;
     next->params.s16NumOfBlocks = config.blocks;
     next->params.s16NumOfSubBands = config.subbands;
-    next->params.s16AllocationMethod = SBC_LOUDNESS;
+    next->params.s16AllocationMethod = sbc_alloc;
     next->params.Format = SBC_FORMAT_GENERAL;
     next->params.u16BitRate = 328;
     SBC_Encoder_Init(&next->params);
@@ -259,6 +299,8 @@ bool SbcStream::open(const StreamConfig& config, PacketCallback on_packet) {
     frame_length_ = expected_frame_len;
     samples_per_frame_ = impl_->samples_per_frame;
     frames_per_packet_ = frames_per_pkt;
+    bitrate_kbps_ = compute_bitrate_kbps(
+        config.sample_rate, config.channel_mode, config.blocks, config.subbands, config.bitpool);
     stats_ = StreamStats{};
     last_error_.clear();
     state_ = State::Open;
@@ -356,6 +398,21 @@ bool SbcStream::write(const int16_t* pcm, size_t stereo_frames) {
     }
 
     stats_.input_frames += static_cast<uint64_t>(stereo_frames);
+    return true;
+}
+
+bool SbcStream::reset_for_resume() {
+    if (!ensure_open()) {
+        return false;
+    }
+    // Wipe pending SBC frames and reset analysis filterbank while preserving RTP clock.
+    impl_->partial_samples = 0u;
+    impl_->payload_used = 0u;
+    impl_->pending_frames = 0u;
+    impl_->partial_buf.fill(0);
+    impl_->payload_buf.fill(0u);
+    SBC_Encoder_Init(&impl_->params);
+    impl_->params.s16BitPool = impl_->config.bitpool;
     return true;
 }
 

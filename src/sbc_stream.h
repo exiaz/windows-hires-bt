@@ -17,6 +17,12 @@ inline constexpr uint32_t kDefaultSsrc = 0x53424330u; // "SBC0"
 enum class ChannelMode : uint8_t {
     Stereo = 0,
     JointStereo = 1,
+    DualChannel = 2,
+};
+
+enum class AllocationMethod : uint8_t {
+    Loudness = 0,
+    Snr = 1,
 };
 
 struct StreamConfig {
@@ -28,6 +34,8 @@ struct StreamConfig {
     uint8_t bitpool = kMaxBitpool;
     size_t mtu = kDefaultMtu;
     uint32_t ssrc = kDefaultSsrc;
+    AllocationMethod allocation = AllocationMethod::Loudness;
+    unsigned int max_frames_per_packet = 15;
 };
 
 struct StreamStats {
@@ -55,6 +63,7 @@ public:
 
     bool open(const StreamConfig& config, PacketCallback on_packet);
     bool write(const int16_t* pcm, size_t stereo_frames);
+    bool reset_for_resume();
     bool finish();
 
     bool is_open() const noexcept;
@@ -63,12 +72,15 @@ public:
     size_t frame_length() const noexcept;
     uint32_t samples_per_frame() const noexcept;
     unsigned int frames_per_packet() const noexcept;
+    uint32_t bitrate_kbps() const noexcept;
     const StreamStats& stats() const noexcept;
     const std::string& last_error() const noexcept;
 
     static bool is_valid_sample_rate(uint32_t sample_rate) noexcept;
     static size_t compute_frame_length(
         ChannelMode mode, uint8_t blocks, uint8_t subbands, uint8_t bitpool) noexcept;
+    static uint32_t compute_bitrate_kbps(
+        uint32_t sample_rate, ChannelMode mode, uint8_t blocks, uint8_t subbands, uint8_t bitpool) noexcept;
 
 private:
     enum class State : uint8_t {
@@ -89,6 +101,7 @@ private:
     size_t frame_length_ = 0;
     uint32_t samples_per_frame_ = 0;
     unsigned int frames_per_packet_ = 0;
+    uint32_t bitrate_kbps_ = 0;
     StreamStats stats_{};
     std::string last_error_;
     std::unique_ptr<Impl> impl_;

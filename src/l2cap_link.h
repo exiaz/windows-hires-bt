@@ -31,7 +31,11 @@ public:
     static constexpr auto interval = std::chrono::milliseconds(ldac::kAbrIntervalMs);
 
     explicit L2capLink(bool abr = false, std::function<Time()> clock = Clock::now);
+    explicit L2capLink(const CodecPreferences& prefs, std::function<Time()> clock = Clock::now);
     bool connect(Channel signal, bool initiate);
+    bool renegotiate();
+    void set_preferences(const CodecPreferences& prefs);
+    bool set_ldac_quality(ldac::Quality quality);
     void disconnect();
     bool receive(uint16_t local, const uint8_t* data, size_t size);
     bool take(Sdu& packet);
@@ -40,6 +44,7 @@ public:
     bool attach_media(uint64_t request, Channel media, bool initiate);
     bool complete(uint64_t token, bool success);
     bool write(const int16_t* pcm, size_t frames, uint32_t rate);
+    bool write_f32(const float* stereo_pcm, size_t frames, uint32_t rate);
     bool suspend();
     bool resume();
     bool close();

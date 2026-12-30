@@ -417,9 +417,53 @@ WHBT_RESULT WinDeviceDriver::poll_media(UINT64& token) {
 
 // ---- ServiceEngine --------------------------------------------------------
 
+namespace {
+EngineConfig make_legacy_engine_config(bool enable_abr) {
+    EngineConfig cfg{};
+    cfg.codec.enable_abr = enable_abr;
+    return cfg;
+}
+
+ldac::AbrThresholds thresholds_for_profile(ListeningProfile profile) noexcept {
+    if (profile == ListeningProfile::LowLatency) {
+        return {4u, 3u, 1u};
+    }
+    return {6u, 4u, 2u};
+}
+} // namespace
+
 ServiceEngine::ServiceEngine(bool enable_abr, std::function<a2dp::L2capLink::Time()> clock)
-    : pcm_(PcmRingBuffer::kHighQualityFrames), link_(enable_abr, std::move(clock)) {
-    snapshot_.abr_enabled = enable_abr;
+    : ServiceEngine(make_legacy_engine_config(enable_abr), std::move(clock)) {}
+
+ServiceEngine::ServiceEngine(const EngineConfig& config, std::function<a2dp::L2capLink::Time()> clock)
+    : config_(config),
+      now_(clock ? clock : a2dp::L2capLink::Clock::now),
+      pcm_(PcmRingBuffer::kHighQualityFrames),
+      link_(config.codec, now_) {
+    snapshot_.abr_enabled = config_.codec.enable_abr;
+    snapshot_.requested_codec = config_.codec.allow_ldac ? A2DP_SEL_LDAC : A2DP_SEL_SBC;
+}
+
+void ServiceEngine::apply_profile_capacity(uint32_t rate) {
+    const uint32_t effective_rate = rate ? rate : 48000u;
+    const uint32_t duration_ms = (snapshot_.profile == ListeningProfile::LowLatency) ? 20u : 40u;
+    pcm_.set_capacity(FloatPcmRingBuffer::frames_for_ms(effective_rate, duration_ms));
+}
+
+void ServiceEngine::arm_resume_fade(uint32_t rate) {
+    fade_in_total_ = rate ? static_cast<size_t>((static_cast<uint64_t>(rate) * 5ull) / 1000ull) : 0u;
+    fade_in_pos_ = 0u;
+}
+
+void ServiceEngine::apply_fade_in(float* stereo_f32, size_t frames) {
+    if (!stereo_f32 || fade_in_pos_ >= fade_in_total_ || fade_in_total_ == 0u) return;
+    const size_t n = (std::min)(frames, fade_in_total_ - fade_in_pos_);
+    for (size_t i = 0; i < n; ++i) {
+        const float gain = static_cast<float>(fade_in_pos_ + i + 1u) / static_cast<float>(fade_in_total_);
+        stereo_f32[i * 2u] *= gain;
+        stereo_f32[i * 2u + 1u] *= gain;
+    }
+    fade_in_pos_ += n;
 }
 
 bool ServiceEngine::attach(ServiceDriver& driver, bool initiate) {
@@ -436,6 +480,13 @@ bool ServiceEngine::attach(ServiceDriver& driver, bool initiate) {
     status_ = st;
     last_confirmed_codec_ = A2DP_SEL_NONE;
     last_bitrate_kbps_ = 0;
+    prev_reported_bitrate_kbps_ = 0;
+    prev_bitrate_codec_ = A2DP_SEL_NONE;
+    ldac_consecutive_aborts_ = 0;
+    ldac_healthy_packets_ = 0;
+    fallback_reason_pending_.clear();
+    snapshot_.fallback_reason.clear();
+    snapshot_.bitrate_change_count = 0;
     if (st.signal_cid) {
         handle_status_change(st);
     } else if (initiate_) {
@@ -457,44 +508,155 @@ void ServiceEngine::detach() {
     }
     link_.disconnect();
     pcm_.clear();
+    resampler_.reset();
+    pacer_.stop();
     driver_ = nullptr;
     status_ = {};
     signal_connected_ = false;
     media_requested_driver_ = false;
     media_connected_ = false;
     in_flight_ = false;
+    pending_renegotiate_ = false;
+    idle_suspended_ = false;
+    has_silence_since_ = false;
+    ldac_consecutive_aborts_ = 0;
+    ldac_healthy_packets_ = 0;
+    fallback_reason_pending_.clear();
     in_flight_kernel_token_ = 0;
     in_flight_link_token_ = 0;
     next_kernel_token_ = 0;
     last_bitrate_kbps_ = 0;
+    prev_reported_bitrate_kbps_ = 0;
+    prev_bitrate_codec_ = A2DP_SEL_NONE;
     last_confirmed_codec_ = A2DP_SEL_NONE;
     update_snapshot();
 }
 
 void ServiceEngine::set_profile(ListeningProfile profile) {
     snapshot_.profile = profile;
-    pcm_.set_capacity(profile == ListeningProfile::LowLatency
-                          ? PcmRingBuffer::kLowLatencyFrames
-                          : PcmRingBuffer::kHighQualityFrames);
+    const uint32_t rate = link_.session().state() == AVDTP_SRC_STREAMING
+                              ? link_.session().config().sample_rate
+                              : 48000u;
+    apply_profile_capacity(rate);
+    config_.codec.ldac_abr_thresholds = thresholds_for_profile(profile);
+    config_.codec.sbc_max_frames_per_packet = (profile == ListeningProfile::LowLatency) ? 4u : 15u;
+    link_.set_preferences(config_.codec);
     ++snapshot_.snapshot_seq;
 }
 
 void ServiceEngine::set_requested_codec(a2dp_codec_id codec) {
     snapshot_.requested_codec = codec;
+    config_.codec.allow_ldac = (codec != A2DP_SEL_SBC);
+    link_.set_preferences(config_.codec);
     snapshot_.pending_renegotiation =
         (snapshot_.active_codec != A2DP_SEL_NONE && snapshot_.active_codec != codec);
     ++snapshot_.snapshot_seq;
 }
 
+void ServiceEngine::set_codec_preferences(const a2dp::CodecPreferences& prefs, bool renegotiate_now) {
+    config_.codec = prefs;
+    snapshot_.abr_enabled = prefs.enable_abr;
+    snapshot_.requested_codec = prefs.allow_ldac ? A2DP_SEL_LDAC : A2DP_SEL_SBC;
+    snapshot_.fallback_reason.clear();
+    fallback_reason_pending_.clear();
+    ldac_consecutive_aborts_ = 0;
+    link_.set_preferences(prefs);
+    if (renegotiate_now) {
+        (void)request_renegotiation();
+    } else {
+        update_snapshot();
+    }
+}
+
+bool ServiceEngine::set_ldac_quality(ldac::Quality quality) {
+    config_.codec.ldac_quality = quality;
+    const bool ok = link_.set_ldac_quality(quality);
+    update_snapshot();
+    return ok;
+}
+
+bool ServiceEngine::request_renegotiation() {
+    if (!driver_ || !status_.signal_cid) return false;
+    const auto st = link_.session().state();
+    if (st == AVDTP_SRC_IDLE || st == AVDTP_SRC_FAILED) {
+        if (status_.media_cid || media_connected_) {
+            pending_renegotiate_ = true;
+            return true;
+        }
+        pending_renegotiate_ = false;
+        const bool ok = link_.renegotiate();
+        update_snapshot();
+        return ok;
+    }
+    pending_renegotiate_ = true;
+    idle_suspended_ = false;
+    const bool ok = close();
+    update_snapshot();
+    return ok;
+}
+
 size_t ServiceEngine::push_pcm(const int16_t* stereo_pcm, size_t frames, uint32_t sample_rate) {
-    if (!driver_ || driver_->removed() || link_.session().state() != AVDTP_SRC_STREAMING) {
+    return push_pcm_ex(stereo_pcm, frames, sample_rate, PcmFormat::S16LE);
+}
+
+size_t ServiceEngine::push_pcm_ex(const void* stereo_pcm, size_t frames,
+                                  uint32_t sample_rate, PcmFormat format) {
+    if (!driver_ || driver_->removed() || !stereo_pcm || !frames || !sample_rate) {
         return 0;
     }
-    if (sample_rate != link_.session().config().sample_rate) {
+    const auto st = link_.session().state();
+    if (st == AVDTP_SRC_OPEN && idle_suspended_) {
+        // Wake immediately from idle auto-suspend on non-silent audio arrival.
+        convert_scratch_.resize(frames * 2u);
+        convert_stereo_to_f32(stereo_pcm, format, frames, convert_scratch_.data());
+        if (is_silence_f32(convert_scratch_.data(), frames)) {
+            return 0;
+        }
+        idle_suspended_ = false;
+        has_silence_since_ = false;
+        const uint32_t target_rate = link_.session().config().sample_rate;
+        arm_resume_fade(target_rate);
+        (void)link_.resume();
+        if (!target_rate || (!config_.enable_resampling && sample_rate != target_rate)) {
+            return 0;
+        }
+        input_sample_rate_ = sample_rate;
+        input_format_ = format;
+        if (!resampler_.configure(sample_rate, target_rate)) return 0;
+        resample_scratch_.clear();
+        const size_t out_frames = resampler_.process(convert_scratch_.data(), frames, resample_scratch_);
+        return out_frames ? pcm_.push(resample_scratch_.data(), out_frames) : 0;
+    }
+    if (st != AVDTP_SRC_STREAMING) {
         return 0;
     }
+    const uint32_t target_rate = link_.session().config().sample_rate;
+    if (!target_rate) return 0;
+    if (!config_.enable_resampling && sample_rate != target_rate) {
+        return 0;
+    }
+
     input_sample_rate_ = sample_rate;
-    return pcm_.push(stereo_pcm, frames);
+    input_format_ = format;
+    convert_scratch_.resize(frames * 2u);
+    convert_stereo_to_f32(stereo_pcm, format, frames, convert_scratch_.data());
+
+    if (config_.idle_suspend_ms > 0u) {
+        if (!is_silence_f32(convert_scratch_.data(), frames)) {
+            has_silence_since_ = false;
+        } else if (!has_silence_since_) {
+            has_silence_since_ = true;
+            silence_since_ = now_();
+        }
+    }
+
+    if (!resampler_.configure(sample_rate, target_rate)) return 0;
+    if (!resampler_.is_resampling()) {
+        return pcm_.push(convert_scratch_.data(), frames);
+    }
+    resample_scratch_.clear();
+    const size_t out_frames = resampler_.process(convert_scratch_.data(), frames, resample_scratch_);
+    return out_frames ? pcm_.push(resample_scratch_.data(), out_frames) : 0;
 }
 
 void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
@@ -506,10 +668,15 @@ void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
         // Signaling dropped: tear down the session and wipe unread PCM.
         link_.disconnect();
         pcm_.clear();
+        resampler_.reset();
+        pacer_.stop();
         signal_connected_ = false;
         media_requested_driver_ = false;
         media_connected_ = false;
         in_flight_ = false;
+        idle_suspended_ = false;
+        has_silence_since_ = false;
+        pending_renegotiate_ = false;
         last_bitrate_kbps_ = 0;
         return;
     }
@@ -524,12 +691,41 @@ void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
         media_connected_ = link_.attach_media(link_.media_request(), media, link_.initiate_media());
         if (!media_connected_ && driver_) {
             (void)driver_->close_media(status_.session, st.media_cid);
+        } else if (media_connected_) {
+            apply_profile_capacity(link_.session().config().sample_rate);
+            resampler_.reset();
+            if (config_.enable_realtime_pacing) {
+                pacer_.start(link_.session().config().sample_rate, now_());
+            }
         }
     } else if (!st.media_cid && prevMedia) {
         media_connected_ = false;
         media_requested_driver_ = false;
         in_flight_ = false;
         pcm_.clear();
+        resampler_.reset();
+        pacer_.stop();
+    }
+}
+
+void ServiceEngine::handle_media_abort() {
+    if (link_.session().config().codec != A2DP_SEL_LDAC ||
+        config_.fallback_abort_threshold == 0u ||
+        !config_.codec.allow_ldac) {
+        return;
+    }
+    ldac_healthy_packets_ = 0;
+    ++ldac_consecutive_aborts_;
+    if (ldac_consecutive_aborts_ >= config_.fallback_abort_threshold &&
+        link_.session().peer_capabilities().supports_sbc) {
+        auto fallback_prefs = config_.codec;
+        fallback_prefs.allow_ldac = false;
+        link_.set_preferences(fallback_prefs);
+        fallback_reason_pending_ = "LDAC link unstable; switched to SBC";
+        pending_renegotiate_ = true;
+    } else if (status_.signal_cid) {
+        // Retry LDAC cleanly before falling back to SBC.
+        pending_renegotiate_ = true;
     }
 }
 
@@ -545,9 +741,34 @@ uint32_t ServiceEngine::estimate_target_bitrate_kbps(const Buffer& rtp) const {
             (static_cast<uint64_t>(samples_per_frame) * 1000ull));
     }
     if (cfg.codec == A2DP_SEL_SBC) {
-        return cfg.sample_rate == 44100 ? 328u : 345u;
+        const uint32_t exact = link_.session().active_bitrate_kbps();
+        if (exact > 0u) return exact;
+        return cfg.sample_rate == 44100 ? 328u : 357u;
     }
     return 0;
+}
+
+bool ServiceEngine::preferences_differ_from_active() const {
+    const auto active = link_.session().active_codec();
+    if (active == A2DP_SEL_NONE) return false;
+    if (active != snapshot_.requested_codec) return true;
+    const auto& cfg = link_.session().config();
+    if (active == A2DP_SEL_LDAC && config_.codec.ldac_pref_rate != 0u &&
+        config_.codec.ldac_pref_rate != cfg.sample_rate) {
+        // Only mark pending if peer actually supports the requested rate.
+        const uint8_t req_bit = a2dp_ldac_rate_to_freq(config_.codec.ldac_pref_rate);
+        if (req_bit && (link_.session().peer_capabilities().ldac_freq_mask & req_bit)) {
+            return true;
+        }
+    }
+    if (active == A2DP_SEL_SBC && config_.codec.sbc_pref_rate != 0u &&
+        config_.codec.sbc_pref_rate != cfg.sample_rate) {
+        const uint8_t req_bit = config_.codec.sbc_pref_rate == 44100u ? SBC_FREQ_44100 : SBC_FREQ_48000;
+        if (link_.session().peer_capabilities().sbc_freq_mask & req_bit) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
@@ -555,13 +776,24 @@ void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
     snapshot_.tx_stats = link_.session().tx_stats();
     snapshot_.pcm_underruns = pcm_.underrun_events();
     snapshot_.pcm_overruns = pcm_.overrun_frames();
+    snapshot_.pacer_stall_clamps = pacer_.stall_clamps();
+    snapshot_.peer_caps = link_.session().peer_capabilities();
+    snapshot_.source_sample_rate = input_sample_rate_;
+    snapshot_.source_format = input_format_;
+    snapshot_.resampling_active = resampler_.is_resampling();
+    snapshot_.idle_suspended = idle_suspended_;
 
     if (!driver_ || driver_->removed()) {
         snapshot_.state = ConnectionState::Disconnected;
         snapshot_.active_codec = A2DP_SEL_NONE;
         snapshot_.sample_rate = 0;
         snapshot_.target_bitrate_kbps = 0;
+        snapshot_.active_ldac_eqmid = -1;
+        snapshot_.active_sbc_bitpool = 0;
+        snapshot_.active_sbc_channel_mode = 0;
         snapshot_.pending_renegotiation = false;
+        snapshot_.resampling_active = false;
+        snapshot_.idle_suspended = false;
         ++snapshot_.snapshot_seq;
         return;
     }
@@ -571,9 +803,9 @@ void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
     if (st == AVDTP_SRC_STREAMING) {
         snapshot_.state = ConnectionState::Streaming;
         snapshot_.sample_rate = link_.session().config().sample_rate;
-    } else if (signal_connected_ && st == AVDTP_SRC_IDLE) {
+    } else if (signal_connected_ && (st == AVDTP_SRC_IDLE || (st == AVDTP_SRC_OPEN && idle_suspended_))) {
         snapshot_.state = ConnectionState::ConnectedIdle;
-        snapshot_.sample_rate = 0;
+        snapshot_.sample_rate = (st == AVDTP_SRC_OPEN) ? link_.session().config().sample_rate : 0u;
     } else if (signal_connected_ || status_.signal_cid) {
         snapshot_.state = ConnectionState::Negotiating;
         snapshot_.sample_rate = link_.session().config().sample_rate;
@@ -583,16 +815,40 @@ void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
     }
 
     snapshot_.active_codec = active;
-    snapshot_.target_bitrate_kbps = (active != A2DP_SEL_NONE) ? last_bitrate_kbps_ : 0;
+    snapshot_.active_ldac_eqmid = link_.session().active_ldac_eqmid();
+    snapshot_.active_sbc_bitpool = link_.session().active_sbc_bitpool();
+    snapshot_.active_sbc_channel_mode = (active == A2DP_SEL_SBC) ? link_.session().config().sbc.cm : 0u;
+
+    uint32_t bitrate = 0u;
+    if (active != A2DP_SEL_NONE) {
+        bitrate = (active == A2DP_SEL_SBC) ? link_.session().active_bitrate_kbps() : last_bitrate_kbps_;
+        if (bitrate == 0u) bitrate = link_.session().active_bitrate_kbps();
+    }
+    snapshot_.target_bitrate_kbps = bitrate;
+    if (active != A2DP_SEL_NONE && bitrate > 0u) {
+        if (prev_bitrate_codec_ == active && prev_reported_bitrate_kbps_ > 0u &&
+            bitrate != prev_reported_bitrate_kbps_) {
+            ++snapshot_.bitrate_change_count;
+        }
+        prev_bitrate_codec_ = active;
+        prev_reported_bitrate_kbps_ = bitrate;
+    }
+
     if (!fallback_reason_hint.empty()) {
         snapshot_.fallback_reason = fallback_reason_hint;
+    } else if (!fallback_reason_pending_.empty() && active == A2DP_SEL_SBC) {
+        snapshot_.fallback_reason = fallback_reason_pending_;
     } else if (active == A2DP_SEL_SBC && snapshot_.requested_codec == A2DP_SEL_LDAC &&
                snapshot_.fallback_reason.empty()) {
         snapshot_.fallback_reason = "LDAC unavailable or rejected by sink";
+    } else if (active == A2DP_SEL_LDAC) {
+        snapshot_.fallback_reason.clear();
+        fallback_reason_pending_.clear();
     }
+
     snapshot_.pending_renegotiation =
-        (active != A2DP_SEL_NONE && active != snapshot_.requested_codec &&
-         snapshot_.fallback_reason.empty());
+        pending_renegotiate_ ||
+        (preferences_differ_from_active() && snapshot_.fallback_reason.empty());
 
     // Emit at most one notification per confirmed active codec switch on this session.
     if (active != A2DP_SEL_NONE) {
@@ -608,6 +864,21 @@ void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
         last_confirmed_codec_ = active;
     }
     ++snapshot_.snapshot_seq;
+}
+
+a2dp::L2capLink::Time ServiceEngine::next_deadline() const {
+    auto due = link_.next_deadline();
+    if (config_.enable_realtime_pacing && pacer_.active() &&
+        link_.session().state() == AVDTP_SRC_STREAMING) {
+        const auto pacer_due = pacer_.next_due_time(128u);
+        if (pacer_due < due) due = pacer_due;
+    }
+    if (config_.idle_suspend_ms > 0u && has_silence_since_ &&
+        link_.session().state() == AVDTP_SRC_STREAMING) {
+        const auto idle_due = silence_since_ + std::chrono::milliseconds(config_.idle_suspend_ms);
+        if (idle_due < due) due = idle_due;
+    }
+    return due;
 }
 
 bool ServiceEngine::step() {
@@ -641,10 +912,16 @@ bool ServiceEngine::step() {
             in_flight_ = false;
             in_flight_kernel_token_ = 0;
             in_flight_link_token_ = 0;
-            if (mres == WhbtOk) {
-                (void)link_.complete(link_token, true);
-            } else {
-                (void)link_.complete(link_token, false);
+            const auto prev_state = link_.session().state();
+            const bool ok = (mres == WhbtOk);
+            (void)link_.complete(link_token, ok);
+            if (ok && link_.session().active_codec() == A2DP_SEL_LDAC) {
+                if (++ldac_healthy_packets_ >= 16u) {
+                    ldac_consecutive_aborts_ = 0;
+                }
+            } else if (!ok && prev_state == AVDTP_SRC_STREAMING &&
+                       link_.session().state() == AVDTP_SRC_ABORTING) {
+                handle_media_abort();
             }
         }
     }
@@ -671,7 +948,13 @@ bool ServiceEngine::step() {
     }
 
     // 4. Advance link timers (signaling timeout, media timeout, ABR tick).
-    link_.dispatch();
+    {
+        const auto prev_state = link_.session().state();
+        link_.dispatch();
+        if (prev_state == AVDTP_SRC_STREAMING && link_.session().state() == AVDTP_SRC_ABORTING) {
+            handle_media_abort();
+        }
+    }
 
     // 5. Initiate outbound media channel open when AVDTP enters WAIT_MEDIA.
     if (status_.signal_cid && !status_.media_cid && !media_requested_driver_ &&
@@ -690,15 +973,65 @@ bool ServiceEngine::step() {
         (void)driver_->close_media(status_.session, status_.media_cid);
         media_connected_ = false;
         media_requested_driver_ = false;
+        pacer_.stop();
     }
 
-    // 7. Feed bounded PCM frames into encoder while streaming.
-    if (link_.session().state() == AVDTP_SRC_STREAMING && pcm_.size() > 0) {
-        const size_t chunk = std::min<size_t>(pcm_.size(), 960);
-        std::vector<int16_t> temp(chunk * 2);
-        const size_t got = pcm_.pop(temp.data(), chunk);
-        if (got > 0) {
-            (void)link_.write(temp.data(), got, link_.session().config().sample_rate);
+    // 6b. Trigger queued in-session renegotiation once stream is idle and old media channel is gone.
+    if (pending_renegotiate_ && status_.signal_cid && !status_.media_cid && !media_connected_ &&
+        (link_.session().state() == AVDTP_SRC_IDLE || link_.session().state() == AVDTP_SRC_FAILED)) {
+        pending_renegotiate_ = false;
+        (void)link_.renegotiate();
+    }
+
+    // 7. Feed bounded PCM frames into encoder while streaming (paced or immediate).
+    if (link_.session().state() == AVDTP_SRC_STREAMING) {
+        const uint32_t rate = link_.session().config().sample_rate;
+        if (config_.enable_realtime_pacing) {
+            if (!pacer_.active() || pacer_.sample_rate() != rate) {
+                pacer_.start(rate, now_());
+            }
+            const size_t due = pacer_.due_frames(now_());
+            if (due >= 128u && pcm_.size() > 0u) {
+                const size_t chunk = (std::min)(due, pcm_.size());
+                std::vector<float> temp(chunk * 2u);
+                const size_t got = pcm_.pop(temp.data(), chunk);
+                if (got > 0u) {
+                    apply_fade_in(temp.data(), got);
+                    pacer_.consume(got);
+                    const auto prev_st = link_.session().state();
+                    (void)link_.write_f32(temp.data(), got, rate);
+                    if (prev_st == AVDTP_SRC_STREAMING &&
+                        link_.session().state() == AVDTP_SRC_ABORTING) {
+                        handle_media_abort();
+                    }
+                }
+            } else if (due >= 128u && pcm_.size() == 0u && config_.idle_suspend_ms > 0u) {
+                if (!has_silence_since_) {
+                    has_silence_since_ = true;
+                    silence_since_ = now_();
+                }
+            }
+            if (config_.idle_suspend_ms > 0u && has_silence_since_ &&
+                now_() - silence_since_ >= std::chrono::milliseconds(config_.idle_suspend_ms)) {
+                idle_suspended_ = true;
+                has_silence_since_ = false;
+                pcm_.clear();
+                pacer_.stop();
+                (void)link_.suspend();
+            }
+        } else if (pcm_.size() > 0u) {
+            const size_t chunk = (std::min)(pcm_.size(), size_t{960});
+            std::vector<float> temp(chunk * 2u);
+            const size_t got = pcm_.pop(temp.data(), chunk);
+            if (got > 0u) {
+                apply_fade_in(temp.data(), got);
+                const auto prev_st = link_.session().state();
+                (void)link_.write_f32(temp.data(), got, rate);
+                if (prev_st == AVDTP_SRC_STREAMING &&
+                    link_.session().state() == AVDTP_SRC_ABORTING) {
+                    handle_media_abort();
+                }
+            }
         }
     }
 
@@ -724,7 +1057,12 @@ bool ServiceEngine::step() {
                 last_bitrate_kbps_ = estimate_target_bitrate_kbps(tx.bytes);
                 (void)link_.complete(tx.token, true);
             } else {
+                const auto prev_state = link_.session().state();
                 (void)link_.complete(tx.token, false);
+                if (prev_state == AVDTP_SRC_STREAMING &&
+                    link_.session().state() == AVDTP_SRC_ABORTING) {
+                    handle_media_abort();
+                }
             }
             break;
         }
@@ -737,6 +1075,9 @@ bool ServiceEngine::step() {
 bool ServiceEngine::suspend() {
     if (!driver_) return false;
     pcm_.clear();
+    resampler_.reset();
+    pacer_.stop();
+    has_silence_since_ = false;
     const bool ok = link_.suspend();
     update_snapshot();
     return ok;
@@ -744,20 +1085,31 @@ bool ServiceEngine::suspend() {
 
 bool ServiceEngine::resume() {
     if (!driver_) return false;
+    idle_suspended_ = false;
+    has_silence_since_ = false;
     const bool ok = link_.resume();
+    if (ok && link_.session().config().sample_rate) {
+        arm_resume_fade(link_.session().config().sample_rate);
+        if (config_.enable_realtime_pacing) {
+            pacer_.start(link_.session().config().sample_rate, now_());
+        }
+    }
     update_snapshot();
     return ok;
 }
 
 bool ServiceEngine::close() {
     if (!driver_) return false;
+    pacer_.stop();
+    has_silence_since_ = false;
     // Drain any buffered PCM into the encoder before issuing AVDTP Close.
     while (link_.session().state() == AVDTP_SRC_STREAMING && pcm_.size() > 0) {
-        const size_t chunk = std::min<size_t>(pcm_.size(), 960);
-        std::vector<int16_t> temp(chunk * 2);
+        const size_t chunk = (std::min)(pcm_.size(), size_t{960});
+        std::vector<float> temp(chunk * 2u);
         const size_t got = pcm_.pop(temp.data(), chunk);
-        if (!got || !link_.write(temp.data(), got, link_.session().config().sample_rate)) break;
+        if (!got || !link_.write_f32(temp.data(), got, link_.session().config().sample_rate)) break;
     }
+    resampler_.reset();
     const bool ok = link_.close();
     update_snapshot();
     return ok;
@@ -766,13 +1118,23 @@ bool ServiceEngine::close() {
 void ServiceEngine::on_device_removed() {
     link_.disconnect();
     pcm_.clear();
+    resampler_.reset();
+    pacer_.stop();
     signal_connected_ = false;
     media_requested_driver_ = false;
     media_connected_ = false;
     in_flight_ = false;
+    pending_renegotiate_ = false;
+    idle_suspended_ = false;
+    has_silence_since_ = false;
+    ldac_consecutive_aborts_ = 0;
+    ldac_healthy_packets_ = 0;
+    fallback_reason_pending_.clear();
     in_flight_kernel_token_ = 0;
     in_flight_link_token_ = 0;
     last_bitrate_kbps_ = 0;
+    prev_reported_bitrate_kbps_ = 0;
+    prev_bitrate_codec_ = A2DP_SEL_NONE;
     last_confirmed_codec_ = A2DP_SEL_NONE;
     status_ = {};
     update_snapshot();

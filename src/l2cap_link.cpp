@@ -19,12 +19,31 @@ bool command(const Sdu& packet) {
 L2capLink::L2capLink(bool abr, std::function<Time()> clock)
     : now_(clock ? std::move(clock) : Clock::now), session_(*this, abr) {}
 
+L2capLink::L2capLink(const CodecPreferences& prefs, std::function<Time()> clock)
+    : now_(clock ? std::move(clock) : Clock::now), session_(*this, prefs) {}
+
 bool L2capLink::connect(Channel signal, bool initiate) {
     if (signal_.local || !valid(signal)) return false;
     signal_ = signal;
     if (!initiate || session_.connect()) return true;
     disconnect();
     return false;
+}
+
+bool L2capLink::renegotiate() {
+    dispatch();
+    if (!signal_.local) return false;
+    if (session_.state() != AVDTP_SRC_IDLE && session_.state() != AVDTP_SRC_FAILED) return false;
+    return session_.connect();
+}
+
+void L2capLink::set_preferences(const CodecPreferences& prefs) {
+    session_.set_preferences(prefs);
+}
+
+bool L2capLink::set_ldac_quality(ldac::Quality quality) {
+    dispatch();
+    return session_.set_ldac_quality(quality);
 }
 
 void L2capLink::disconnect() {
@@ -122,6 +141,11 @@ bool L2capLink::complete(uint64_t token, bool success) {
 bool L2capLink::write(const int16_t* pcm, size_t frames, uint32_t rate) {
     dispatch();
     return session_.write(pcm, frames, rate);
+}
+
+bool L2capLink::write_f32(const float* stereo_pcm, size_t frames, uint32_t rate) {
+    dispatch();
+    return session_.write_f32(stereo_pcm, frames, rate);
 }
 
 bool L2capLink::suspend() { dispatch(); return session_.suspend(); }

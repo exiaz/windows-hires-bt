@@ -25,7 +25,7 @@ static_assert(LDACBT_EQMID_MQ == 2, "Expected LDACBT_EQMID_MQ == 2");
 static_assert(std::is_same_v<uint8_t, unsigned char>, "Expected uint8_t to match unsigned char");
 
 constexpr size_t kStereoChannels = 2;
-constexpr size_t kMaxBytesPerSample = 3;
+constexpr size_t kMaxBytesPerSample = 4;
 constexpr size_t kMaxLsuBytes = static_cast<size_t>(LDACBT_ENC_LSU) * kStereoChannels * kMaxBytesPerSample;
 constexpr size_t kRtpLdacHeaderBytes = 13;
 constexpr int kMaxFramesPerPacket = 15;
@@ -121,8 +121,44 @@ bool to_sample_format(SampleFormat format, LDACBT_SMPL_FMT_T& out_fmt) noexcept 
         case SampleFormat::S24LE:
             out_fmt = LDACBT_SMPL_FMT_S24;
             return true;
+        case SampleFormat::S32LE:
+            out_fmt = LDACBT_SMPL_FMT_S32;
+            return true;
+        case SampleFormat::F32LE:
+            out_fmt = LDACBT_SMPL_FMT_F32;
+            return true;
     }
     return false;
+}
+
+bool to_channel_mode(ChannelMode mode, int& out_cm, uint16_t& expected_channels) noexcept {
+    switch (mode) {
+        case ChannelMode::Stereo:
+            out_cm = LDACBT_CHANNEL_MODE_STEREO;
+            expected_channels = 2u;
+            return true;
+        case ChannelMode::DualChannel:
+            out_cm = LDACBT_CHANNEL_MODE_DUAL_CHANNEL;
+            expected_channels = 2u;
+            return true;
+        case ChannelMode::Mono:
+            out_cm = LDACBT_CHANNEL_MODE_MONO;
+            expected_channels = 1u;
+            return true;
+    }
+    return false;
+}
+
+// libldac ABR orders EQMIDs by descending bitrate: HQ(0) > SQ(1) > Q0(3) > Q1(4) > MQ(2).
+int abr_quality_rank(int eqmid) noexcept {
+    switch (eqmid) {
+        case LDACBT_EQMID_HQ: return 0;
+        case LDACBT_EQMID_SQ: return 1;
+        case 3: return 2; // Q0 (492/452 kbps)
+        case 4: return 3; // Q1 (396/363 kbps)
+        case LDACBT_EQMID_MQ: return 4;
+        default: return 5;
+    }
 }
 
 } // namespace
@@ -139,6 +175,7 @@ struct LdacStream::Impl {
     alignas(16) std::array<uint8_t, kMaxLsuBytes> partial_buf{};
     std::array<unsigned char, static_cast<size_t>(LDACBT_MAX_NBYTES)> encoded_buf{};
     std::array<uint8_t, kMaxMtu> packet_buf{};
+    int abr_max_eqmid = LDACBT_EQMID_HQ;
 };
 
 LdacStream::LdacStream() noexcept = default;
@@ -153,14 +190,28 @@ uint32_t LdacStream::samples_per_frame(uint32_t sample_rate) noexcept {
     return sample_rate >= 88200u ? 256u : 128u;
 }
 
-size_t LdacStream::bytes_per_stereo_frame(SampleFormat format) noexcept {
+size_t LdacStream::bytes_per_sample(SampleFormat format) noexcept {
     switch (format) {
         case SampleFormat::S16LE:
-            return kStereoChannels * 2u;
+            return 2u;
         case SampleFormat::S24LE:
-            return kStereoChannels * 3u;
+            return 3u;
+        case SampleFormat::S32LE:
+        case SampleFormat::F32LE:
+            return 4u;
     }
     return 0u;
+}
+
+size_t LdacStream::bytes_per_frame(SampleFormat format, uint16_t channels) noexcept {
+    if (channels != 1u && channels != kStereoChannels) {
+        return 0u;
+    }
+    return bytes_per_sample(format) * channels;
+}
+
+size_t LdacStream::bytes_per_stereo_frame(SampleFormat format) noexcept {
+    return bytes_per_frame(format, kStereoChannels);
 }
 
 bool LdacStream::is_open() const noexcept {
@@ -177,6 +228,18 @@ bool LdacStream::has_failed() const noexcept {
 
 int LdacStream::active_eqmid() const noexcept {
     return active_eqmid_;
+}
+
+int LdacStream::active_bitrate_kbps() const noexcept {
+    return active_bitrate_kbps_;
+}
+
+ChannelMode LdacStream::channel_mode() const noexcept {
+    return channel_mode_;
+}
+
+SampleFormat LdacStream::sample_format() const noexcept {
+    return sample_format_;
 }
 
 const StreamStats& LdacStream::stats() const noexcept {
@@ -224,8 +287,13 @@ bool LdacStream::open(const StreamConfig& config, PacketCallback on_packet) {
     if (!on_packet) {
         return fail("Packet callback must not be null");
     }
-    if (config.channels != kStereoChannels) {
-        return fail("Invalid channel count: only stereo (2 channels) is supported");
+    int ldac_cm = LDACBT_CHANNEL_MODE_STEREO;
+    uint16_t expected_channels = kStereoChannels;
+    if (!to_channel_mode(config.channel_mode, ldac_cm, expected_channels)) {
+        return fail("Invalid LDAC channel mode");
+    }
+    if (config.channels != expected_channels) {
+        return fail("Invalid channel count for selected LDAC channel mode");
     }
     if (!is_valid_sample_rate(config.sample_rate)) {
         return fail("Invalid sample rate: supported rates are 44100, 48000, 88200, and 96000 Hz");
@@ -243,14 +311,28 @@ bool LdacStream::open(const StreamConfig& config, PacketCallback on_packet) {
         return fail("Invalid LDAC quality mode");
     }
 
-    LDACBT_SMPL_FMT_T smpl_fmt = LDACBT_SMPL_FMT_S16;
-    if (!to_sample_format(config.format, smpl_fmt)) {
-        return fail("Invalid PCM sample format: expected S16LE or packed S24LE");
+    int abr_max_eqmid = LDACBT_EQMID_HQ;
+    if (!to_eqmid(config.abr_max_quality, abr_max_eqmid)) {
+        return fail("Invalid LDAC ABR maximum quality mode");
+    }
+    if (config.enable_abr) {
+        if (config.abr_thresholds.critical < config.abr_thresholds.dangerous_trend ||
+            config.abr_thresholds.dangerous_trend < config.abr_thresholds.safety_hq_sq) {
+            return fail("Invalid LDAC ABR thresholds: require critical >= dangerous_trend >= safety_hq_sq");
+        }
+        if (abr_quality_rank(initial_eqmid) < abr_quality_rank(abr_max_eqmid)) {
+            initial_eqmid = abr_max_eqmid;
+        }
     }
 
-    const size_t frame_bytes = bytes_per_stereo_frame(config.format);
+    LDACBT_SMPL_FMT_T smpl_fmt = LDACBT_SMPL_FMT_S16;
+    if (!to_sample_format(config.format, smpl_fmt)) {
+        return fail("Invalid PCM sample format: expected S16LE, S24LE, S32LE, or F32LE");
+    }
+
+    const size_t frame_bytes = bytes_per_frame(config.format, config.channels);
     if (frame_bytes == 0u) {
-        return fail("Invalid stereo frame byte width");
+        return fail("Invalid frame byte width");
     }
 
     auto next = std::make_unique<Impl>();
@@ -258,6 +340,7 @@ bool LdacStream::open(const StreamConfig& config, PacketCallback on_packet) {
     next->on_packet = std::move(on_packet);
     next->frame_bytes = frame_bytes;
     next->lsu_bytes = static_cast<size_t>(LDACBT_ENC_LSU) * frame_bytes;
+    next->abr_max_eqmid = abr_max_eqmid;
     avdtp_media_init(&next->media, config.ssrc);
 
     next->encoder.reset(ldacBT_get_handle());
@@ -269,7 +352,7 @@ bool LdacStream::open(const StreamConfig& config, PacketCallback on_packet) {
         next->encoder.get(),
         static_cast<int>(config.mtu),
         initial_eqmid,
-        LDACBT_CHANNEL_MODE_STEREO,
+        ldac_cm,
         smpl_fmt,
         static_cast<int>(config.sample_rate));
     if (enc_rc != 0) {
@@ -286,10 +369,22 @@ bool LdacStream::open(const StreamConfig& config, PacketCallback on_packet) {
         if (abr_rc != 0) {
             return fail("ldac_ABR_Init failed");
         }
+        const int th_rc = ldac_ABR_set_thresholds(
+            next->abr.get(),
+            config.abr_thresholds.critical,
+            config.abr_thresholds.dangerous_trend,
+            config.abr_thresholds.safety_hq_sq);
+        if (th_rc != 0) {
+            return fail("ldac_ABR_set_thresholds failed");
+        }
     }
 
+    const int br = ldacBT_get_bitrate(next->encoder.get());
     impl_ = std::move(next);
     active_eqmid_ = initial_eqmid;
+    active_bitrate_kbps_ = br > 0 ? br : 0;
+    channel_mode_ = config.channel_mode;
+    sample_format_ = config.format;
     stats_ = StreamStats{};
     last_error_.clear();
     state_ = State::Open;
@@ -371,6 +466,8 @@ bool LdacStream::encode_lsu() {
         }
 
         if (stream_sz > 0) {
+            const int br = ldacBT_get_bitrate(impl_->encoder.get());
+            if (br > 0) active_bitrate_kbps_ = br;
             if (!emit_packet(stream_sz, frame_num)) {
                 return false;
             }
@@ -453,6 +550,8 @@ bool LdacStream::set_quality(Quality quality) {
     }
 
     active_eqmid_ = eqmid;
+    const int br = ldacBT_get_bitrate(impl_->encoder.get());
+    if (br > 0) active_bitrate_kbps_ = br;
     return true;
 }
 
@@ -464,7 +563,7 @@ bool LdacStream::abr_tick(unsigned int queue_depth) {
         return fail("ABR mode is not enabled on this stream");
     }
 
-    const int eqmid = ldac_ABR_Proc(
+    int eqmid = ldac_ABR_Proc(
         impl_->encoder.get(),
         impl_->abr.get(),
         queue_depth,
@@ -472,9 +571,75 @@ bool LdacStream::abr_tick(unsigned int queue_depth) {
     if (eqmid < 0) {
         return fail("ldac_ABR_Proc failed");
     }
+    if (abr_quality_rank(eqmid) < abr_quality_rank(impl_->abr_max_eqmid)) {
+        if (ldacBT_set_eqmid(impl_->encoder.get(), impl_->abr_max_eqmid) != 0) {
+            return fail("ldacBT_set_eqmid ceiling clamp failed");
+        }
+        eqmid = impl_->abr_max_eqmid;
+    }
 
     active_eqmid_ = eqmid;
+    const int br = ldacBT_get_bitrate(impl_->encoder.get());
+    if (br > 0) active_bitrate_kbps_ = br;
     stats_.abr_ticks += 1u;
+    return true;
+}
+
+bool LdacStream::reset_for_resume() {
+    if (!ensure_open()) {
+        return false;
+    }
+
+    int ldac_cm = LDACBT_CHANNEL_MODE_STEREO;
+    uint16_t expected_channels = kStereoChannels;
+    LDACBT_SMPL_FMT_T smpl_fmt = LDACBT_SMPL_FMT_S16;
+    if (!to_channel_mode(impl_->config.channel_mode, ldac_cm, expected_channels) ||
+        !to_sample_format(impl_->config.format, smpl_fmt)) {
+        return fail("Invalid cached LDAC configuration during resume reset");
+    }
+
+    int restart_eqmid = LDACBT_EQMID_SQ;
+    if (impl_->config.enable_abr) {
+        (void)to_eqmid(impl_->config.quality, restart_eqmid);
+        if (abr_quality_rank(restart_eqmid) < abr_quality_rank(impl_->abr_max_eqmid)) {
+            restart_eqmid = impl_->abr_max_eqmid;
+        }
+    } else if (active_eqmid_ == LDACBT_EQMID_HQ || active_eqmid_ == LDACBT_EQMID_SQ ||
+               active_eqmid_ == LDACBT_EQMID_MQ) {
+        restart_eqmid = active_eqmid_;
+    } else {
+        (void)to_eqmid(impl_->config.quality, restart_eqmid);
+    }
+
+    // Clear partial PCM and MDCT overlap buffers while preserving RTP seq/timestamp/ssrc.
+    impl_->partial_bytes = 0u;
+    impl_->partial_buf.fill(0u);
+    ldacBT_close_handle(impl_->encoder.get());
+    const int enc_rc = ldacBT_init_handle_encode(
+        impl_->encoder.get(),
+        static_cast<int>(impl_->config.mtu),
+        restart_eqmid,
+        ldac_cm,
+        smpl_fmt,
+        static_cast<int>(impl_->config.sample_rate));
+    if (enc_rc != 0) {
+        return fail("ldacBT_init_handle_encode failed during resume reset");
+    }
+
+    if (impl_->config.enable_abr && impl_->abr) {
+        if (ldac_ABR_Init(impl_->abr.get(), kAbrIntervalMs) != 0 ||
+            ldac_ABR_set_thresholds(
+                impl_->abr.get(),
+                impl_->config.abr_thresholds.critical,
+                impl_->config.abr_thresholds.dangerous_trend,
+                impl_->config.abr_thresholds.safety_hq_sq) != 0) {
+            return fail("ldac_ABR_Init failed during resume reset");
+        }
+    }
+
+    active_eqmid_ = restart_eqmid;
+    const int br = ldacBT_get_bitrate(impl_->encoder.get());
+    if (br > 0) active_bitrate_kbps_ = br;
     return true;
 }
 

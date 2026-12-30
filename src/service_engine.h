@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio_pipeline.h"
 #include "l2cap_link.h"
 #include "offline_driver.h"
 
@@ -19,6 +20,32 @@ enum class ConnectionState {
     Negotiating,
     Streaming,
     ServiceUnavailable
+};
+
+struct EngineConfig {
+    a2dp::CodecPreferences codec{};
+    bool enable_resampling = false;
+    bool enable_realtime_pacing = false;
+    uint32_t idle_suspend_ms = 0;          // 0 = disabled
+    uint32_t fallback_abort_threshold = 0; // 0 = disabled
+
+    static EngineConfig realtime_a2dp() {
+        EngineConfig cfg{};
+        cfg.codec.allow_ldac = true;
+        cfg.codec.ldac_pref_rate = 48000;
+        cfg.codec.ldac_quality = ldac::Quality::Sq;
+        cfg.codec.ldac_abr_max_quality = ldac::Quality::Hq;
+        cfg.codec.ldac_sample_format = ldac::SampleFormat::F32LE;
+        cfg.codec.enable_abr = true;
+        cfg.codec.sbc_pref_rate = 48000;
+        cfg.codec.sbc_cm_mask = SBC_CM_JOINT | SBC_CM_STEREO;
+        cfg.codec.sbc_max_bitpool = sbc::kMaxBitpool;
+        cfg.enable_resampling = true;
+        cfg.enable_realtime_pacing = true;
+        cfg.idle_suspend_ms = 5000;
+        cfg.fallback_abort_threshold = 2;
+        return cfg;
+    }
 };
 
 // Bounded stereo S16LE ring buffer between audio capture/render and encoder.
@@ -56,13 +83,23 @@ struct SessionSnapshot {
     a2dp_codec_id requested_codec = A2DP_SEL_LDAC;
     a2dp_codec_id active_codec = A2DP_SEL_NONE;
     uint32_t sample_rate = 0;
+    uint32_t source_sample_rate = 0;
+    PcmFormat source_format = PcmFormat::S16LE;
+    bool resampling_active = false;
     uint32_t target_bitrate_kbps = 0;
+    int active_ldac_eqmid = -1;
+    uint8_t active_sbc_bitpool = 0;
+    uint8_t active_sbc_channel_mode = 0;
     bool abr_enabled = false;
     bool pending_renegotiation = false;
+    bool idle_suspended = false;
     std::string fallback_reason;
+    a2dp::PeerCapabilities peer_caps{};
     a2dp::TxStats tx_stats{};
+    uint64_t bitrate_change_count = 0;
     uint64_t pcm_underruns = 0;
     uint64_t pcm_overruns = 0;
+    uint64_t pacer_stall_clamps = 0;
 };
 
 // Emitted at most once per confirmed active codec switch on a live session.
@@ -170,16 +207,23 @@ class ServiceEngine {
 public:
     explicit ServiceEngine(bool enable_abr = false,
                            std::function<a2dp::L2capLink::Time()> clock = a2dp::L2capLink::Clock::now);
+    explicit ServiceEngine(const EngineConfig& config,
+                           std::function<a2dp::L2capLink::Time()> clock = a2dp::L2capLink::Clock::now);
 
     bool attach(ServiceDriver& driver, bool initiate);
     void detach();
     void set_profile(ListeningProfile profile);
     void set_requested_codec(a2dp_codec_id codec);
+    void set_codec_preferences(const a2dp::CodecPreferences& prefs, bool renegotiate_now = false);
+    bool set_ldac_quality(ldac::Quality quality);
+    bool request_renegotiation();
 
-    // Feed interleaved stereo S16LE PCM frames into the bounded ring.
+    // Feed interleaved stereo PCM frames into the bounded audio pipeline.
     size_t push_pcm(const int16_t* stereo_pcm, size_t frames, uint32_t sample_rate);
-    // Advance signaling, channel opens/closes, PCM encoding, and async media completion.
+    size_t push_pcm_ex(const void* stereo_pcm, size_t frames, uint32_t sample_rate, PcmFormat format);
+    // Advance signaling, channel opens/closes, PCM encoding, pacing, and async media completion.
     bool step();
+    a2dp::L2capLink::Time next_deadline() const;
     bool suspend();
     bool resume();
     bool close();
@@ -188,13 +232,21 @@ public:
     const SessionSnapshot& snapshot() const { return snapshot_; }
     bool take_notification(CodecNotification& out);
     const a2dp::L2capLink& link() const { return link_; }
-    const PcmRingBuffer& pcm_ring() const { return pcm_; }
+    const FloatPcmRingBuffer& pcm_ring() const { return pcm_; }
+    const RealTimePacer& pacer() const { return pacer_; }
 
 private:
+    void apply_profile_capacity(uint32_t rate);
+    void arm_resume_fade(uint32_t rate);
+    void apply_fade_in(float* stereo_f32, size_t frames);
     void handle_status_change(const WHBT_STATUS& st);
+    void handle_media_abort();
     void update_snapshot(const std::string& fallback_reason_hint = {});
     uint32_t estimate_target_bitrate_kbps(const Buffer& rtp) const;
+    bool preferences_differ_from_active() const;
 
+    EngineConfig config_{};
+    std::function<a2dp::L2capLink::Time()> now_;
     ServiceDriver* driver_ = nullptr;
     WHBT_STATUS status_{};
     bool initiate_ = false;
@@ -202,18 +254,34 @@ private:
     bool media_requested_driver_ = false;
     bool media_connected_ = false;
     bool in_flight_ = false;
+    bool pending_renegotiate_ = false;
+    bool idle_suspended_ = false;
+    bool has_silence_since_ = false;
+    a2dp::L2capLink::Time silence_since_{};
+    size_t fade_in_total_ = 0;
+    size_t fade_in_pos_ = 0;
+    uint32_t ldac_consecutive_aborts_ = 0;
+    uint32_t ldac_healthy_packets_ = 0;
+    std::string fallback_reason_pending_;
     UINT64 in_flight_kernel_token_ = 0;
     UINT64 in_flight_link_token_ = 0;
     UINT64 next_kernel_token_ = 0;
     uint32_t last_bitrate_kbps_ = 0;
+    uint32_t prev_reported_bitrate_kbps_ = 0;
+    a2dp_codec_id prev_bitrate_codec_ = A2DP_SEL_NONE;
     uint32_t input_sample_rate_ = 0;
+    PcmFormat input_format_ = PcmFormat::S16LE;
 
     a2dp_codec_id last_confirmed_codec_ = A2DP_SEL_NONE;
     uint64_t last_notified_session_ = 0;
     a2dp_codec_id last_notified_codec_ = A2DP_SEL_NONE;
     std::deque<CodecNotification> notifications_;
 
-    PcmRingBuffer pcm_;
+    StereoResampler resampler_;
+    std::vector<float> convert_scratch_;
+    std::vector<float> resample_scratch_;
+    FloatPcmRingBuffer pcm_;
+    RealTimePacer pacer_;
     a2dp::L2capLink link_;
     SessionSnapshot snapshot_{};
 };

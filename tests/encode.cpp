@@ -17,6 +17,9 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <vector>
+
+#include "audio_pipeline.h"
 
 extern "C" {
 #include "wav.h"
@@ -37,6 +40,8 @@ struct CliOptions {
     std::string packets_path;
     CliMode mode = CliMode::Sq;
     size_t mtu = ldac::kMinMtu;
+    bool use_f32 = false;
+    uint32_t resample_rate = 0;
 };
 
 class WavReader {
@@ -161,6 +166,22 @@ bool parse_args(int argc, char** argv, CliOptions& opts) {
                 return false;
             }
             has_packets = true;
+        } else if (std::strcmp(arg, "--f32") == 0) {
+            opts.use_f32 = true;
+        } else if (std::strcmp(arg, "--resample") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "Error: missing --resample value\n");
+                return false;
+            }
+            char* end = nullptr;
+            errno = 0;
+            const unsigned long long parsed = std::strtoull(argv[++i], &end, 10);
+            if (errno != 0 || end == argv[i] || *end != '\0' || parsed > 192000ull ||
+                !ldac::LdacStream::is_valid_sample_rate(static_cast<uint32_t>(parsed))) {
+                std::fprintf(stderr, "Error: invalid --resample rate\n");
+                return false;
+            }
+            opts.resample_rate = static_cast<uint32_t>(parsed);
         } else if (arg[0] == '-') {
             std::fprintf(stderr, "Error: unknown option '%s'\n", arg);
             return false;
@@ -220,10 +241,15 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    const uint32_t out_rate = opts.resample_rate ? opts.resample_rate : info.sample_rate;
+    const bool use_float_pipeline = opts.use_f32 || (out_rate != info.sample_rate);
+    const whbt::PcmFormat wav_pcm_fmt =
+        (sample_format == ldac::SampleFormat::S24LE) ? whbt::PcmFormat::S24LE : whbt::PcmFormat::S16LE;
+
     ldac::StreamConfig cfg;
-    cfg.sample_rate = info.sample_rate;
+    cfg.sample_rate = out_rate;
     cfg.channels = info.channels;
-    cfg.format = sample_format;
+    cfg.format = use_float_pipeline ? ldac::SampleFormat::F32LE : sample_format;
     cfg.mtu = opts.mtu;
     cfg.enable_abr = (opts.mode == CliMode::Abr);
 
@@ -280,6 +306,15 @@ int main(int argc, char** argv) {
 
     constexpr size_t kChunkFrames = 197; // Non-128-aligned chunk size
     std::array<uint8_t, kChunkFrames * 6u> pcm_buf{};
+    whbt::StereoResampler resampler;
+    std::vector<float> f32_buf;
+    std::vector<float> resampled_buf;
+    if (use_float_pipeline) {
+        if (!resampler.configure(info.sample_rate, out_rate)) {
+            std::fprintf(stderr, "Error: failed configuring resampler\n");
+            return 1;
+        }
+    }
 
     const uint64_t one_sec = info.sample_rate;
     const uint64_t two_sec = one_sec * 2u;
@@ -317,7 +352,17 @@ int main(int argc, char** argv) {
             break;
         }
 
-        if (!stream.write(pcm_buf.data(), got)) {
+        bool write_ok = false;
+        if (use_float_pipeline) {
+            f32_buf.resize(got * 2u);
+            whbt::convert_stereo_to_f32(pcm_buf.data(), wav_pcm_fmt, got, f32_buf.data());
+            resampled_buf.clear();
+            const size_t out_frames = resampler.process(f32_buf.data(), got, resampled_buf);
+            write_ok = (out_frames == 0u) || stream.write(resampled_buf.data(), out_frames);
+        } else {
+            write_ok = stream.write(pcm_buf.data(), got);
+        }
+        if (!write_ok) {
             if (!io_error.empty()) {
                 std::fprintf(stderr, "Error: %s (%s)\n", stream.last_error().c_str(), io_error.c_str());
             } else {
