@@ -221,6 +221,50 @@ void test_baseline_roundtrip_and_sanitization() {
     CHECK(!err.empty());
 }
 
+void test_full_baseline_and_restore_guards() {
+    const auto baseline = make_axioo_like_topology();
+    const binding::TargetSelector target{baseline[0].instance_id, baseline[0].container_id};
+    const auto matches = [&](const auto& current) {
+        return binding::verify_post_operation_isolation(baseline, current, std::nullopt).isolated;
+    };
+    const auto restore = [&](const auto& saved) {
+        return binding::plan_restore_to_baseline(baseline, saved, target, "WindowsHiResBt");
+    };
+    CHECK(matches(baseline));
+    CHECK(!binding::verify_post_operation_isolation({}, {}, std::nullopt).isolated);
+    CHECK(!binding::verify_post_operation_isolation(baseline, baseline, "").isolated);
+    CHECK(!binding::verify_post_operation_isolation(baseline, baseline, "missing").isolated);
+    auto changed = baseline;
+    changed[0].service_name = "btha2dp";
+    changed[0].friendly_name = "Renamed";
+    changed[0].present = false;
+    CHECK(matches(changed));
+    changed[0].inf_name = "oem99.inf";
+    CHECK(!matches(changed));
+    CHECK(restore(changed).status == binding::ResolveStatus::Resolved);
+    changed[0].service_name = "WindowsHiResBt";
+    CHECK(restore(changed).status == binding::ResolveStatus::InvalidSelector);
+    changed[0].service_name = "BthA2dp";
+    changed[0].inf_name.clear();
+    CHECK(!matches(changed));
+    CHECK(restore(changed).status == binding::ResolveStatus::InvalidSelector);
+    changed = baseline;
+    changed[0].container_id = baseline[1].container_id;
+    CHECK(!matches(changed));
+    CHECK(!binding::verify_post_operation_isolation(baseline, changed, target.instance_id).isolated);
+    CHECK(restore(changed).status == binding::ResolveStatus::ContainerMismatch);
+    changed.erase(changed.begin());
+    CHECK(!matches(changed));
+    CHECK(!binding::verify_post_operation_isolation(baseline, changed, target.instance_id).isolated);
+    CHECK(!binding::verify_post_operation_isolation(changed, baseline, std::nullopt).isolated);
+    CHECK(restore(changed).status == binding::ResolveStatus::NotFound);
+    changed = baseline;
+    changed.push_back(baseline[0]);
+    CHECK(!matches(changed));
+    CHECK(!binding::verify_post_operation_isolation(changed, baseline, std::nullopt).isolated);
+    CHECK(restore(changed).status == binding::ResolveStatus::Ambiguous);
+}
+
 } // namespace
 
 int main() {
@@ -228,6 +272,7 @@ int main() {
     test_ambiguous_and_invalid_selectors_cancelled();
     test_isolation_and_independent_restore();
     test_baseline_roundtrip_and_sanitization();
+    test_full_baseline_and_restore_guards();
     std::printf("p2_binding_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0 ? 1 : 0;
 }

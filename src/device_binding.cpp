@@ -295,25 +295,30 @@ RestorePlan plan_restore_to_baseline(
 
     const TargetSelector exact_selector{current.device.instance_id, current.device.container_id};
     const ResolutionResult baseline = resolve_a2dp_target(baseline_devices, exact_selector);
-    if (baseline.status == ResolveStatus::Resolved) {
-        plan.restore_service = baseline.device.service_name.empty()
-            ? kMicrosoftA2dpService
-            : baseline.device.service_name;
-        plan.restore_inf = baseline.device.inf_name.empty()
-            ? kMicrosoftA2dpInf
-            : baseline.device.inf_name;
-    } else {
-        plan.restore_service = kMicrosoftA2dpService;
-        plan.restore_inf = kMicrosoftA2dpInf;
+    if (baseline.status != ResolveStatus::Resolved) {
+        plan.status = baseline.status;
+        plan.message = "Cannot restore from baseline: " + baseline.message;
+        return plan;
     }
+    if (trim_ascii(current.device.container_id).empty() ||
+        trim_ascii(baseline.device.service_name).empty() || trim_ascii(baseline.device.inf_name).empty()) {
+        plan.message = "Restore requires a container ID and a complete baseline binding";
+        return plan;
+    }
+    if (classify_binding(baseline.device, custom_service) == BindingKind::CustomDriver) {
+        plan.message = "Restore requires a baseline captured before the custom driver was installed";
+        return plan;
+    }
+    plan.restore_service = baseline.device.service_name;
+    plan.restore_inf = baseline.device.inf_name;
 
     plan.target_instance_id = current.device.instance_id;
     plan.target_container_id = current.device.container_id;
 
-    if (classify_binding(current.device, custom_service) == BindingKind::MicrosoftInbox &&
-        equals_icase(current.device.service_name, plan.restore_service)) {
+    if (equals_icase(current.device.service_name, plan.restore_service) &&
+        equals_icase(current.device.inf_name, plan.restore_inf)) {
         plan.status = ResolveStatus::AlreadyInTargetState;
-        plan.message = "Target instance is already on its baseline Microsoft driver";
+        plan.message = "Target instance is already on its baseline driver";
         return plan;
     }
 
@@ -343,41 +348,52 @@ RestorePlan plan_restore_to_baseline(
 IsolationCheckResult verify_post_operation_isolation(
     const std::vector<PnpDeviceRecord>& before_devices,
     const std::vector<PnpDeviceRecord>& after_devices,
-    const std::string& allowed_instance_id) {
+    const std::optional<std::string>& allowed_instance_id) {
     IsolationCheckResult res;
-    const std::string allowed_upper = to_upper_ascii(trim_ascii(allowed_instance_id));
-    if (allowed_upper.empty()) {
-        res.isolated = false;
+    const std::string allowed_upper = to_upper_ascii(trim_ascii(allowed_instance_id.value_or("")));
+    if (allowed_instance_id && allowed_upper.empty()) {
         res.message = "allowed_instance_id must not be empty";
         return res;
     }
 
-    std::map<std::string, const PnpDeviceRecord*> before_map;
-    for (const auto& d : before_devices) {
-        if (is_a2dp_sink_instance(d)) {
-            before_map[to_upper_ascii(trim_ascii(d.instance_id))] = &d;
+    using DeviceMap = std::map<std::string, const PnpDeviceRecord*>;
+    auto index_sinks = [&](const std::vector<PnpDeviceRecord>& devices, DeviceMap& index) {
+        for (const auto& d : devices) {
+            if (!is_a2dp_sink_instance(d)) {
+                continue;
+            }
+            const auto id = to_upper_ascii(trim_ascii(d.instance_id));
+            if (id.empty() || trim_ascii(d.container_id).empty() ||
+                trim_ascii(d.service_name).empty() || trim_ascii(d.inf_name).empty() ||
+                !index.emplace(id, &d).second) {
+                res.message = "Incomplete or duplicate A2DP binding";
+                return false;
+            }
         }
+        return true;
+    };
+    DeviceMap before_map, after_map;
+    if (!index_sinks(before_devices, before_map) || !index_sinks(after_devices, after_map)) {
+        return res;
     }
-
-    std::map<std::string, const PnpDeviceRecord*> after_map;
-    for (const auto& d : after_devices) {
-        if (is_a2dp_sink_instance(d)) {
-            after_map[to_upper_ascii(trim_ascii(d.instance_id))] = &d;
-        }
+    if (before_map.empty() || (allowed_instance_id && !before_map.count(allowed_upper))) {
+        res.message = "No matching A2DP baseline";
+        return res;
     }
 
     for (const auto& kv : before_map) {
-        if (kv.first == allowed_upper) {
-            continue;
-        }
         const auto it = after_map.find(kv.first);
         if (it == after_map.end()) {
-            res.unexpected_changes.push_back("Control device disappeared: " + kv.second->friendly_name);
+            res.unexpected_changes.push_back("A2DP device disappeared: " + kv.second->friendly_name);
             continue;
         }
         const PnpDeviceRecord& before = *kv.second;
         const PnpDeviceRecord& after = *it->second;
-        if (!equals_icase(before.service_name, after.service_name) ||
+        if (!equals_icase(before.container_id, after.container_id)) {
+            res.unexpected_changes.push_back("A2DP container changed: " + before.friendly_name);
+        } else if (kv.first == allowed_upper) {
+            continue;
+        } else if (!equals_icase(before.service_name, after.service_name) ||
             !equals_icase(before.inf_name, after.inf_name)) {
             res.unexpected_changes.push_back(
                 "Control device binding changed: " + before.friendly_name + " (" +
@@ -387,9 +403,6 @@ IsolationCheckResult verify_post_operation_isolation(
     }
 
     for (const auto& kv : after_map) {
-        if (kv.first == allowed_upper) {
-            continue;
-        }
         if (before_map.find(kv.first) == before_map.end()) {
             res.unexpected_changes.push_back("Unexpected A2DP sink appeared: " + kv.second->friendly_name);
         }
@@ -397,8 +410,8 @@ IsolationCheckResult verify_post_operation_isolation(
 
     res.isolated = res.unexpected_changes.empty();
     res.message = res.isolated
-        ? "Isolation verified: all control devices kept their prior binding"
-        : "Isolation FAILED: one or more control devices changed binding";
+        ? "All checked A2DP bindings match the baseline"
+        : "A2DP topology or binding changed";
     return res;
 }
 

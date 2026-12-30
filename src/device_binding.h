@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,7 +109,7 @@ RestorePlan plan_restore_to_baseline(
 IsolationCheckResult verify_post_operation_isolation(
     const std::vector<PnpDeviceRecord>& before_devices,
     const std::vector<PnpDeviceRecord>& after_devices,
-    const std::string& allowed_instance_id);
+    const std::optional<std::string>& allowed_instance_id); // nullopt checks the full baseline.
 
 std::string serialize_baseline(const std::vector<PnpDeviceRecord>& devices);
 bool parse_baseline(

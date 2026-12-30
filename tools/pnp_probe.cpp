@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -13,7 +14,8 @@ namespace {
 void print_usage() {
     std::fprintf(
         stderr,
-        "Usage: pnp_probe [--summary] [--check-collisions] [--dry-run-plan N] [--save-baseline PATH]\n"
+        "Usage: pnp_probe [--summary] [--check-collisions] [--dry-run-plan N]\n"
+        "                 [--save-baseline PATH | --verify-baseline PATH]\n"
         "Read-only Bluetooth A2DP (0x110B) PnP inspector. Performs no driver or registry writes.\n");
 }
 
@@ -24,6 +26,7 @@ int main(int argc, char** argv) {
     bool show_collisions = false;
     size_t dry_run_index = 0;
     std::string save_baseline_path;
+    std::string verify_baseline_path;
 
     for (int i = 1; i < argc; ++i) {
         const char* arg = argv[i];
@@ -42,19 +45,24 @@ int main(int argc, char** argv) {
                 return 1;
             }
             dry_run_index = static_cast<size_t>(v);
-        } else if (std::strcmp(arg, "--save-baseline") == 0) {
-            if (i + 1 >= argc) {
+        } else if (std::strcmp(arg, "--save-baseline") == 0 || std::strcmp(arg, "--verify-baseline") == 0) {
+            if (i + 1 >= argc || !argv[i + 1][0] || !save_baseline_path.empty() || !verify_baseline_path.empty()) {
                 print_usage();
                 return 1;
             }
-            save_baseline_path = argv[++i];
+            if (std::strcmp(arg, "--save-baseline") == 0) {
+                save_baseline_path = argv[++i];
+            } else {
+                verify_baseline_path = argv[++i];
+            }
         } else {
             print_usage();
             return 1;
         }
     }
 
-    if (!show_summary && !show_collisions && dry_run_index == 0u && save_baseline_path.empty()) {
+    if (!show_summary && !show_collisions && dry_run_index == 0u &&
+        save_baseline_path.empty() && verify_baseline_path.empty()) {
         show_summary = true;
         show_collisions = true;
     }
@@ -103,6 +111,30 @@ int main(int argc, char** argv) {
             plan.wildcard_blast_radius,
             plan.colliding_hardware_ids.size(),
             plan.message.c_str());
+    }
+
+    if (!verify_baseline_path.empty()) {
+        std::ifstream in(verify_baseline_path, std::ios::binary);
+        std::ostringstream data;
+        if (!in || !(data << in.rdbuf())) {
+            std::fprintf(stderr, "Error: cannot read baseline\n");
+            return 1;
+        }
+        std::vector<binding::PnpDeviceRecord> baseline;
+        if (!binding::parse_baseline(data.str(), baseline, error)) {
+            std::fprintf(stderr, "Error: %s\n", error.c_str());
+            return 1;
+        }
+        for (const auto& device : baseline) {
+            if (!binding::is_a2dp_sink_instance(device)) {
+                std::fprintf(stderr, "Error: unexpected non-A2DP baseline record\n");
+                return 1;
+            }
+        }
+        const auto result = binding::verify_post_operation_isolation(baseline, devices, std::nullopt);
+        std::printf("%s (baseline=%zu, current=%zu, changes=%zu)\n",
+            result.message.c_str(), baseline.size(), devices.size(), result.unexpected_changes.size());
+        return result.isolated ? 0 : 1;
     }
 
     if (!save_baseline_path.empty()) {
