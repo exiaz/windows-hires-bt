@@ -121,12 +121,15 @@ Di user mode, [service_engine.h](src/service_engine.h) menyediakan `PcmRingBuffe
 | Service dibekukan total | SCM menandai `Stopped` setelah timeout 30 detik berulang, lalu upgrade selesai (123 detik, 46 detik pada putaran sebelumnya). Process beku tetap ada sampai bisa berjalan lagi |
 | Restart Windows | Service berjalan otomatis, preferensi tetap, tray terbuka dari entri sign-in dan tetap hidup |
 | Mode `Live` | Tetap `Live` setelah upgrade tanpa `/mode`. Wizard memilih `Live` secara default |
+| Autostart tray (0.1.2) | Pilihan mati tetap mati setelah upgrade tanpa `/autostart`, dan wizard menampilkan pilihan itu. Instalasi baru menyalakannya |
 | Uninstall dengan recovery record rusak | Exit 1, service dan file tetap |
 | Uninstall | Tray ditutup. Service, registry, shortcut dan folder program langsung hilang. Preferensi tetap, kecuali dengan `/remove-data` |
 | Install ulang tanpa restart | Exit 0. Setelah restart, `Uninstall.exe` baru tetap ada dan sisa `.whbt-*.removed` hilang |
 | Driver guest | Package dan binding Bluetooth identik sebelum dan sesudah |
 
-Semua fase lulus: `install` 66, `stuck` 17, `frozen` 9, `afterboot` 44 dan `final` 18 (154 checks, 0 gagal). Di host, [p6_installer.ps1](tests/p6_installer.ps1) lulus dengan 0.1.1 dan menolak 0.1.0 karena tray crash. Mode `Live` hanya diuji tanpa driver.
+Semua fase lulus dengan 0.1.1: `install` 66, `stuck` 17, `frozen` 9, `afterboot` 44 dan `final` 18 (154 checks, 0 gagal). Di host, [p6_installer.ps1](tests/p6_installer.ps1) lulus dengan 0.1.1 dan menolak 0.1.0 karena tray crash. Mode `Live` hanya diuji tanpa driver.
+
+Pada 31 Desember 2026, build 0.1.2 (SHA256 `8cfe656d…`) lulus `install` 75, `afterboot` 45 dan `final` 18 (138 checks, 0 gagal), serta uji sandbox di host. Fase `stuck` dan `frozen` tidak diulang karena kode kontrol service tidak berubah.
 
 Dengan 4 vCPU, timer guest berhenti sampai 240 detik di VirtualBox NEM. Dengan 1 vCPU masalah itu tidak muncul. Setelah uji, snapshot `p6-before-installer` dipulihkan (4 vCPU, `poweroff`), adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9.
 

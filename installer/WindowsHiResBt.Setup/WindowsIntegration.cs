@@ -97,6 +97,12 @@ internal static class WindowsIntegration
         Registry.LocalMachine.DeleteSubKeyTree(UninstallRegistrySubKey, throwOnMissingSubKey: false);
     }
 
+    public static bool IsAutoStartEnabled()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunRegistrySubKey);
+        return key?.GetValue(RunValueName) is not null;
+    }
+
     public static void SetAutoStart(bool enable, string installDir)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunRegistrySubKey, writable: true);

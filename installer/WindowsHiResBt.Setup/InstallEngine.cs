@@ -140,6 +140,7 @@ public sealed class InstallEngine
             ExistingInstallDir = existing.InstallDir,
             ExistingVersion = existing.Version,
             ExistingServiceMode = existingMode,
+            ExistingAutoStart = !existing.Installed || WindowsIntegration.IsAutoStartEnabled(),
             DetectedA2dpSinks = totalSinks,
             MicrosoftInboxSinks = msSinks,
             CustomDriverSinks = customSinks,
@@ -248,6 +249,7 @@ public sealed class InstallEngine
             }
             ServiceStartupMode serviceMode = options.ServiceMode ?? previousMode;
             log($"Service mode: {serviceMode}.");
+            bool autoStart = options.AutoStartTray ?? (owned.Count == 0 || WindowsIntegration.IsAutoStartEnabled());
 
             progress(20, "Extracting and verifying the entire package...");
             Directory.CreateDirectory(stage);
@@ -371,8 +373,8 @@ public sealed class InstallEngine
                     log("Created Start Menu shortcuts.");
                 }
 
-                WindowsIntegration.SetAutoStart(options.AutoStartTray, installDir);
-                log(options.AutoStartTray ? "Enabled launch at Windows sign-in." : "Launch at Windows sign-in left disabled.");
+                WindowsIntegration.SetAutoStart(autoStart, installDir);
+                log(autoStart ? "Enabled launch at Windows sign-in." : "Launch at Windows sign-in left disabled.");
 
                 progress(90, "Registering in Windows Installed Apps...");
                 WindowsIntegration.WriteUninstallRegistration(installDir, manifest.Version, totalBytes);

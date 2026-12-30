@@ -27,7 +27,8 @@ public sealed class SetupOptions
     public ServiceStartupMode? ServiceMode { get; set; }
     public bool RegisterService { get; set; } = true;
     public bool CreateStartMenuShortcuts { get; set; } = true;
-    public bool AutoStartTray { get; set; } = true;
+    // Null keeps the choice of an existing installation. A new installation then starts the tray at sign-in.
+    public bool? AutoStartTray { get; set; }
     public bool StageDriverPackage { get; set; }
     public bool RemoveUserDataOnUninstall { get; set; }
     public bool LaunchAfterInstall { get; set; } = true;
@@ -119,10 +120,10 @@ public sealed class SetupOptions
         {
             targetAction == SetupAction.Uninstall ? "/uninstall" : "/install",
             $"/dir=\"{InstallDir}\"",
-            $"/autostart={(AutoStartTray ? "1" : "0")}",
             $"/shortcuts={(CreateStartMenuShortcuts ? "1" : "0")}",
         };
         if (ServiceMode is { } mode) parts.Add($"/mode={(mode == ServiceStartupMode.Live ? "live" : "sim")}");
+        if (AutoStartTray is { } autoStart) parts.Add($"/autostart={(autoStart ? "1" : "0")}");
         if (!RegisterService) parts.Add("/no-service");
         if (StageDriverPackage) parts.Add("/stage-driver");
         if (RemoveUserDataOnUninstall) parts.Add("/remove-data");
@@ -179,6 +180,7 @@ public sealed class PreflightReport
     public string? ExistingInstallDir { get; init; }
     public string? ExistingVersion { get; init; }
     public ServiceStartupMode ExistingServiceMode { get; init; }
+    public bool ExistingAutoStart { get; init; }
     public int DetectedA2dpSinks { get; init; }
     public int MicrosoftInboxSinks { get; init; }
     public int CustomDriverSinks { get; init; }

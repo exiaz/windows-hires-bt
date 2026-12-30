@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.1'
+$NewVersion = '0.1.2'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
 $dir = "$env:ProgramFiles\Windows Hi-res BT"
@@ -190,6 +190,17 @@ function Invoke-InstallPhase {
     $ui = (Get-Item -LiteralPath "$dir\WindowsHiResBt.exe").VersionInfo.FileVersion
     Check 'Upgrade: application file is new' ($ui -like "$NewVersion*") $ui
     Check 'Upgrade: preferences are unchanged' ((Get-FileHash -LiteralPath "$data\prefs.cfg").Hash -eq $prefs)
+
+    $autoStart = { [bool](Get-ItemProperty $run).WindowsHiResBT }
+    Check 'Upgrade: tray still starts at sign-in' (& $autoStart)
+    Check 'Setup window selects sign-in start' (Get-WizardChoice 'AutoStartCheck' 'TogglePattern')
+    Invoke-Setup $NewSetup '/install /autostart=0' 0
+    Check 'Sign-in start is off after /autostart=0' (-not (& $autoStart))
+    Invoke-Setup $NewSetup '/install' 0
+    Check 'Upgrade without /autostart keeps sign-in start off' (-not (& $autoStart))
+    Check 'Setup window does not select sign-in start' (-not (Get-WizardChoice 'AutoStartCheck' 'TogglePattern'))
+    Invoke-Setup $NewSetup '/install /autostart=1' 0
+    Check 'Sign-in start is on after /autostart=1' (& $autoStart)
 }
 
 # The service accepts the stop request but does not finish it: its own worker threads (std::thread) do not end.
@@ -267,7 +278,7 @@ function Invoke-FrozenPhase {
     Check 'Upgrade over a frozen service: files are replaced' ((Get-Content -LiteralPath "$dir\README.md" -First 1) -ne 'previous version')
 }
 
-function Test-WizardLiveMode {
+function Get-WizardChoice([string]$Control, [string]$Pattern) {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $setup = Start-Process -FilePath $NewSetup -PassThru
     try {
@@ -285,7 +296,8 @@ function Test-WizardLiveMode {
         }
         Start-Sleep -Seconds 3 # Setup reads the existing installation after the window opens.
         (& $find 'PrimaryButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-        (& $find 'ModeLiveRadio').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
+        $state = (& $find $Control).GetCurrentPattern(("Windows.Automation.$Pattern" -as [type])::Pattern).Current
+        if ($Pattern -eq 'TogglePattern') { "$($state.ToggleState)" -eq 'On' } else { $state.IsSelected }
     } finally { $setup.Kill(); $setup.WaitForExit() }
 }
 
@@ -306,7 +318,7 @@ function Invoke-AfterBootPhase {
     Invoke-Setup $NewSetup '/install' 0
     $mode = if ((Get-Svc).PathName -like '*--sim*') { 'Simulation' } else { 'Live' }
     Check 'Upgrade without /mode keeps Live mode' ($mode -eq 'Live') $mode
-    Check 'Setup window selects the installed Live mode' (Test-WizardLiveMode)
+    Check 'Setup window selects the installed Live mode' (Get-WizardChoice 'ModeLiveRadio' 'SelectionItemPattern')
 
     Set-Content -LiteralPath "$data\driver-transactions.tsv" -Value 'damaged'
     $before = Get-InstalledHashes
@@ -328,6 +340,7 @@ function Invoke-AfterBootPhase {
 
     Invoke-Setup $NewSetup '/install' 0
     Test-Healthy 'Reinstall before restart' $NewVersion
+    Check 'Reinstall before restart: tray starts at sign-in' ([bool](Get-ItemProperty $run).WindowsHiResBT)
 }
 
 function Invoke-FinalPhase {
