@@ -1,6 +1,6 @@
 # P0 · Baseline Host, Toolchain, dan Topologi PnP
 
-**29 Desember 2026 · P0 parsial (read-only audit selesai).** Seluruh pemeriksaan di bawah dilakukan tanpa hak admin, tanpa mengubah driver, dan tanpa menyentuh konfigurasi host Axioo. Identitas perangkat memakai alias lokal; tidak ada alamat Bluetooth, Instance ID mentah, atau Container GUID penuh yang disimpan di repository.
+**30 Desember 2026 · P0 parsial.** Audit PnP host bersifat read-only. Instalasi Windows dilakukan di guest VirtualBox. Identitas perangkat memakai alias lokal. Alamat Bluetooth, Instance ID mentah, Container GUID penuh dan baseline mentah tetap di luar repository.
 
 ## 1. Host, keamanan, dan radio
 
@@ -22,7 +22,7 @@
 | WinDbg | `Microsoft.WinDbg 1.2612.1001.0` | Siap untuk analisis crash dump (`*.dmp`) & kernel debugging VM |
 | .NET SDK | `8.0.301` dan `11.0.100` tersedia | Siap untuk prototipe UI P5 (WinUI / Fluent) |
 | Virtualization firmware | `VirtFirmware = True` (CPU mendukung virtualisasi) | Siap di tingkat hardware |
-| Hypervisor Lab | `Oracle VirtualBox 7.2.24r175303`, `Default machine folder = D:\DevHome\vms`. VM `Win11-BT-Lab` sudah dibuat (`4 vCPU`, `4096 MB RAM`, `60 GB VDI`, `EFI`, `TPM 2.0`, `xHCI USB enabled`, shared folder read-only `lab-artifacts`) dengan ISO resmi Microsoft `Win11-24H2-LTSC-Eval-x64.iso` (`5.112.850.432` byte, SHA-256 `67CEC5865EAA037A72DDC633A717A10A2BED50778862267223DDB9C60EF5DA68`) | **VM siap install OS;** nyalakan Windows Feature `Windows Hypervisor Platform` (lalu restart host sekali), install OS guest, buat snapshot, lalu uji passthrough USB MediaTek `0E8D:7961` di dalam guest |
+| Hypervisor Lab | `Oracle VirtualBox 7.2.24r175303`, `D:\DevHome\vms\Win11-BT-Lab` (4 vCPU, 4096 MiB RAM, 80 GiB VDI dinamis, EFI, TPM 2.0, USB xHCI, shared folder read-only `lab-artifacts`). ISO Microsoft `Win11-24H2-LTSC-Eval-x64.iso` (5.112.850.432 byte, SHA-256 `67CEC5865EAA037A72DDC633A717A10A2BED50778862267223DDB9C60EF5DA68`) | `HypervisorPlatform` aktif, NEM teramati. Windows 11 Enterprise LTSC Evaluation x64 (image 1, build 26100) mencapai desktop dengan Guest Additions 7.2.24. |
 
 ## 3. Matriks kolisi PnP A2DP Sink (`0x110B`)
 
@@ -43,11 +43,12 @@ Diverifikasi secara read-only melalui `pnp_probe.exe --summary --check-collision
 **Kesimpulan teknis P2.1:**
 - `LOCALMFG` dipakai bersama oleh **9/9** instance, `VID:00010075/PID:A013` oleh **2** instance, dan `VID:000105D6/PID:000A` oleh **2** instance.
 - Matching INF berbasis Hardware ID + `pnputil /install` seperti upstream dilarang karena blast radius mencakup hingga seluruh 9 perangkat.
-- Modul [src/device_binding.h](src/device_binding.h), [tools/pnp_probe.cpp](tools/pnp_probe.cpp), dan [tests/p2_binding_tests.cpp](tests/p2_binding_tests.cpp) (`77 checks, 0 failures`) sudah memverifikasi resolusi unik per-instance/container, penolakan target ambigu/AVRCP `0x110E`, verifikasi isolasi pasca-operasi, dan rencana rollback independen.
+- Modul [src/device_binding.h](src/device_binding.h), [tools/pnp_probe.cpp](tools/pnp_probe.cpp), dan [tests/p2_binding_tests.cpp](tests/p2_binding_tests.cpp) (`97 checks, 0 failures`) memeriksa resolusi per-instance/container, penolakan target ambigu/AVRCP `0x110E`, isolasi dan rencana rollback. Baseline hilang, ambigu, tidak lengkap, sudah memakai service custom atau berbeda container membatalkan rencana restore.
+- Sebelum memindahkan radio, gunakan `pnp_probe --save-baseline PATH` dengan path lokal baru di luar repository dan shared folder. Setelah radio kembali, gunakan `pnp_probe --verify-baseline PATH` di mesin yang sama. Exit code 0 memerlukan set instance A2DP yang sama dan tidak kosong, dengan ContainerId, service dan INF yang sama. Nama tampilan dan status koneksi tidak dibandingkan. Pemeriksaan ini tidak membuktikan playback.
 
 ## 4. Item P0 yang masih terbuka
 
-1. Nyalakan fitur Windows `Windows Hypervisor Platform` (`optionalfeatures.exe`) lalu restart host sekali agar VirtualBox 7.2 NEM berjalan mulus berdampingan dengan HVCI/WSL2.
-2. Boot `Win11-BT-Lab` di VirtualBox, selesaikan instalasi Windows 11 24H2 LTSC Eval, ambil snapshot awal (`clean-os`), aktifkan `bcdedit /set testsigning on` hanya di dalam guest, lalu uji passthrough USB MediaTek (`0E8D:7961`) lewat menu `Devices → USB`.
+1. **BLOCKED** seusai shutdown pertama. Windows mencapai desktop, tetapi Guest Control belum siap. Setelah shutdown normal, log VirtualBox mencapai `OFF → DESTROYING` dan VDI dilepas, sementara `VBoxManage` tetap melaporkan `stopping`. Tunggu lock terlepas, eject DVD unattended dari SATA port 1 dan boot dari VDI yang sudah terpasang. Jangan ulang instalasi. Periksa waktu guest, aktivasi Evaluation (desktop offline menampilkan lisensi kedaluwarsa), Guest Control dan akses read-only `lab-artifacts`.
+2. Ambil snapshot awal `clean-os`, verifikasi test-signing dan konfigurasi crash dump hanya di guest. Uji passthrough MediaTek (`0E8D:7961`), cek status radio dalam guest, detach dan verifikasi kembali radio serta baseline host. Paket lokal `lab-artifacts\p2-lab` memuat CLI, tes binding dan salinan driver MediaTek 1.1037.0.395 dari DriverStore host (SYS dan INF lulus `signtool verify /kp /c`). Belum ada hasil passthrough atau pairing guest.
 3. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.).
 4. USB UGREEN diskip atas keputusan pemilik (30 Desember 2026).

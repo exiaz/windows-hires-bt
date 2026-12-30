@@ -13,6 +13,6 @@ Rencana pengembangan driver A2DP Source independen untuk Windows 11 x64. Tujuann
 | [P1_AUDIT.md](P1_AUDIT.md) | Melihat hasil REA, keputusan adaptasi per komponen dan cara mengulang tes |
 | [ROADMAP.md](ROADMAP.md) | Menjalankan fase berikut, mencatat bukti dan menentukan kapan harus berhenti |
 
-**Berikutnya.** Lengkapi P0 (baseline audio Microsoft dan identifikasi USB UGREEN) serta siapkan target lab terisolasi sebelum P2, atau mulai prototipe UI Fluent P5 dengan data simulasi. Laptop Axioo adalah komputer utama dan satu-satunya target fisik saat ini. Jangan gunakan laptop tersebut untuk memuat driver eksperimen yang belum tervalidasi.
+**Checkpoint 30 Desember 2026.** Windows 11 Enterprise LTSC Evaluation sudah mencapai desktop di `Win11-BT-Lab`. VirtualBox tertahan saat shutdown pertama. Lanjutkan dari [checkpoint lab P0](P0_BASELINE.md#4-item-p0-yang-masih-terbuka) sebelum pengujian P2. CLI read-only `pnp_probe --verify-baseline PATH` dapat memeriksa pemulihan binding. Fokus radio saat ini adalah MediaTek. USB UGREEN dilewati. Jangan memuat driver eksperimen di laptop utama Axioo.
 
 Penggunaan awal bersifat pribadi. Open-source merupakan opsi yang akan dievaluasi. Belum ada keputusan lisensi atau publikasi. Repository ini tidak menyertakan installer, source atau aset milik Bluetooth Goodies.
