@@ -23,8 +23,13 @@ bool decode_status(const Buffer& buffer, size_t returned, WHBT_STATUS& status) {
     if (returned != sizeof(value) || buffer.size() < returned) return false;
     std::memcpy(&value, buffer.data(), sizeof(value));
     if (value.version != WHBT_VERSION || value.reserved || value.size != returned ||
-        !value.session || value.signal_cid < 0x40 || value.signal_mtu < 48 ||
-        value.signal_cid == value.media_cid) return false;
+        !value.session) return false;
+    if (!value.signal_cid) {
+        if (value.signal_mtu || value.media_cid) return false;
+    } else if (value.signal_cid < 0x40 || value.signal_mtu < 48 ||
+               value.signal_cid == value.media_cid) {
+        return false;
+    }
     if (value.media_cid == 0) {
         if (value.media_mtu || value.pending_token) return false;
     } else if (value.media_cid < 0x40 || value.media_mtu < 48) {
