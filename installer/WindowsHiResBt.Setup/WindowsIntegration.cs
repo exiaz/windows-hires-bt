@@ -165,6 +165,9 @@ internal static class WindowsIntegration
     private static readonly string[] ShortcutNames =
         ["Windows Hi-res BT", "Windows Hi-res BT Tray", "Uninstall Windows Hi-res BT", "Bluetooth Driver Status"];
 
+    public static bool HasStartMenuShortcuts() =>
+        ShortcutNames.Any(name => File.Exists(Path.Combine(StartMenuFolderPath, name + ".lnk")));
+
     public static Action CaptureShellRegistration()
     {
         using var registration = Registry.LocalMachine.OpenSubKey(UninstallRegistrySubKey);

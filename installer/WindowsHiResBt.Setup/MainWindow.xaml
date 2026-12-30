@@ -233,7 +233,8 @@
       <StackPanel Grid.Column="2" Orientation="Horizontal">
         <Button x:Name="BackButton" Content="Back" MinWidth="88" Padding="14,7" Margin="0,0,8,0"
                 Visibility="Collapsed" Click="OnBackClick" />
-        <Button x:Name="PrimaryButton" Content="Next" MinWidth="116" Padding="16,7" Margin="0,0,8,0"
+        <!-- ShowPage enables this button after Setup has read the existing installation. -->
+        <Button x:Name="PrimaryButton" Content="Next" IsEnabled="False" MinWidth="116" Padding="16,7" Margin="0,0,8,0"
                 Style="{DynamicResource AccentButtonStyle}" Click="OnPrimaryClick" />
         <Button x:Name="CancelButton" Content="Cancel" MinWidth="88" Padding="14,7" Click="OnCancelClick" />
       </StackPanel>

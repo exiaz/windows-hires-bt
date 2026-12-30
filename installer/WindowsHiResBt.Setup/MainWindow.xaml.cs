@@ -31,7 +31,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         _options = options;
         InstallDirBox.Text = _options.InstallDir;
-        ShortcutsCheck.IsChecked = _options.CreateStartMenuShortcuts;
         StageDriverCheck.IsChecked = _options.StageDriverPackage;
         RemoveDataCheck.IsChecked = _options.RemoveUserDataOnUninstall;
         LaunchAppCheck.IsChecked = _options.LaunchAfterInstall;
@@ -72,6 +71,7 @@ public partial class MainWindow : Window
         bool live = (_options.ServiceMode ?? report.ExistingServiceMode) == ServiceStartupMode.Live;
         ModeSimRadio.IsChecked = !live;
         ModeLiveRadio.IsChecked = live;
+        ShortcutsCheck.IsChecked = _options.CreateStartMenuShortcuts ?? report.ExistingShortcuts;
         AutoStartCheck.IsChecked = _options.AutoStartTray ?? report.ExistingAutoStart;
 
         HeaderSubtitleText.Text = $"Independent Windows 11 LDAC & SBC A2DP audio suite · v{report.PackageVersion} (x64)";

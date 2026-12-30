@@ -141,6 +141,7 @@ public sealed class InstallEngine
             ExistingVersion = existing.Version,
             ExistingServiceMode = existingMode,
             ExistingAutoStart = !existing.Installed || WindowsIntegration.IsAutoStartEnabled(),
+            ExistingShortcuts = !existing.Installed || WindowsIntegration.HasStartMenuShortcuts(),
             DetectedA2dpSinks = totalSinks,
             MicrosoftInboxSinks = msSinks,
             CustomDriverSinks = customSinks,
@@ -249,6 +250,7 @@ public sealed class InstallEngine
             }
             ServiceStartupMode serviceMode = options.ServiceMode ?? previousMode;
             log($"Service mode: {serviceMode}.");
+            bool shortcuts = options.CreateStartMenuShortcuts ?? (owned.Count == 0 || WindowsIntegration.HasStartMenuShortcuts());
             bool autoStart = options.AutoStartTray ?? (owned.Count == 0 || WindowsIntegration.IsAutoStartEnabled());
 
             progress(20, "Extracting and verifying the entire package...");
@@ -366,11 +368,16 @@ public sealed class InstallEngine
                 }
 
                 undo.Push(WindowsIntegration.CaptureShellRegistration());
-                if (options.CreateStartMenuShortcuts)
+                if (shortcuts)
                 {
                     progress(84, "Creating Start Menu shortcuts...");
                     WindowsIntegration.CreateStartMenuShortcuts(installDir);
                     log("Created Start Menu shortcuts.");
+                }
+                else
+                {
+                    WindowsIntegration.RemoveStartMenuShortcuts();
+                    log("Start Menu shortcuts left out.");
                 }
 
                 WindowsIntegration.SetAutoStart(autoStart, installDir);

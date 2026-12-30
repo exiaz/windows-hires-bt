@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.2'
+$NewVersion = '0.1.3'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
 $dir = "$env:ProgramFiles\Windows Hi-res BT"
@@ -77,6 +77,8 @@ function Test-Healthy([string]$Label, [string]$Version, [string]$Mode = 'sim') {
     Check "$Label`: install manifest shows $Version" ($manifest -eq $Version) $manifest
     Check "$Label`: no staging folder remains" (-not (Get-ChildItem -LiteralPath $dir -Force -Filter '.whbt-*'))
 }
+
+function Get-ShortcutCount { @(Get-ChildItem -LiteralPath $menu -Filter *.lnk -ErrorAction SilentlyContinue).Count }
 
 function Test-Removed([string]$Label) {
     Check "$Label`: service is gone" ($null -eq (Get-Svc))
@@ -152,7 +154,7 @@ function Invoke-InstallPhase {
     Check 'Fresh install: service SID type is unrestricted' ("$(sc.exe qsidtype $service)" -match 'UNRESTRICTED')
     $failure = "$(sc.exe qfailure $service)" -replace '\s+', ' '
     Check 'Fresh install: SCM recovery is two restarts' ($failure -match 'RESTART -- Delay = 5000 .*RESTART -- Delay = 15000 ') $failure
-    Check 'Fresh install: four shortcuts' (@(Get-ChildItem -LiteralPath $menu -Filter *.lnk).Count -eq 4)
+    Check 'Fresh install: four shortcuts' ((Get-ShortcutCount) -eq 4)
     Check 'Fresh install: tray starts at sign-in' ((Get-ItemProperty $run).WindowsHiResBT -eq "`"$dir\WindowsHiResBt.exe`"")
     $quiet = (Get-ItemProperty $reg).QuietUninstallString
     Check 'Fresh install: quiet uninstall command' ($quiet -eq "`"$dir\Uninstall.exe`" /uninstall /quiet") $quiet
@@ -201,6 +203,17 @@ function Invoke-InstallPhase {
     Check 'Setup window does not select sign-in start' (-not (Get-WizardChoice 'AutoStartCheck' 'TogglePattern'))
     Invoke-Setup $NewSetup '/install /autostart=1' 0
     Check 'Sign-in start is on after /autostart=1' (& $autoStart)
+
+    Check 'Autostart changes and upgrades keep four shortcuts' ((Get-ShortcutCount) -eq 4)
+    Check 'Setup window selects shortcuts' (Get-WizardChoice 'ShortcutsCheck' 'TogglePattern')
+    Invoke-Setup $NewSetup '/install /shortcuts=0' 0
+    Check 'Start Menu folder is gone after /shortcuts=0' (-not (Test-Path -LiteralPath $menu))
+    Invoke-Setup $NewSetup '/install' 0
+    Check 'Upgrade without /shortcuts does not add shortcuts' (-not (Test-Path -LiteralPath $menu))
+    Check 'Shortcut changes keep sign-in start on' (& $autoStart)
+    Check 'Setup window does not select shortcuts' (-not (Get-WizardChoice 'ShortcutsCheck' 'TogglePattern'))
+    Invoke-Setup $NewSetup '/install /shortcuts=1' 0
+    Check 'Four shortcuts are back after /shortcuts=1' ((Get-ShortcutCount) -eq 4)
 }
 
 # The service accepts the stop request but does not finish it: its own worker threads (std::thread) do not end.
@@ -286,15 +299,15 @@ function Get-WizardChoice([string]$Control, [string]$Pattern) {
             param([string]$Id)
             $byProcess = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $setup.Id)
             $byId = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty, $Id)
-            foreach ($try in 1..60) {
+            foreach ($try in 1..300) {
                 $window = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $byProcess)
                 $item = if ($window) { $window.FindFirst('Descendants', $byId) }
                 if ($item -and $item.Current.IsEnabled) { return $item }
-                Start-Sleep -Milliseconds 500
+                Start-Sleep -Milliseconds 100
             }
             throw "Setup window has no $Id."
         }
-        Start-Sleep -Seconds 3 # Setup reads the existing installation after the window opens.
+        # Click at the first possible moment: Setup must have read the existing installation by then.
         (& $find 'PrimaryButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         $state = (& $find $Control).GetCurrentPattern(("Windows.Automation.$Pattern" -as [type])::Pattern).Current
         if ($Pattern -eq 'TogglePattern') { "$($state.ToggleState)" -eq 'On' } else { $state.IsSelected }
@@ -341,6 +354,7 @@ function Invoke-AfterBootPhase {
     Invoke-Setup $NewSetup '/install' 0
     Test-Healthy 'Reinstall before restart' $NewVersion
     Check 'Reinstall before restart: tray starts at sign-in' ([bool](Get-ItemProperty $run).WindowsHiResBT)
+    Check 'Reinstall before restart: four shortcuts' ((Get-ShortcutCount) -eq 4)
 }
 
 function Invoke-FinalPhase {
