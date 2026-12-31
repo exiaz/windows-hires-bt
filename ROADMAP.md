@@ -53,7 +53,7 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 
 ## M2 · Switcher (0.2.0)
 
-**1 Januari 2027 · Target dua klik belum tercapai.** Dari ikon tray perlu tiga tindakan untuk mengganti output, yaitu membuka flyout, menekan nama output, lalu memilih perangkat. Output, input, Calls, volume dan kedua mute sesuai hasil baca Windows. Uji headset Bluetooth masih terbuka.
+**1 Januari 2027 · Dua klik lewat menu klik kanan, lulus di mode demo.** Menu klik kanan tray sekarang memuat output yang tersambung di atas preset, dengan tanda centang di perangkat aktif. Klik kanan lalu pilih perangkat sudah cukup. Perubahan ini belum ada di Setup dan belum diuji dengan audio Windows. Lewat flyout tetap perlu tiga tindakan. Output, input, Calls, volume dan kedua mute sesuai hasil baca Windows. Uji headset Bluetooth masih terbuka.
 
 **Recovery di laptop utama, 0.1.11.** Satu restart Windows Audio dan satu siklus sleep/resume lulus. Tray tetap berjalan tanpa dibuka ulang. Home mengikuti perubahan perangkat dari aplikasi dan dari luar. Uji ulang `--live-audio` lulus 356/356 checks. Lihat [hasil recovery](P0_BASELINE.md).
 

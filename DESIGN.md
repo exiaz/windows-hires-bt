@@ -13,7 +13,7 @@ Mockup interaktif: [mockup/audio-control.html](mockup/audio-control.html). Diset
 
 ## Tray flyout
 
-Lebar tetap 382 px. Klik kiri membuka flyout. Klik kanan membuka menu preset, `Open settings` dan `Exit tray`. Menutup app tidak menghentikan audio.
+Lebar tetap 382 px. Klik kiri membuka flyout. Klik kanan membuka menu output yang tersambung, preset, `Open settings` dan `Exit tray`. Output dan preset yang aktif diberi tanda centang. Menutup app tidak menghentikan audio.
 
 ```text
 ≋ Windows Audio Control
@@ -113,7 +113,7 @@ Preset Discord, Zoom dan OBS menampilkan satu kartu petunjuk, misalnya `In Zoom,
 | Equalizer APO belum ada | `The equalizer needs Equalizer APO, a separate free program.` | Jelaskan syaratnya, lalu tautan ke situsnya |
 | EQ terlepas dari perangkat | `Equalizer is not active on this output.` | Tampilkan langkah memasangnya lagi |
 
-Notifikasi Windows hanya untuk preset yang diterapkan dari menu klik kanan lalu gagal, karena saat itu flyout tidak terlihat.
+Notifikasi Windows hanya untuk output atau preset yang dipilih dari menu klik kanan lalu gagal, karena saat itu flyout tidak terlihat.
 
 ### Codec di kartu output
 

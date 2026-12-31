@@ -39,7 +39,7 @@ static class AudioTests
         check(vm.Outputs[^1] is { Title: "Galaxy Buds3 FE", Connected: false, Detail: "Bluetooth · Not connected" }, "paired headset that is not connected");
 
         var speakers = vm.Outputs.First(o => o.Title == "Speakers");
-        await vm.Select(speakers);
+        check(await vm.Select(speakers) && await vm.Select(speakers), "the tray menu gets the result");
         check(vm.Output == speakers && speakers.IsCurrent && vm.Message == "Output: Speakers", "switch the output");
         check(vm.State.CallOutput == DemoAudio.Speakers && vm.Calls.Title == "Same as output", "calls follow the output");
         check(vm is { StripWord: "", StripText: "Built-in", CodecText: "Not used", StripLdac: false } && vm.Volume == 40, "no codec for a wired output");
@@ -51,7 +51,7 @@ static class AudioTests
         check(vm.State.CallOutput == DemoAudio.Monitor && vm.State.CallInput == vm.State.Input, "calls back to the same devices");
 
         audio.FailOn = DemoAudio.Cable;
-        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Cable));
+        check(!await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Cable)), "the tray menu gets a failure");
         check(vm.Message == "Windows did not switch the output. Still using Monitor." && vm.MessageActions.Count == 2, "refused output");
         await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Buds));
         check(vm.Message == "Galaxy Buds3 FE is not connected." && vm.Output.Title == "Monitor", "output that is not connected");

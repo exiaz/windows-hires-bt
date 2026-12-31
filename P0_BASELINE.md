@@ -286,6 +286,10 @@ Setelah uji, tidak ada playback atau capture aktif. Keenam default, volume, mute
 - Pemilik melakukan sleep/wake manual. Windows mencatat Kernel-Power 42 dan 107 serta Power-Troubleshooter 1. Tray dengan PID yang sama tetap responsif. Uji Home yang sama lulus setelah wake. Perubahan lewat proses Core Audio lain terlihat di Home dalam 115 dan 95 ms untuk output, 45 dan 48 ms untuk input.
 - Setelah kedua uji recovery, `--live-audio` lulus 356/356 checks termasuk 20 putaran per role. Keenam default, volume, mute, binding driver dan paket OEM sama dengan awal. Tidak ada codec add-on, service atau driver codec. Satu siklus per skenario, tanpa panggilan atau playback aktif saat restart dan sleep.
 
+### M2 · Ganti output dari menu klik kanan tray (1 Januari 2027)
+
+Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi audio Windows tidak berubah. Callback klik kanan dikirim ke jendela tray, lalu item menu dipilih lewat UI Automation. EDIFIER WH950NB → Speakers → EDIFIER WH950NB berhasil dan menu yang dibuka ulang menampilkan perangkat aktif yang benar. Tanda centang diperiksa dari screenshot. Offline 192/192 checks. Klik mouse asli, notifikasi saat gagal dan perangkat fisik belum diuji.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

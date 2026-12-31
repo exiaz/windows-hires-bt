@@ -340,15 +340,16 @@ public sealed class AudioViewModel : Observable
 
     // ---- Devices and volume ----
 
-    public async Task Select(DeviceItem item)
+    public async Task<bool> Select(DeviceItem item)
     {
         string kind = item.IsInput ? "input" : "output";
         var before = item.IsInput ? Input : Output;
-        if (item.Id == before.Id || IsBusy) return;
+        if (item.Id == before.Id) return true;
+        if (IsBusy) return false;
         if (!item.Connected)
         {
             Say($"{item.Title} is not connected.", result: $"The {kind} is not connected");
-            return;
+            return false;
         }
         bool follow = item.IsInput ? CallsFollowInput : CallsFollowOutput;
         _switching = item;
@@ -369,6 +370,7 @@ public sealed class AudioViewModel : Observable
         else if (item.IsInput && MicLowersQuality(item))
             Say("Using this headset's mic lowers music quality until the mic is closed.", result: "Input switched to the headset microphone");
         else Say($"{(item.IsInput ? "Input" : "Output")}: {item.Title}", result: $"The {kind} switched");
+        return main && calls;
     }
 
     public bool MicLowersQuality(DeviceItem input) =>

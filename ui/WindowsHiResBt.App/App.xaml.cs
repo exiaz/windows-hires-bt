@@ -251,6 +251,8 @@ public partial class App : Application
             if (_audio is not null)
             {
                 _icons.Observe(_audio);
+                foreach (var output in _audio.Outputs.Where(o => o.Connected)) menu.Items.Add(OutputEntry(_audio, output));
+                if (menu.Items.Count > 0) menu.Items.Add(new Separator());
                 foreach (var preset in _audio.Presets) menu.Items.Add(PresetEntry(_audio, preset));
                 if (_audio.Presets.Count > 0) menu.Items.Add(new Separator());
             }
@@ -280,19 +282,25 @@ public partial class App : Application
         });
     }
 
-    private MenuItem PresetEntry(AudioViewModel audio, PresetItem preset)
+    private MenuItem OutputEntry(AudioViewModel audio, DeviceItem output) =>
+        Entry(audio, output, output.Title, output.Spoken, output.IsCurrent, "Thumb", () => audio.Select(output));
+
+    private MenuItem PresetEntry(AudioViewModel audio, PresetItem preset) =>
+        Entry(audio, preset, preset.Name, preset.Spoken, preset.IsApplied, "PresetIcon", () => audio.Apply(preset));
+
+    private MenuItem Entry(AudioViewModel audio, object item, string name, string spoken, bool isChecked, string icon, Func<Task<bool>> run)
     {
         var entry = new MenuItem
         {
-            Header = new TextBlock { Text = preset.Name }, // A plain text would use "_" as an access key.
-            IsChecked = preset.IsApplied,
-            Icon = new ContentControl { Content = preset, ContentTemplate = (DataTemplate)Resources["PresetIcon"], Width = 16, Height = 16, Focusable = false },
+            Header = new TextBlock { Text = name }, // A plain text would use "_" as an access key.
+            InputGestureText = isChecked ? "✓" : "", // The Fluent menu does not draw IsChecked next to an icon.
+            Icon = new ContentControl { Content = item, ContentTemplate = (DataTemplate)Resources[icon], Width = 16, Height = 16, Focusable = false },
         };
-        AutomationProperties.SetName(entry, preset.Spoken);
+        AutomationProperties.SetName(entry, spoken);
         entry.Click += async (_, _) =>
         {
             // No window shows the result here, so a failure needs a notification.
-            if (!await audio.Apply(preset)) _tray?.ShowNotification(preset.Name, audio.Message);
+            if (!await run()) _tray?.ShowNotification(name, audio.Message);
         };
         return entry;
     }
