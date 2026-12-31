@@ -53,7 +53,7 @@ internal sealed class TrayIconHost : IDisposable
         };
         _messageWindow = new HwndSource(p);
         _messageWindow.AddHook(WndProc);
-        _iconHandle = CreateHeadphoneIcon(streaming: false);
+        _iconHandle = CreateWaveIcon(streaming: false);
         AddIcon();
     }
 
@@ -67,7 +67,7 @@ internal sealed class TrayIconHost : IDisposable
         if (_shown == next) return;
         _shown = next;
 
-        IntPtr nextIcon = CreateHeadphoneIcon(streaming);
+        IntPtr nextIcon = CreateWaveIcon(streaming);
         if (nextIcon != IntPtr.Zero)
         {
             IntPtr old = _iconHandle;
@@ -130,6 +130,8 @@ internal sealed class TrayIconHost : IDisposable
         double anchorBottom = anchorPx.Bottom / scale;
         const double margin = 12.0;
 
+        flyout.MaxHeight = Math.Max(120, workBottom - workTop - 2 * margin);
+        flyout.MaxWidth = Math.Max(160, workRight - workLeft - 2 * margin);
         double left = anchorCenterX - (widthDip * 0.5);
         left = Math.Clamp(left, workLeft + margin, Math.Max(workLeft + margin, workRight - widthDip - margin));
 
@@ -230,50 +232,30 @@ internal sealed class TrayIconHost : IDisposable
         return 1.0;
     }
 
-    // Draws a clean 32x32 32-bit ARGB headphone glyph so the tray icon stays crisp at all DPIs.
-    private static IntPtr CreateHeadphoneIcon(bool streaming)
+    // Draws a clean 32x32 32-bit ARGB waveform so the tray icon stays crisp at all DPIs.
+    private static IntPtr CreateWaveIcon(bool streaming)
     {
         const int size = 32;
         uint[] pixels = new uint[size * size];
         bool darkTaskbar = FluentWindowHelper.IsTaskbarDark();
         uint fg = darkTaskbar ? 0xFFFFFFFFu : 0xFF1A1A1Au;
-        uint badge = streaming ? 0xFF0078D4u : 0xFF6B7280u; // Accent cue paired with glyph weight
+        uint badge = streaming ? (darkTaskbar ? 0xFF76F5D3u : 0xFF007967u) : 0xFF6B7280u; // Accent cue paired with glyph weight
 
         void Put(int x, int y, uint color)
         {
             if ((uint)x < size && (uint)y < size) pixels[y * size + x] = color;
         }
 
-        // Headband arch
-        for (int y = 4; y < 22; y++)
+        int[] heights = streaming ? [8, 17, 26, 13, 20, 8] : [6, 12, 18, 10, 14, 6];
+        for (int bar = 0; bar < heights.Length; bar++)
         {
-            for (int x = 3; x < 29; x++)
-            {
-                double dx = x - 15.5;
-                double dy = y - 16.5;
-                double dist = Math.Sqrt(dx * dx + dy * dy);
-                if (y <= 18 && dist >= 9.0 && dist <= 12.2)
-                {
-                    Put(x, y, fg);
-                }
-            }
+            int top = (30 - heights[bar]) / 2;
+            for (int y = top; y < top + heights[bar]; y++)
+                for (int x = 1 + bar * 5; x < 4 + bar * 5; x++) Put(x, y, fg);
         }
-        // Left & right ear cups
-        for (int y = 16; y <= 26; y++)
-        {
-            for (int x = 4; x <= 9; x++) Put(x, y, fg);
-            for (int x = 22; x <= 27; x++) Put(x, y, fg);
-        }
-        // Center Hi-Res dot / streaming indicator
-        for (int y = 21; y <= 27; y++)
-        {
-            for (int x = 13; x <= 18; x++)
-            {
-                double dx = x - 15.5;
-                double dy = y - 24.0;
-                if (dx * dx + dy * dy <= 7.5) Put(x, y, badge);
-            }
-        }
+        for (int y = 21; y < 31; y++)
+            for (int x = 21; x < 31; x++)
+                if ((x - 26) * (x - 26) + (y - 26) * (y - 26) <= 16) Put(x, y, badge);
 
         var bmi = new BITMAPV5HEADER
         {

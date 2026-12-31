@@ -83,6 +83,32 @@ internal static class FluentWindowHelper
         return false;
     }
 
+    public static void UpdatePalette(ResourceDictionary resources)
+    {
+        bool dark = IsDarkModeEnabled(), contrast = SystemParameters.HighContrast;
+        bool clear = IsTransparencyEnabled();
+        void Paint(string key, Color fallback, string night, string day, string? end = null)
+        {
+            Color first = (Color)ColorConverter.ConvertFromString(dark ? night : day);
+            Brush brush = contrast ? new SolidColorBrush(fallback) :
+                end is null ? new SolidColorBrush(first) :
+                new LinearGradientBrush(first, (Color)ColorConverter.ConvertFromString(dark ? end : "#CEDFF8"), 45);
+            brush.Freeze();
+            resources[key] = brush;
+        }
+        Paint("Surface", SystemColors.WindowColor, clear ? "#CD253E68" : "#304973", "#EFF6FF", clear ? "#DE101A32" : "#101A32");
+        Paint("Hero", SystemColors.WindowColor, "#365A92", "#DFEEFF", "#668BCE");
+        Paint("Ink", SystemColors.WindowTextColor, "#F6FAFF", "#102746");
+        Paint("SelectedInk", SystemColors.HighlightTextColor, "#FFFFFF", "#102746");
+        Paint("Sub", SystemColors.WindowTextColor, "#D2E2FF", "#294568");
+        Paint("Rim", SystemColors.WindowTextColor, "#56E1EFFF", "#555273A1");
+        Paint("Frost", SystemColors.WindowColor, "#16D0E5FF", "#80FFFFFF");
+        Paint("Active", SystemColors.HighlightColor, "#406699", "#ACCFFA");
+        Paint("Ice", SystemColors.WindowTextColor, "#B4E2FF", "#145DA0");
+        Paint("Mint", SystemColors.WindowTextColor, "#91F9E0", "#055349");
+        Paint("Pill", SystemColors.WindowColor, "#BA12364C", "#AEF9E8");
+    }
+
     public static void ApplyWindows11Chrome(Window window, bool transientAcrylic)
     {
         var hwnd = new WindowInteropHelper(window).Handle;

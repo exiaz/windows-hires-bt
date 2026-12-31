@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -11,6 +12,9 @@ namespace WindowsHiResBt.App;
 
 public partial class App : Application
 {
+    public DevicePictures Pictures { get; } = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsHiResBt", "Pictures"));
+    private bool _loadedGlass;
     private TrayIconHost? _tray;
     private MainViewModel? _vm;
     private DemoServiceBackend? _demoBackend;
@@ -82,6 +86,7 @@ public partial class App : Application
 
         _vm = new MainViewModel(backend);
         _vm.ToastRequested += OnToastRequested;
+        _vm.PropertyChanged += (_, _) => SyncPictures();
         _vm.Refresh();
 
         _tray = new TrayIconHost();
@@ -91,12 +96,13 @@ public partial class App : Application
 
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
-        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _pollTimer.Tick += async (_, _) =>
         {
             if (_vm is null) return;
-            if (_demoBackend is not null) _vm.Refresh();
-            else await _vm.RefreshAsync();
+            // Demo mutations already refresh synchronously in their handlers.
+            if (_demoBackend is null) await _vm.RefreshAsync();
+            SyncPictures();
             SyncTrayIcon();
         };
         _pollTimer.Start();
@@ -115,6 +121,7 @@ public partial class App : Application
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _pollTimer?.Stop();
+        Pictures.Stop();
         _tray?.Dispose();
         // Exiting tray intentionally leaves WindowsHiResBtSvc running (DESIGN.md).
         base.OnExit(e);
@@ -125,18 +132,40 @@ public partial class App : Application
         Dispatcher.Invoke(() =>
         {
             SyncTrayIcon();
+            if (_loadedGlass) FluentWindowHelper.UpdatePalette(Resources);
             if (_flyout is { IsVisible: true }) FluentWindowHelper.ApplyWindows11Chrome(_flyout, transientAcrylic: true);
             if (_settings is { IsVisible: true }) FluentWindowHelper.ApplyWindows11Chrome(_settings, transientAcrylic: false);
         });
     }
 
+    private void PrepareWindow()
+    {
+        if (!_loadedGlass)
+        {
+            #pragma warning disable WPF0001 // Load Fluent resources only when the user opens UI.
+            ThemeMode = ThemeMode.System;
+            #pragma warning restore WPF0001
+            FluentWindowHelper.UpdatePalette(Resources);
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/WindowsHiResBt;component/Glass.xaml", UriKind.Relative) });
+            _loadedGlass = true;
+        }
+    }
+
+    private void SyncPictures()
+    {
+        if (_vm is null) return;
+        bool visible = _settings is { IsVisible: true, WindowState: not WindowState.Minimized } ||
+                       _flyout is { IsVisible: true };
+        Pictures.Observe(_vm, visible);
+        if (_pollTimer is null) return;
+        var interval = TimeSpan.FromMilliseconds(visible ? 500 : 2000);
+        if (_pollTimer.Interval != interval) _pollTimer.Interval = interval;
+    }
+
     private void SyncTrayIcon()
     {
         if (_tray is null || _vm is null) return;
-        bool streaming = _vm.ServiceAvailable &&
-                         _vm.CurrentSnapshot?.State == ConnectionState.Streaming &&
-                         _vm.CurrentSnapshot.ActiveCodec != A2dpCodec.None;
-        _tray.UpdateStatus(_vm.TrayTooltip, streaming);
+        _tray.UpdateStatus(_vm.TrayTooltip, _vm.HasLiveMetrics);
     }
 
     private void OnToastRequested(UiToastEvent toast)
@@ -165,6 +194,7 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
+            PrepareWindow();
             var menu = new ContextMenu();
             var openSettings = new MenuItem { Header = "Open settings" };
             openSettings.Click += (_, _) => ShowSettings();
@@ -201,12 +231,17 @@ public partial class App : Application
     public void ShowFlyout()
     {
         if (_vm is null || _tray is null) return;
+        PrepareWindow();
         _priorForeground = FluentWindowHelper.CaptureForegroundWindow();
 
         if (_flyout is null)
         {
             _flyout = new TrayFlyoutWindow(_vm, ShowSettings, () => DismissFlyout(restoreFocus: true));
-            _flyout.IsVisibleChanged += (_, _) => _flyoutToggledAt = Environment.TickCount64;
+            _flyout.IsVisibleChanged += (_, _) => { _flyoutToggledAt = Environment.TickCount64; SyncPictures(); };
+            _flyout.SizeChanged += (_, _) =>
+            {
+                if (_flyout.IsVisible) _tray.PositionFlyoutWindow(_flyout, _flyout.ActualWidth, _flyout.ActualHeight);
+            };
         }
 
         _flyout.UpdateLayout();
@@ -234,6 +269,13 @@ public partial class App : Application
         }
     }
 
+    public void OpenDetails(bool picture)
+    {
+        ShowSettings();
+        if (picture) _settings?.OpenPicture();
+        else _settings?.Navigate("Codec");
+    }
+
     public void ShowSettings()
     {
         if (_vm is null) return;
@@ -241,8 +283,11 @@ public partial class App : Application
 
         if (_settings is null)
         {
+            PrepareWindow();
             _settings = new SettingsWindow(_vm, _demoBackend);
-            _settings.Closed += (_, _) => _settings = null;
+            _settings.Closed += (_, _) => { _settings = null; SyncPictures(); };
+            _settings.StateChanged += (_, _) => SyncPictures();
+            _settings.IsVisibleChanged += (_, _) => SyncPictures();
             _settings.Show();
             FluentWindowHelper.ApplyWindows11Chrome(_settings, transientAcrylic: false);
         }

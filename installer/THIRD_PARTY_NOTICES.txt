@@ -42,3 +42,23 @@ bthecho sample.
 Windows Hi-res BT is available under the MIT License.
 Copyright (c) 2026 exiaz. The full text is in the LICENSE file of the source
 repository.
+
+4. Device pictures and codec marks
+----------------------------------
+The MIT license for the source code does not cover the product photos or
+trademarks. Check usage rights before distributing builds that include them.
+
+EDIFIER WH950NB (Ivory and Black)
+https://www.edifier.com/p/over-ear-on-ear-headphones/wh950nb
+Samsung Galaxy Buds3 FE
+https://www.samsung.com/id/audio-sound/galaxy-buds/galaxy-buds3-fe-black-sm-r420nzkaxse/
+Sony LDAC
+https://www.sony.co.jp/en/Products/LDAC/
+Japan Audio Society Hi-Res Audio Wireless
+https://www.jas-audio.or.jp/english/hi-res-logo-en
+Qualcomm aptX HD (preview only)
+https://aptx.com/aptx-hd
+
+The logos identify codecs and capabilities. They do not indicate certification
+of this application. For the author and license of a picture retrieved from
+Wikimedia Commons, open Device picture and select Image source.

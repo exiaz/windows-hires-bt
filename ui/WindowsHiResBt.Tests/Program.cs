@@ -26,6 +26,8 @@ void TestDesignStatesAndNotifications()
     // Streaming LDAC (initial connect -> 0 notifications).
     demo.ApplyScenario(DemoScenario.StreamingLdac);
     Check(vm.Refresh(), "initial refresh");
+    Check(vm.HasLiveMetrics && vm.LiveLdac && !vm.LiveHiRes, "LDAC at 48 kHz does not claim Hi-Res");
+    Check(vm.Bitrate == "660" && vm.SampleRate == "48" && vm.Buffer == "40", "device and tray metric cards");
     Check(vm.PrimaryStatusLine == "Streaming · LDAC", "streaming LDAC label");
     Check(vm.SecondaryMetricsLine == "48 kHz · 660 kbps target · Auto", "streaming LDAC metrics");
     Check(vm.CanControlProfile && vm.CanEditCodecPrefs && vm.IsCustomDriverBound, "custom driver controls enabled");
@@ -41,6 +43,7 @@ void TestDesignStatesAndNotifications()
     demo.ApplyScenario(DemoScenario.FallbackLdacToSbc);
     Check(vm.Refresh(), "fallback refresh");
     Check(vm.PrimaryStatusLine == "Streaming · SBC", "fallback active codec");
+    Check(!vm.LiveLdac && !vm.LiveHiRes && vm.CodecLabel.StartsWith("SBC"), "SBC removes both LDAC badges");
     Check(vm.ShowFallbackBanner && vm.FallbackReasonText.Contains("LDAC"), "fallback reason shown");
     Check(toasts.Count == 1, "exactly 1 notification on confirmed codec switch");
     Check(toasts[0].Title == "EDIFIER WH950NB switched from LDAC to SBC", "exact notification title");
@@ -77,6 +80,7 @@ void TestDesignStatesAndNotifications()
     demo.ApplyScenario(DemoScenario.HfpCallActive);
     Check(vm.Refresh(), "HFP refresh");
     Check(vm.PrimaryStatusLine == "Hands-free audio active", "HFP label");
+    Check(!vm.HasLiveMetrics && vm.Buffer == "—", "no stereo buffer during a call");
     Check(vm.ShowHfpBanner && vm.SecondaryMetricsLine.Contains("call ends"), "HFP explanation");
 
     // Empty state -> clears previous session metrics.
@@ -91,12 +95,14 @@ void TestDesignStatesAndNotifications()
     Check(!vm.Refresh(), "service offline returns false");
     Check(!vm.ServiceAvailable && vm.CurrentSnapshot is null, "stale snapshot cleared on offline");
     Check(vm.PrimaryStatusLine == "Audio service unavailable", "service unavailable label");
+    Check(vm.Bitrate == "—" && vm.SampleRate == "—" && !vm.LiveLdac, "offline clears metrics and logos");
     Check(!vm.ShowPrimaryStatus && !vm.ShowSimulationBanner, "offline text is not repeated");
 
     // Fast device switching cancels dirty edits and preserves per-device preferences!
     demo.ApplyScenario(DemoScenario.StreamingLdac);
     Check(vm.Refresh(), "restore streaming");
     Check(vm.SetProfileImmediate(ListeningProfile.LowLatency), "immediate profile switch");
+    Check(vm.Buffer == "20", "low latency buffer");
     Check(vm.IsLowLatencySelected, "WH950NB is LowLatency");
     vm.DraftCodec = CodecChoice.SbcDualChannel;
     Check(vm.HasUnsavedChanges, "draft marked dirty");
@@ -124,6 +130,16 @@ async Task TestBackgroundRefresh()
     demo.ApplyScenario(DemoScenario.StreamingLdac);
     vm.Refresh();
     Check(vm.ShowSimulationBanner && vm.ShowPrimaryStatus, "simulated session is labelled");
+    int repaints = 0;
+    vm.PropertyChanged += (_, _) => repaints++;
+    await vm.RefreshAsync();
+    Check(repaints == 0, "an unchanged poll does not refresh all WPF bindings");
+    gated.HighResolution = true;
+    await vm.RefreshAsync();
+    Check(vm.LiveHiRes && vm.SampleRate == "96" && vm.Bitrate == "990", "Hi-Res badge for matching source and encoder");
+    gated.HighResolution = false;
+    await vm.RefreshAsync();
+    Check(!vm.LiveHiRes, "remove Hi-Res when the rate falls");
 
     demo.ApplyScenario(DemoScenario.FallbackLdacToSbc);
     gated.HoldNextPoll();
@@ -262,6 +278,19 @@ void TestLiveCppIpcInterop(string svcExePath)
     }
 }
 
+void TestPictureQueries()
+{
+    Check(PictureSearch.Model("Headphones (EDIFIER WH950NB)") == "WH950NB", "bundled headset");
+    Check(PictureSearch.Model("Galaxy Buds3 FE (A11B)") == "Galaxy Buds3 FE", "bundled earbuds");
+    Check(PictureSearch.Model("Eli's AirPods Pro") == "AirPods Pro", "omit owner");
+    Check(PictureSearch.Model("WH-1000XM5 01:02:03:04:05:06") == "Sony WH-1000XM5", "omit address");
+    Check(PictureSearch.Model("Home office speakers") is null, "do not send arbitrary display names");
+    Check(PictureSearch.Model("USB\\VID_1234&PID_5555") is null, "do not send hardware IDs");
+    Check(PictureSearch.Model("Galaxy Buds3 FE2") is null, "do not match a different generation");
+    Check(PictureSearch.Model("JBL Tune 510BT") == "JBL Tune 510BT", "model number");
+}
+
+TestPictureQueries();
 TestDesignStatesAndNotifications();
 await TestBackgroundRefresh();
 TestUnreachableService();
@@ -280,6 +309,7 @@ sealed class GatedBackend(DemoServiceBackend inner) : IServiceBackend
     private int _hold;
     public ManualResetEventSlim PollRead { get; } = new();
     public ManualResetEventSlim Release { get; } = new();
+    public bool HighResolution { get; set; }
     public bool RestartedService { get; set; }
     public void HoldNextPoll() => _hold = 1;
 
@@ -291,6 +321,8 @@ sealed class GatedBackend(DemoServiceBackend inner) : IServiceBackend
             PollRead.Set();
             Release.Wait(5000);
         }
+        if (HighResolution && status is not null)
+            status = status with { SampleRate = 96000, SourceSampleRate = 96000, TargetBitrateKbps = 990 };
         if (RestartedService && status is not null) status = status with { SnapshotSeq = 0, UptimeMs = 0 };
         return ok;
     }

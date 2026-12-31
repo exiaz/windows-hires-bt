@@ -15,7 +15,8 @@ public partial class SettingsWindow : Window
     private readonly MainViewModel _vm;
     private readonly DemoServiceBackend? _demoBackend;
     private bool _syncingControls;
-    private bool _showingNarrowDetail = true;
+    private string _page = "Home";
+    private static DevicePictures Pictures => ((App)Application.Current).Pictures;
     private string _announcedFeedback = string.Empty;
 
     public SettingsWindow(MainViewModel vm, DemoServiceBackend? demoBackend)
@@ -24,15 +25,19 @@ public partial class SettingsWindow : Window
         _vm = vm;
         _demoBackend = demoBackend;
         DataContext = _vm;
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        AutoPictures.IsChecked = Pictures.Enabled;
         Height = Math.Min(Height, SystemParameters.WorkArea.Height); // 1920x1080 at 150% has 672 DIP.
         VersionText.Text = $"Windows Hi-res BT {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         _vm.PropertyChanged += OnViewModelChanged;
 
         if (_demoBackend is not null)
         {
-            DemoBar.Visibility = Visibility.Visible;
+            DemoScenarioCombo.Visibility = Visibility.Visible;
             DemoScenarioCombo.ItemsSource = Enum.GetValues<DemoScenario>();
+            _syncingControls = true;
             DemoScenarioCombo.SelectedIndex = 0;
+            _syncingControls = false;
         }
 
         SyncControlsFromViewModel();
@@ -47,60 +52,98 @@ public partial class SettingsWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && ActualWidth < NarrowBreakpoint && _showingNarrowDetail)
+        if (e.Key == Key.Escape && _page != "Home")
         {
-            _showingNarrowDetail = false;
-            UpdateResponsiveLayout();
+            Navigate("Home");
+            DevicePickerButton.Focus();
             e.Handled = true;
         }
     }
 
-    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnMinimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void OnMaximize(object sender, RoutedEventArgs e)
     {
-        UpdateResponsiveLayout();
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
     }
+    private void OnClose(object sender, RoutedEventArgs e) => Close();
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e) => UpdateResponsiveLayout();
 
     private void UpdateResponsiveLayout()
     {
         bool narrow = ActualWidth > 0 && ActualWidth < NarrowBreakpoint;
-        if (!narrow)
-        {
-            ListColumn.Width = new GridLength(252);
-            DetailColumn.Width = new GridLength(1, GridUnitType.Star);
-            DeviceListPane.Visibility = Visibility.Visible;
-            DetailPane.Visibility = Visibility.Visible;
-            BackButton.Visibility = Visibility.Collapsed;
-            return;
-        }
+        AppTitle.Visibility = narrow && _demoBackend != null ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var graph in new[] { Graph1, Graph2, Graph3 })
+            graph.Opacity = ActualWidth < 800 ? 0 : .85;
+        Rail.Width = new GridLength(narrow ? 57 : 82);
+        CodecCards.Columns = narrow ? 2 : 4;
+        RateOptions.Columns = QualityOptions.Columns = narrow ? 2 : 4;
+        ProductName.FontSize = narrow ? 22 : 32;
+        foreach (Border metric in Metrics.Children)
+            metric.Padding = narrow ? new Thickness(6, 10, 6, 10) : new Thickness(18, 15, 18, 15);
+        Grid.SetColumn(ProfileButtons, narrow ? 0 : 1);
+        Grid.SetColumnSpan(ProfileButtons, narrow ? 2 : 1);
+        ProfileTitle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+    }
 
-        if (_showingNarrowDetail)
+    private void OnNavigate(object sender, RoutedEventArgs e)
+    {
+        string page = (string)((RadioButton)sender).Tag;
+        if (IsLoaded && page != _page) Navigate(page);
+    }
+    private void OnDevices(object sender, RoutedEventArgs e)
+    {
+        Navigate("Devices");
+        DevicesListBox.Focus();
+    }
+
+    public void Navigate(string page)
+    {
+        _page = page;
+        HomeNav.IsChecked = page == "Home";
+        SettingsNav.IsChecked = page == "Settings";
+        DiagnosticsNav.IsChecked = page == "Diagnostics";
+        CodecNav.IsChecked = page == "Codec";
+        if (page == "Codec" && AptLogo.Source is null)
+            AptLogo.Source = (System.Windows.Media.ImageSource)Application.LoadComponent(new Uri("/WindowsHiResBt;component/Assets/AptX.xaml", UriKind.Relative));
+        UpdatePages();
+        Body.ScrollToTop();
+    }
+
+    private void UpdatePages()
+    {
+        HomePage.Visibility = _page == "Home" && _vm.HasDevices ? Visibility.Visible : Visibility.Collapsed;
+        DevicesPage.Visibility = _page == "Devices" ? Visibility.Visible : Visibility.Collapsed;
+        CodecPage.Visibility = _page == "Codec" && _vm.HasDevices ? Visibility.Visible : Visibility.Collapsed;
+        DiagnosticsPage.Visibility = _page == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = _page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnAutoPictures(object sender, RoutedEventArgs e)
+    {
+        try
         {
-            ListColumn.Width = new GridLength(0);
-            DetailColumn.Width = new GridLength(1, GridUnitType.Star);
-            DeviceListPane.Visibility = Visibility.Collapsed;
-            DetailPane.Visibility = Visibility.Visible;
-            BackButton.Visibility = Visibility.Visible;
+            Pictures.SetEnabled(AutoPictures.IsChecked == true);
+            Pictures.Observe(_vm, true);
         }
-        else
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ListColumn.Width = new GridLength(1, GridUnitType.Star);
-            DetailColumn.Width = new GridLength(0);
-            DeviceListPane.Visibility = Visibility.Visible;
-            DetailPane.Visibility = Visibility.Collapsed;
-            BackButton.Visibility = Visibility.Collapsed;
+            AutoPictures.IsChecked = Pictures.Enabled;
+            MessageBox.Show(this, "Cannot save the picture preference.", "Device picture");
         }
     }
 
-    private void OnBackToListClick(object sender, RoutedEventArgs e)
+    private void OnPicture(object sender, RoutedEventArgs e) => OpenPicture();
+    public void OpenPicture()
     {
-        _showingNarrowDetail = false;
-        UpdateResponsiveLayout();
-        DevicesListBox.Focus();
+        if (_vm.HasDevices) new PictureWindow(_vm, Pictures) { Owner = this }.ShowDialog();
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        SyncControlsFromViewModel();
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName is nameof(MainViewModel.DraftCodec)
+            or nameof(MainViewModel.DraftAbrEnabled) or nameof(MainViewModel.DraftSampleRate) or nameof(MainViewModel.DraftLdacQuality))
+            SyncControlsFromViewModel();
         if (_vm.ActionFeedback == _announcedFeedback) return; // Each poll also comes here.
         _announcedFeedback = _vm.ActionFeedback;
         if (_announcedFeedback.Length > 0) FluentWindowHelper.AnnounceLiveRegion(ActionFeedbackText);
@@ -117,34 +160,29 @@ public partial class SettingsWindow : Window
                 DevicesListBox.SelectedItem = sel;
             }
 
-            SelectComboByTag(CodecCombo, _vm.DraftCodec.ToString());
-            SelectComboByTag(SampleRateCombo, _vm.DraftSampleRate.ToString());
-            SelectComboByTag(LdacQualityCombo, _vm.DraftLdacQuality.ToString());
-
-            // Disable 88.2 / 96 kHz choices when SBC is drafted.
-            foreach (ComboBoxItem item in SampleRateCombo.Items)
+            UpdatePages();
+            LdacOption.IsChecked = _vm.DraftCodec == CodecChoice.Ldac;
+            SbcOption.IsChecked = _vm.DraftCodec == CodecChoice.Sbc;
+            SbcDualChannelOption.IsChecked = _vm.DraftCodec == CodecChoice.SbcDualChannel;
+            foreach (RadioButton rate in RateOptions.Children)
+                rate.IsChecked = (string)rate.Tag == _vm.DraftSampleRate.ToString();
+            bool family441 = _vm.DraftSampleRate is 44100 or 88200;
+            foreach (RadioButton quality in QualityOptions.Children)
             {
-                if (uint.TryParse(item.Tag?.ToString(), out uint rate))
+                string tag = (string)quality.Tag;
+                quality.IsChecked = tag == (_vm.DraftAbrEnabled ? "Auto" : _vm.DraftLdacQuality.ToString());
+                quality.Content = tag switch
                 {
-                    item.IsEnabled = _vm.DraftCodec == CodecChoice.Ldac || rate <= 48000;
-                }
+                    "Mq" => family441 ? "303 kbps" : "330 kbps",
+                    "Sq" => family441 ? "606 kbps" : "660 kbps",
+                    "Hq" => family441 ? "909 kbps" : "990 kbps",
+                    _ => "Auto"
+                };
             }
         }
         finally
         {
             _syncingControls = false;
-        }
-    }
-
-    private static void SelectComboByTag(ComboBox combo, string tag)
-    {
-        foreach (ComboBoxItem item in combo.Items)
-        {
-            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
-            {
-                combo.SelectedItem = item;
-                return;
-            }
         }
     }
 
@@ -154,17 +192,22 @@ public partial class SettingsWindow : Window
         if (DevicesListBox.SelectedItem is DeviceEntry dev)
         {
             _vm.SelectDevice(dev.DeviceKey);
-            if (ActualWidth < NarrowBreakpoint)
-            {
-                _showingNarrowDetail = true;
-                UpdateResponsiveLayout();
-            }
+            if (Mouse.LeftButton == MouseButtonState.Pressed) Navigate("Home");
         }
+    }
+
+    private void OnDeviceDoubleClick(object sender, MouseButtonEventArgs e) => Navigate("Home");
+    private void OnDeviceKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        Navigate("Home");
+        DevicePickerButton.Focus();
+        e.Handled = true;
     }
 
     private void OnDemoScenarioChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_demoBackend is not null && DemoScenarioCombo.SelectedItem is DemoScenario sc)
+        if (!_syncingControls && _demoBackend is not null && DemoScenarioCombo.SelectedItem is DemoScenario sc)
         {
             _demoBackend.ApplyScenario(sc);
             _vm.Refresh();
@@ -172,38 +215,35 @@ public partial class SettingsWindow : Window
     }
 
     private void OnRetryClick(object sender, RoutedEventArgs e) => _ = _vm.RefreshAsync();
-    private void OnProfileHighQualityClick(object sender, RoutedEventArgs e) => _vm.SetProfileImmediate(ListeningProfile.HighQuality);
-    private void OnProfileLowLatencyClick(object sender, RoutedEventArgs e) => _vm.SetProfileImmediate(ListeningProfile.LowLatency);
+    private void OnProfileHighQualityClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.IsLowLatencySelected) _vm.SetProfileImmediate(ListeningProfile.HighQuality);
+    }
 
-    private void OnCodecComboChanged(object sender, SelectionChangedEventArgs e)
+    private void OnProfileLowLatencyClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.IsHighQualitySelected) _vm.SetProfileImmediate(ListeningProfile.LowLatency);
+    }
+
+    private void OnCodecSelected(object sender, RoutedEventArgs e)
     {
         if (_syncingControls) return;
-        if (CodecCombo.SelectedItem is ComboBoxItem item &&
-            Enum.TryParse<CodecChoice>(item.Tag?.ToString(), out var choice))
-        {
+        if (sender is RadioButton item && Enum.TryParse<CodecChoice>(item.Tag?.ToString(), out var choice))
             _vm.DraftCodec = choice;
-            SyncControlsFromViewModel();
-        }
     }
 
-    private void OnSampleRateComboChanged(object sender, SelectionChangedEventArgs e)
+    private void OnRate(object sender, RoutedEventArgs e)
     {
         if (_syncingControls) return;
-        if (SampleRateCombo.SelectedItem is ComboBoxItem item &&
-            uint.TryParse(item.Tag?.ToString(), out uint rate))
-        {
-            _vm.DraftSampleRate = rate;
-        }
+        if (uint.TryParse((string)((RadioButton)sender).Tag, out uint rate)) _vm.DraftSampleRate = rate;
     }
 
-    private void OnLdacQualityComboChanged(object sender, SelectionChangedEventArgs e)
+    private void OnQuality(object sender, RoutedEventArgs e)
     {
         if (_syncingControls) return;
-        if (LdacQualityCombo.SelectedItem is ComboBoxItem item &&
-            Enum.TryParse<LdacQualityMode>(item.Tag?.ToString(), out var q))
-        {
-            _vm.DraftLdacQuality = q;
-        }
+        string tag = (string)((RadioButton)sender).Tag;
+        _vm.DraftAbrEnabled = tag == "Auto";
+        if (Enum.TryParse<LdacQualityMode>(tag, out var quality)) _vm.DraftLdacQuality = quality;
     }
 
     private void OnApplyCodecClick(object sender, RoutedEventArgs e)
@@ -214,13 +254,14 @@ public partial class SettingsWindow : Window
 
     private void OnReconnectNowClick(object sender, RoutedEventArgs e)
     {
+        string key = _vm.SelectedDeviceKey;
         var result = MessageBox.Show(
             this,
             "This connects the headset again, or renegotiates the stream if it is connected. Audio on this headset will briefly pause. Continue?",
             "Reconnect headset",
             MessageBoxButton.YesNo,
             MessageBoxImage.Information);
-        if (result == MessageBoxResult.Yes)
+        if (result == MessageBoxResult.Yes && key == _vm.SelectedDeviceKey)
         {
             _vm.ReconnectNow();
         }

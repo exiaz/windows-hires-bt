@@ -26,17 +26,16 @@
                    Opacity="0.8"
                    Text="Review before copying. Bluetooth MAC addresses, PnP instance IDs, and device GUIDs are masked automatically."/>
 
-        <TextBox x:Name="PreviewBox"
-                 Grid.Row="2"
+        <ScrollViewer Grid.Row="2" Style="{StaticResource Scroll}">
+            <TextBox x:Name="PreviewBox"
                  IsReadOnly="True"
                  AcceptsReturn="True"
-                 TextWrapping="NoWrap"
-                 VerticalScrollBarVisibility="Auto"
-                 HorizontalScrollBarVisibility="Auto"
+                 TextWrapping="Wrap"
                  FontFamily="Cascadia Mono, Consolas"
                  FontSize="12"
                  Padding="10"
                  AutomationProperties.Name="Redacted diagnostics text"/>
+        </ScrollViewer>
 
         <StackPanel Grid.Row="3"
                     Orientation="Horizontal"

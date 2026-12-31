@@ -1,0 +1,201 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="PanelCard" TargetType="Border">
+        <Setter Property="CornerRadius" Value="22" />
+        <Setter Property="Background" Value="{DynamicResource Frost}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Rim}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="20,16" />
+    </Style>
+    <Style x:Key="Round" TargetType="ButtonBase">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="Padding" Value="16,10" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Background" Value="{DynamicResource Frost}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Rim}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Shape" BorderThickness="1" CornerRadius="21" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ice}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource Active}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ink}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shape" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Segment" TargetType="RadioButton" BasedOn="{StaticResource Round}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="10,9" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Active}" />
+                <Setter Property="Foreground" Value="{DynamicResource SelectedInk}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Ice}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="CodecCard" TargetType="RadioButton" BasedOn="{StaticResource Segment}">
+        <Setter Property="Background" Value="{DynamicResource Frost}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Rim}" />
+        <Setter Property="MinHeight" Value="118" />
+    </Style>
+    <Style x:Key="Small" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="Heading" TargetType="TextBlock">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="23" />
+        <Setter Property="Margin" Value="0,0,0,15" />
+        <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+    </Style>
+    <Style x:Key="Symbol" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style x:Key="Offline" TargetType="StackPanel">
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding ServiceAvailable}" Value="False">
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <DataTemplate x:Key="DeviceRow">
+        <StackPanel Margin="4">
+            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+            <TextBlock FontSize="12" Opacity=".8">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="Unknown driver" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding BindingKind}" Value="CustomDriver">
+                                <Setter Property="Text" Value="Windows Hi-res BT" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding BindingKind}" Value="MicrosoftInbox">
+                                <Setter Property="Text" Value="Windows default" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="StatusPill">
+        <Border CornerRadius="16" Padding="11,5" Background="{DynamicResource Pill}" HorizontalAlignment="Left">
+            <DockPanel>
+                <Path Data="M1,6 V10 M5,3 V13 M9,0 V16 M13,5 V11 M17,3 V13" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource Mint}" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
+                <TextBlock FontSize="13" Foreground="{DynamicResource Mint}" Text="{Binding StatusLabel}" TextWrapping="Wrap" FontWeight="SemiBold" />
+            </DockPanel>
+        </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="CodecStrip">
+        <DockPanel LastChildFill="True">
+            <Image Source="Assets/Ldac.gif" Width="85" Height="32" Margin="0,0,12,0" AutomationProperties.Name="LDAC" Visibility="{Binding LiveLdac, Converter={StaticResource BoolToVis}}" />
+            <Image Source="Assets/HiRes.jpg" Height="40" Margin="0,0,12,0" AutomationProperties.Name="Hi-Res Audio Wireless" Visibility="{Binding LiveHiRes, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Text="{Binding CodecLabel}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </DockPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="Artwork">
+        <Grid>
+            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE7F6;">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Setter Property="FontSize" Value="64" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Pictures.Image, Source={x:Static Application.Current}}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <Image Source="{Binding Pictures.Image, Source={x:Static Application.Current}}" Stretch="Uniform" RenderTransformOrigin=".5,.5" RenderOptions.BitmapScalingMode="HighQuality">
+                <Image.Style>
+                    <Style TargetType="Image">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Pictures.TiltPicture, Source={x:Static Application.Current}}" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="12" />
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Image.Style>
+            </Image>
+        </Grid>
+    </DataTemplate>
+    <DrawingBrush x:Key="Ripples" Viewbox="0,0,800,240" ViewboxUnits="Absolute" Stretch="Fill" Opacity=".62">
+        <DrawingBrush.Drawing>
+            <GeometryDrawing>
+                <GeometryDrawing.Pen>
+                    <Pen Thickness=".9">
+                        <Pen.Brush>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#008BD3FF" Offset=".19" />
+                                <GradientStop Color="#9CE4F8FF" Offset=".75" />
+                                <GradientStop Color="#54FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Pen.Brush>
+                    </Pen>
+                </GeometryDrawing.Pen>
+                <GeometryDrawing.Geometry>
+                    <PathGeometry Figures="M0,170 C300,209 306,245 440,125 S560,32 665,100 S765,180 830,80 M0,171 C300,212 306,244 440,128 S560,29 665,102 S765,181 830,76 M0,172 C300,215 306,243 440,131 S560,26 665,104 S765,182 830,72 M0,173 C300,218 306,242 440,134 S560,23 665,106 S765,183 830,68 M0,174 C300,221 306,241 440,137 S560,20 665,108 S765,184 830,64 M0,175 C300,224 306,240 440,140 S560,17 665,110 S765,185 830,60 M0,176 C300,227 306,239 440,143 S560,14 665,112 S765,186 830,56 M0,177 C300,230 306,238 440,146 S560,11 665,114 S765,187 830,52 M0,178 C300,233 306,237 440,149 S560,8 665,116 S765,188 830,48 M0,179 C300,236 306,236 440,152 S560,5 665,118 S765,189 830,44 M0,180 C300,239 306,235 440,155 S560,2 665,120 S765,190 830,40 M0,181 C300,242 306,234 440,158 S560,-1 665,122 S765,191 830,36 M0,182 C300,245 306,233 440,161 S560,-4 665,124 S765,192 830,32 M0,183 C300,248 306,232 440,164 S560,-7 665,126 S765,193 830,28 M0,184 C300,251 306,231 440,167 S560,-10 665,128 S765,194 830,24 M0,185 C300,254 306,230 440,170 S560,-13 665,130 S765,195 830,20 M0,186 C300,257 306,229 440,173 S560,-16 665,132 S765,196 830,16 M0,187 C300,260 306,228 440,176 S560,-19 665,134 S765,197 830,12 M0,188 C300,263 306,227 440,179 S560,-22 665,136 S765,198 830,8 M0,189 C300,266 306,226 440,182 S560,-25 665,138 S765,199 830,4 M0,190 C300,269 306,225 440,185 S560,-28 665,140 S765,200 830,0 M0,191 C300,272 306,224 440,188 S560,-31 665,142 S765,201 830,-4" />
+                </GeometryDrawing.Geometry>
+            </GeometryDrawing>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+    <Style x:Key="Scroll" TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollViewer">
+                    <Grid>
+                        <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}" />
+                        <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Width="7" Minimum="0" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}">
+                            <ScrollBar.Template>
+                                <ControlTemplate TargetType="ScrollBar">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                                        <Track.Thumb>
+                                            <Thumb>
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Border Background="{DynamicResource Ice}" Opacity=".6" Margin="1" CornerRadius="3" />
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                    </Track>
+                                </ControlTemplate>
+                            </ScrollBar.Template>
+                        </ScrollBar>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

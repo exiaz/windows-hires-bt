@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\*.gif;Assets\*.jpg;Assets\*.png" />
     <ProjectReference Include="..\WindowsHiResBt.Core\WindowsHiResBt.Core.csproj" />
   </ItemGroup>
 </Project>

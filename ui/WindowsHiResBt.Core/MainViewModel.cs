@@ -58,6 +58,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string SelectedDeviceKey => _selectedDeviceKey;
     public ServiceStatusSnapshot? CurrentSnapshot => _status;
 
+    public bool HasLiveMetrics => HasDevices && IsCustomDriverBound &&
+        _status is { State: ConnectionState.Streaming, ActiveCodec: not A2dpCodec.None, IsHfpActive: false };
+    public bool LiveLdac => HasLiveMetrics && _status!.ActiveCodec == A2dpCodec.Ldac;
+    public bool LiveHiRes => LiveLdac && _status is { TargetBitrateKbps: 990, SampleRate: 96000,
+        SourceSampleRate: >= 96000, SourceFormat: not PcmSampleFormat.S16Le, IsResampling: false };
+    public string StatusLabel => HasLiveMetrics && !ShowPendingBanner ? "Streaming" : PrimaryStatusLine;
+    public string CodecLabel => !HasLiveMetrics ? SecondaryMetricsLine : LiveLdac
+        ? (_status!.IsAbrEnabled ? "Auto bitrate" : "Fixed bitrate")
+        : _status!.ActiveSbcChannelMode == A2dpMasks.SbcCmDual ? "SBC · Dual Channel" : "SBC · Joint Stereo";
+    public string Bitrate => HasLiveMetrics && _status!.TargetBitrateKbps > 0 ? _status.TargetBitrateKbps.ToString() : "—";
+    public string SampleRate => HasLiveMetrics && _status!.SampleRate > 0 ? FormatRateKhz(_status.SampleRate).Replace(" kHz", "") : "—";
+    public string Buffer => HasLiveMetrics ? (IsLowLatencySelected ? "20" : "40") : "—";
+
     public string HeaderDeviceName
     {
         get
@@ -147,7 +160,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (!_serviceAvailable) return "Windows Hi-res BT — Audio service unavailable";
             if (Devices.Count == 0) return "Windows Hi-res BT — No Bluetooth audio device connected";
-            return $"{HeaderDeviceName} — {PrimaryStatusLine}";
+            string title = $"{HeaderDeviceName} — {PrimaryStatusLine}";
+            return HasLiveMetrics ? $"{title}\n{SecondaryMetricsLine}" : title;
         }
     }
 
@@ -294,7 +308,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var result = await Task.Run(Poll);
             if (generation == _refreshGeneration)
             {
-                Apply(result);
+                Apply(result, background: true);
             }
             else
             {
@@ -322,7 +336,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return new PollResult(snapshot, devices, notifications);
     }
 
-    private bool Apply(PollResult result)
+    private bool Apply(PollResult result, bool background = false)
     {
         if (result.Status is not { } snapshot)
         {
@@ -331,16 +345,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _status = null; // Never display stale live metrics when service is offline (DESIGN.md).
             _lastNotification = null;
             _hasUnsavedChanges = false;
-            Devices.Clear();
+            if (Devices.Count > 0) Devices.Clear();
             if (changed) NotifyAll();
             return false;
         }
 
+        // Do not invalidate every WPF binding when only packet counters advance.
+        bool sameDisplay = _status is { } old && old == snapshot with
+        {
+            SnapshotSeq = old.SnapshotSeq, UptimeMs = old.UptimeMs, TxSubmitted = old.TxSubmitted,
+            TxCompleted = old.TxCompleted, TxFailed = old.TxFailed, TxCancelled = old.TxCancelled,
+            TxDropped = old.TxDropped, PcmOverruns = old.PcmOverruns, PacerStallClamps = old.PacerStallClamps
+        } && Devices.SequenceEqual(result.Devices);
         bool deviceChanged = !string.Equals(_selectedDeviceKey, snapshot.DeviceKey, StringComparison.Ordinal);
         _serviceAvailable = true;
         _status = snapshot;
         _selectedDeviceKey = snapshot.DeviceKey;
 
+        if (sameDisplay && background && result.Notifications.Count == 0) return true;
         SyncDeviceList(result.Devices);
 
         // Cancel pending edits if target device changed while Settings was open (DESIGN.md).

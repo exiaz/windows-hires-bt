@@ -59,12 +59,12 @@ public partial class TrayFlyoutWindow : Window
 
     private void OnSelectHighQuality(object sender, RoutedEventArgs e)
     {
-        _vm.SetProfileImmediate(ListeningProfile.HighQuality);
+        if (_vm.IsLowLatencySelected) _vm.SetProfileImmediate(ListeningProfile.HighQuality);
     }
 
     private void OnSelectLowLatency(object sender, RoutedEventArgs e)
     {
-        _vm.SetProfileImmediate(ListeningProfile.LowLatency);
+        if (_vm.IsHighQualitySelected) _vm.SetProfileImmediate(ListeningProfile.LowLatency);
     }
 
     private void OnRetryService(object sender, RoutedEventArgs e)
@@ -81,6 +81,9 @@ public partial class TrayFlyoutWindow : Window
     {
         App.LaunchSettingsUri("ms-settings:sound");
     }
+
+    private void OnPicture(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenDetails(true);
+    private void OnCodecSettings(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenDetails(false);
 
     private void OnOpenDeviceSettings(object sender, RoutedEventArgs e)
     {
