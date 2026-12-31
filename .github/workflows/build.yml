@@ -81,15 +81,20 @@ jobs:
 
       - name: Restore the WDK
         if: matrix.language == 'c-cpp'
-        run: nuget restore driver/packages.config -PackagesDirectory driver/packages
+        run: nuget restore driver/packages.config -PackagesDirectory $env:RUNNER_TEMP/packages
 
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-and-quality
+          # Style recommendations hide the findings that matter.
+          config: |
+            query-filters:
+              - exclude:
+                  problem.severity: recommendation
 
-      # The build folder is outside the checkout, so CodeQL reports only on code in this repository.
+      # The build folder and the WDK are outside the checkout, so CodeQL reports only on code in this repository.
       - name: Build native code and the driver
         if: matrix.language == 'c-cpp'
         shell: cmd
@@ -97,6 +102,7 @@ jobs:
           call "%VCVARS%" || exit /b 1
           cmake -S . -B "%RUNNER_TEMP%\codeql-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo || exit /b 1
           cmake --build "%RUNNER_TEMP%\codeql-build" --parallel 4 || exit /b 1
+          set "WhbtKits=%RUNNER_TEMP%\packages\"
           msbuild driver\WhbtBth.vcxproj /p:Configuration=Release /p:Platform=x64 /nologo /v:minimal || exit /b 1
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

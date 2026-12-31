@@ -1,5 +1,7 @@
 # Windows Hi-res BT
 
+[![Build](https://github.com/exiaz/windows-hires-bt/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/exiaz/windows-hires-bt/actions/workflows/build.yml)
+
 A Bluetooth audio driver, service and tray app for Windows 11 x64. The goal is to play all PC audio on your headphones over LDAC or a tuned SBC, with quality and latency settings for each device.
 
 > [!WARNING]
@@ -99,6 +101,18 @@ build/cmake-x64/whbt_ctl.exe status
 ```
 
 The result is in `dist\`. Setup selects **Simulation** mode by default, which does not use your Bluetooth devices. For an unattended install, set `DOTNET_DISABLE_GUI_ERRORS=1` first. Without it, a PC that does not have the .NET 10 Desktop Runtime shows a dialog, also with `/quiet`.
+
+### Public build
+
+[GitHub Actions](https://github.com/exiaz/windows-hires-bt/actions/workflows/build.yml) builds every push from this source: the service, the tray app, the kernel driver and the installer. It also runs the native and UI tests, checks the driver INF with InfVerif and scans the code with CodeQL. The driver is compiled only. It is never installed there.
+
+The build does not publish a program to download. Its summary lists the SHA-256 of each file.
+
+If you do not have the Windows Driver Kit, get it from NuGet as the public build does. Then run the installer script without `-SkipDriverBuild`:
+
+```powershell
+nuget restore driver/packages.config -PackagesDirectory driver/packages
+```
 
 ## Documentation
 

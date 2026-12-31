@@ -1,7 +1,7 @@
 <Project>
   <!-- Use the WDK from NuGet when driver\packages was restored. Without it, MSBuild uses the installed WDK. -->
   <PropertyGroup>
-    <WhbtKits>$(MSBuildThisFileDirectory)packages\</WhbtKits>
+    <WhbtKits Condition="'$(WhbtKits)' == ''">$(MSBuildThisFileDirectory)packages\</WhbtKits>
     <WhbtKitVersion>10.0.28000.3231</WhbtKitVersion>
   </PropertyGroup>
   <ImportGroup Condition="Exists('$(WhbtKits)')">
