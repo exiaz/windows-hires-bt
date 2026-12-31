@@ -1,6 +1,6 @@
 using WindowsHiResBt.Core;
 
-// Tests of the audio control on in-memory devices. Only LiveSwitch() changes Windows audio.
+// Only the explicit live tests change Windows audio.
 static class AudioTests
 {
     static string TempFolder() => Directory.CreateTempSubdirectory("whbt-ui-test-").FullName;
@@ -288,6 +288,65 @@ static class AudioTests
             check(Defaults(end).SequenceEqual(initial) && audio.ConsoleMatches(end), "live switch: first setup is back");
         }
         check(changes > 0, "live switch: Windows sent notifications");
+    }
+
+    // The meter belongs to the endpoint. Require the target app to be its only active source.
+    public static void LivePlayback(string exe, Action<bool, string> check)
+    {
+        using var audio = new WindowsAudio();
+        var start = audio.Read();
+        var other = start.Devices.FirstOrDefault(d => d.Active && !d.IsInput && d.Id != start.Output);
+        if (other is null || start.Device(start.Output) is not { Active: true } || !audio.ConsoleMatches(start))
+        {
+            check(false, "Playback needs two active outputs and matching console and multimedia defaults");
+            return;
+        }
+
+        bool Observe(string id, string step)
+        {
+            int consecutive = 0;
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            string detail = "";
+            do
+            {
+                var now = audio.Read();
+                var playing = now.Sessions.Where(s => s.Playing).ToArray();
+                bool Target(AudioSession s) => Path.GetFileName(s.App.Path).Equals(exe, StringComparison.OrdinalIgnoreCase);
+                var target = playing.Where(Target).ToArray();
+                bool routed = target.Length > 0 && target.All(s => s.Device == id && s.Rule == "" && !s.Muted);
+                bool isolated = !playing.Any(s => s.Device == id && !Target(s));
+                double peak = audio.ReadLevel(id);
+                bool defaults = now.Output == id && now.Input == start.Input && now.CallOutput == start.CallOutput &&
+                    now.CallInput == start.CallInput && audio.ConsoleMatches(now);
+                detail = $"{step}: defaults={defaults}, sessions={target.Length}, routed={routed}, isolated={isolated}, peak={peak:F5}";
+                consecutive = defaults && routed && isolated && peak > 0.0001 ? consecutive + 1 : 0;
+                if (consecutive == 3)
+                {
+                    Console.WriteLine(detail);
+                    return true;
+                }
+                Thread.Sleep(100);
+            } while (timer.ElapsedMilliseconds < 5000);
+            Console.Error.WriteLine(detail);
+            return false;
+        }
+
+        if (!Observe(start.Output, "initial"))
+        {
+            check(false, "Play a continuous signal on the default output without an app override");
+            return;
+        }
+        try
+        {
+            bool changed = audio.SetDefault(other.Id, false, out string error);
+            check(changed && Observe(other.Id, "switch"), $"Playback did not follow the new default. {error}");
+        }
+        finally
+        {
+            bool restored = audio.SetDefault(start.Output, false, out string error);
+            check(restored, $"Restore original output: {error}");
+            if (restored) check(Observe(start.Output, "return"), "Playback or defaults did not return");
+        }
     }
 
     static void Choose(AudioViewModel vm, string row, string title)

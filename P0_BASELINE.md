@@ -218,6 +218,16 @@ Di desktop guest (session 1, Medium integrity), `WindowsHiResBt.Tests.exe --live
 
 App tanpa `--demo` mengikuti klik di Windows Settings (System > Sound). Stopwatch guest sampai nama OutputPicker berubah lewat UI Automation mencatat 509 ms dari Speakers ke CABLE Input dan 300 ms untuk arah balik. Ini mengukur respons UI, bukan latency audio. Home dan tray flyout berhasil mengganti output. Volume, mute, menu klik kanan tray, preset Game dan Undo diuji. Apps membaca kembali CABLE Input untuk sesi Windows PowerShell dengan WAV senyap. Reset all mengembalikan Default output dan volume app 100%. Pengujian ini tidak membuktikan perpindahan stream yang sedang berbunyi atau perilaku headset fisik.
 
+### M1 · Playback aktif di Microsoft Edge (31 Desember 2026)
+
+Uji lanjutan berjalan di Win11-BT-Lab pada desktop session 1, Medium integrity, 1 vCPU, tanpa jaringan atau USB. Setelah instalasi sementara VB-CABLE dan reboot, Windows melaporkan tiga output dan dua input aktif. Edge 122.0.2365.106 menjalankan Web Audio dari HTML lokal dengan sinyal sinus 440 Hz dan gain 0,03. Backend audio VirtualBox `null` menjaga sinyal tetap di guest.
+
+Jalankan `WindowsHiResBt.Tests.exe --live-playback msedge.exe` di guest saat hanya app target yang memutar sinyal kontinu pada default output tanpa override. Perintah ini mengubah default output console dan multimedia ke output aktif lain, lalu mengembalikannya di `finally`. Satu pemanggilan menguji satu putaran. Setiap tahap memerlukan tiga sampel berturut-turut dengan jeda 100 ms dalam jendela lima detik. Test memeriksa default Windows, sesi aktif app pada output yang benar, tidak ada sumber aktif lain di output itu, dan peak di atas 0,0001.
+
+Edge lulus 20/20 putaran (60/60 checks) tanpa restart browser. Peak yang tercatat pada sampel terakhir tiap tahap berkisar 0,02977–0,03000. Dua kontrol negatif berhenti sebelum switching dengan exit code 1, yaitu Edge tanpa playback dan target `powershell.exe` saat hanya Edge berbunyi. Pengukuran ini tidak membuktikan playback tanpa jeda, latency, atau suara di headset fisik.
+
+Game, Discord, Zoom dan OBS tidak ditemukan saat inventarisasi guest. Setelah shutdown, snapshot awal uji `m1-before-playback-01a2cb89` dipulihkan. VM kembali `poweroff`, 4 vCPU, audio backend `default`, kabel jaringan lepas, OHCI dan EHCI nonaktif, xHCI aktif tanpa USB filter.
+
 ### Setup 0.1.9 · Win11-BT-Lab (31 Desember 2026)
 
 Setelah M1, `tests/p6_lab_service.ps1` menguji upgrade 0.1.0 ke 0.1.9 (SHA256 Setup baru `9e95274c45e0524797de3d835d69660a8f23a959ff56bfce0f98f01378cbeb86`). Percobaan awal berhenti karena folder runtime tidak ada di samping script. Setelah menyalin subfolder `dotnet` lab (Desktop Runtime 10.0.10), pengujian diulang dari awal. Hasilnya 198 checks tanpa kegagalan, terdiri dari `install` 108, `stuck` 17, `frozen` 9, restart, `afterboot` 46, restart, dan `final` 18. Tray saat sign-in, pemulihan service, uninstall dan reinstall lulus. Paket driver dan binding Bluetooth tetap sama dengan awal uji Setup, saat VB-CABLE sudah terpasang.

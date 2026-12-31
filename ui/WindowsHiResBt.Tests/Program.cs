@@ -352,6 +352,19 @@ async Task TestLivePictures()
     }
 }
 
+if (args.Contains("--live-playback"))
+{
+    if (args is not ["--live-playback", var exe] || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+        Path.GetFileName(exe) != exe)
+    {
+        Console.Error.WriteLine("Usage: --live-playback <app.exe> (changes the real default output)");
+        return 2;
+    }
+    AudioTests.LivePlayback(exe, (ok, name) => Check(ok, name));
+    Console.WriteLine($"Playback: {checks} checks, {failures} failures");
+    return failures == 0 ? 0 : 1;
+}
+
 TestPictureQueries();
 TestAudioDevicesAndApps();
 await AudioTests.Run((ok, name) => Check(ok, name));

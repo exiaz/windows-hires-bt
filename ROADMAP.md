@@ -33,7 +33,9 @@ Tiap tahap menghasilkan versi yang bisa dipakai sendiri. Tahap berikutnya tidak 
 
 ## M1 · Uji kelayakan switching
 
-**31 Desember 2026 · Lulus di VM.** Dengan VB-CABLE dan High Definition Audio, `--live-audio` lulus 345/345 checks di desktop non-admin. Output, input, call output dan call input masing-masing berhasil 20 kali ganti dan kembali. Keenam default Windows cocok setelah tiap langkah dan kembali ke keadaan awal. Dari klik di Windows Settings sampai nama output di Home berubah perlu 509 ms ke CABLE Input dan 300 ms kembali ke Speakers. Ini waktu respons UI di guest. Lihat [catatan lab](P0_BASELINE.md). Uji Axioo, perilaku lima app dan ETW headset masih terbuka.
+**31 Desember 2026 · Lulus di VM.** Dengan VB-CABLE dan High Definition Audio, `--live-audio` lulus 345/345 checks di desktop non-admin. Output, input, call output dan call input masing-masing berhasil 20 kali ganti dan kembali. Keenam default Windows cocok setelah tiap langkah dan kembali ke keadaan awal. Dari klik di Windows Settings sampai nama output di Home berubah perlu 509 ms ke CABLE Input dan 300 ms kembali ke Speakers. Ini waktu respons UI di guest.
+
+**Playback aktif.** Di VM, sesi Microsoft Edge dan sinyal pada output mengikuti perubahan default dan kembali dalam 20/20 putaran tanpa menjalankan ulang browser. Lihat [catatan lab](P0_BASELINE.md) untuk cara uji dan batas pengukuran. Game, Discord, Zoom, OBS, uji Axioo dan ETW headset masih terbuka.
 
 Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko terbesar dan diuji paling awal. Detail teknis ada di [ARCHITECTURE.md](ARCHITECTURE.md).
 
