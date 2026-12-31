@@ -1,93 +1,99 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using WindowsHiResBt.Core;
 
 namespace WindowsHiResBt.App;
 
 public partial class TrayFlyoutWindow : Window
 {
-    private readonly MainViewModel _vm;
-    private readonly Action _openSettings;
+    private readonly AudioViewModel _audio;
     private readonly Action _dismiss;
+    private Button? _picking; // The button whose device list is open.
 
-    public TrayFlyoutWindow(MainViewModel vm, Action openSettings, Action dismiss)
+    public TrayFlyoutWindow(AudioViewModel audio, Action dismiss)
     {
         InitializeComponent();
-        _vm = vm;
-        _openSettings = openSettings;
+        DataContext = _audio = audio;
         _dismiss = dismiss;
-        DataContext = _vm;
+        ShowList(null);
     }
+
+    private static App Main => (App)Application.Current;
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            _dismiss();
-        }
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        if (_picking is not null) CloseList();
+        else _dismiss();
     }
 
     private void OnDeactivated(object sender, EventArgs e)
     {
-        DeviceListPanel.Visibility = Visibility.Collapsed;
+        ShowList(null);
         Hide();
     }
 
-    private void OnToggleDevicePicker(object sender, RoutedEventArgs e)
+    // ---- Device list ----
+
+    private void OnPick(object sender, RoutedEventArgs e)
     {
-        if (!_vm.HasDevices) return;
-        DeviceListPanel.Visibility = DeviceListPanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        if (DeviceListPanel.Visibility == Visibility.Visible)
+        if (_picking == sender)
         {
-            FlyoutDeviceList.SelectedItem = _vm.Devices.FirstOrDefault(d => d.DeviceKey == _vm.SelectedDeviceKey);
-            FlyoutDeviceList.Focus();
+            CloseList();
+            return;
         }
-    }
-
-    private void OnDeviceSelected(object sender, SelectionChangedEventArgs e)
-    {
-        if (FlyoutDeviceList.SelectedItem is DeviceEntry dev && dev.DeviceKey != _vm.SelectedDeviceKey)
+        ShowList((Button)sender);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => // The rows do not exist before the next layout.
         {
-            _vm.SelectDevice(dev.DeviceKey);
-            DeviceListPanel.Visibility = Visibility.Collapsed;
-        }
+            var current = Choices.Items.Cast<DeviceItem>().FirstOrDefault(i => i.IsCurrent);
+            if (Choices.ItemContainerGenerator.ContainerFromItem(current ?? Choices.Items[0]) is UIElement row)
+                row.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        });
     }
 
-    private void OnSelectHighQuality(object sender, RoutedEventArgs e)
+    private void CloseList()
     {
-        if (_vm.IsLowLatencySelected) _vm.SetProfileImmediate(ListeningProfile.HighQuality);
+        var button = _picking;
+        ShowList(null);
+        UpdateLayout();
+        button?.Focus();
     }
 
-    private void OnSelectLowLatency(object sender, RoutedEventArgs e)
+    // The list replaces the other controls, so the flyout needs no popup.
+    private void ShowList(Button? button)
     {
-        if (_vm.IsHighQualitySelected) _vm.SetProfileImmediate(ListeningProfile.LowLatency);
+        _picking = button;
+        Choices.ItemsSource = button is null ? null : (button == InputButton ? _audio.Inputs : button == CallsButton ? _audio.CallOutputs : _audio.Outputs).ToList();
+        Picking.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
+        Controls.Visibility = button is null ? Visibility.Visible : Visibility.Collapsed;
+        MicWarning.Visibility = button == InputButton && _audio.MicWarning.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OutputArrow.Text = button == OutputButton ? "\uE70E" : "\uE70D";
+        FootIcon.Text = button is null ? "\uE713" : "\uE72B";
+        FootText.Text = button is null ? "Settings  ›" : "Back";
     }
 
-    private void OnRetryService(object sender, RoutedEventArgs e)
+    private void OnPicked(object sender, RoutedEventArgs e)
     {
-        _ = _vm.RefreshAsync();
+        var item = (DeviceItem)((FrameworkElement)sender).DataContext;
+        _ = _picking == CallsButton ? _audio.SelectCalls(item) : _audio.Select(item);
+        CloseList();
     }
 
-    private void OnOpenBluetoothSettings(object sender, RoutedEventArgs e)
-    {
-        App.LaunchSettingsUri("ms-settings:bluetooth");
-    }
+    // ---- Other controls ----
 
-    private void OnOpenSoundSettings(object sender, RoutedEventArgs e)
-    {
-        App.LaunchSettingsUri("ms-settings:sound");
-    }
+    private void OnMute(object sender, RoutedEventArgs e) => _ = _audio.ToggleMute();
+    private void OnMuteInput(object sender, RoutedEventArgs e) => _ = _audio.ToggleInputMute();
+    private void OnApplyPreset(object sender, RoutedEventArgs e) => _ = _audio.Apply((PresetItem)((FrameworkElement)sender).DataContext);
+    private void OnOpenSoundSettings(object sender, RoutedEventArgs e) => App.LaunchSettingsUri("ms-settings:sound");
+    private void OnPicture(object sender, RoutedEventArgs e) => Main.OpenPicture(_audio.Output);
+    private void OnEqualizer(object sender, RoutedEventArgs e) => Main.ShowSettings("Equalizer");
 
-    private void OnPicture(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenDetails(true);
-    private void OnCodecSettings(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenDetails(false);
-
-    private void OnOpenDeviceSettings(object sender, RoutedEventArgs e)
+    private void OnFoot(object sender, RoutedEventArgs e)
     {
-        DeviceListPanel.Visibility = Visibility.Collapsed;
-        _openSettings();
+        if (_picking is not null) CloseList();
+        else Main.ShowSettings("Home");
     }
 }

@@ -33,9 +33,9 @@ static class AudioTests
         var (audio, service, vm) = Create(folder);
         await vm.RefreshAsync();
         check(vm.Output.Title == "EDIFIER WH950NB" && vm.Input.Title == "HyperX QuadCast S" && vm.Calls.Title == "Same as output", "current devices");
-        check(vm is { Status: "Playing", StripLdac: true } && vm.StripText.Length > 0 && vm.CodecText == "LDAC · Codec add-on", "LDAC from the add-on");
+        check(vm is { Status: "Playing", StripLdac: true } && vm.StripText.Length > 0 && vm.StripRate == " · 48 kHz" && vm.CodecText == "LDAC · Codec add-on", "LDAC from the add-on");
         check(vm.TrayTooltip == "EDIFIER WH950NB · LDAC · 64%", $"tray tooltip '{vm.TrayTooltip}'");
-        check(vm.Outputs[^1] is { Title: "Galaxy Buds3 FE", Connected: false, Detail: "Not connected" }, "paired headset that is not connected");
+        check(vm.Outputs[^1] is { Title: "Galaxy Buds3 FE", Connected: false, Detail: "Bluetooth · Not connected" }, "paired headset that is not connected");
 
         var speakers = vm.Outputs.First(o => o.Title == "Speakers");
         await vm.Select(speakers);
@@ -175,16 +175,19 @@ static class AudioTests
         eq.Bands[0].Frequency = double.NaN;
         eq.Flush();
         check(eq.Bands[0] is { Gain: 12, Frequency: 90 } && File.ReadAllText(apo.OwnPath).Contains("Fc 90 Hz Gain 12.0 dB"), "band limits");
-        eq.TurnOn(false);
+        vm.TurnEqualizer(false);
         check(!eq.On && !File.ReadAllText(apo.OwnPath).Contains("Filter"), "bypass");
-        eq.TurnOn(true);
+        vm.TurnEqualizer(true);
+        check(eq.On && File.ReadAllText(apo.OwnPath).Contains("Filter"), "equalizer on again");
         eq.Output = vm.Outputs.First(o => o.Id == DemoAudio.Speakers);
         check(eq is { ShowNotActive: true, Profile: "Flat" }, "output without Equalizer APO");
 
         var game = vm.Presets[0];
         vm.Edit(game);
         Choose(vm, "Equalizer", "Footsteps");
-        check(await vm.Apply(game) && vm.OutputProfile == "Footsteps", "equalizer profile in a preset");
+        check(await vm.Apply(game) && vm.OutputProfile == "Footsteps" && game.IsApplied, "equalizer profile in a preset");
+        vm.ChooseProfile(vm.Output, "Flat");
+        check(vm.OutputProfile == "Flat" && !game.IsApplied, "another profile ends the preset");
         vm.MessageActions[0].Run();
         await WaitFor(() => vm.OutputProfile == "Warm");
         check(vm.OutputProfile == "Warm", "undo of the equalizer profile");

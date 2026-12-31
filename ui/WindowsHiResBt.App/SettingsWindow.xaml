@@ -1,4 +1,7 @@
-<Window x:Class="WindowsHiResBt.App.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Windows Audio Control — Device settings" Width="922" Height="612" MinWidth="430" MinHeight="400" WindowStartupLocation="CenterScreen" Foreground="{DynamicResource Ink}" FontSize="14" FontFamily="Segoe UI Variable Text, Segoe UI" PreviewKeyDown="OnPreviewKeyDown" SizeChanged="OnWindowSizeChanged">
+<Window x:Class="WindowsHiResBt.App.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:WindowsHiResBt.App" xmlns:core="clr-namespace:WindowsHiResBt.Core;assembly=WindowsHiResBt.Core" xmlns:sys="clr-namespace:System;assembly=System.Runtime" Title="Windows Audio Control" Width="922" Height="612" MinWidth="430" MinHeight="400" WindowStartupLocation="CenterScreen" Foreground="{DynamicResource Ink}" FontSize="14" FontFamily="Segoe UI Variable Text, Segoe UI" PreviewKeyDown="OnPreviewKeyDown" SizeChanged="OnWindowSizeChanged">
+    <Window.Resources>
+        <app:NumberText x:Key="ToNumber" />
+    </Window.Resources>
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="50" GlassFrameThickness="0" ResizeBorderThickness="6" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
@@ -23,154 +26,444 @@
             </Border>
             <DockPanel Grid.Column="1" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button Style="{StaticResource Round}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Padding="12,6" Background="Transparent" BorderBrush="Transparent" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="Minimize" ToolTip="Minimize" />
-                    <Button Style="{StaticResource Round}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Padding="12,6" Background="Transparent" BorderBrush="Transparent" Content="&#xE922;" Click="OnMaximize" AutomationProperties.Name="Maximize" ToolTip="Maximize" />
-                    <Button Style="{StaticResource Round}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Padding="12,6" Background="Transparent" BorderBrush="Transparent" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="Close" ToolTip="Close" />
+                    <Button Style="{StaticResource Icon}" Width="40" Height="30" MinHeight="30" FontSize="11" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="Minimize" ToolTip="Minimize" />
+                    <Button Style="{StaticResource Icon}" Width="40" Height="30" MinHeight="30" FontSize="11" Content="&#xE922;" Click="OnMaximize" AutomationProperties.Name="Maximize" ToolTip="Maximize" />
+                    <Button Style="{StaticResource Icon}" Width="40" Height="30" MinHeight="30" FontSize="11" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="Close" ToolTip="Close" />
                 </StackPanel>
                 <TextBlock x:Name="AppTitle" Text="Windows Audio Control" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
                 <StackPanel VerticalAlignment="Center" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <TextBlock Text="Simulation" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center" Visibility="{Binding ShowSimulationBanner, Converter={StaticResource BoolToVis}}" ToolTip="Simulated device and audio data" />
+                    <TextBlock Text="Simulation" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center" Visibility="{Binding Codec.ShowSimulationBanner, Converter={StaticResource BoolToVis}}" ToolTip="Simulated device and audio data" />
                     <ComboBox x:Name="DemoScenarioCombo" Width="135" FontSize="12" Margin="8,0,0,0" Visibility="Collapsed" SelectionChanged="OnDemoScenarioChanged" AutomationProperties.Name="Demo scenario" />
                 </StackPanel>
             </DockPanel>
             <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,6,0,0">
                 <StackPanel DockPanel.Dock="Top">
-                    <RadioButton x:Name="HomeNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21" GroupName="Pages" ToolTip="Device" AutomationProperties.Name="Device" Content="&#xE7F6;" Tag="Home" Checked="OnNavigate" IsChecked="True" />
-                    <RadioButton x:Name="CodecNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21" GroupName="Pages" ToolTip="Codec settings" AutomationProperties.Name="Codec settings" Content="&#xE9E9;" Tag="Codec" Checked="OnNavigate" />
-                    <RadioButton x:Name="DiagnosticsNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21" GroupName="Pages" ToolTip="Diagnostics" AutomationProperties.Name="Diagnostics" Content="&#xE9D9;" Tag="Diagnostics" Checked="OnNavigate" />
+                    <RadioButton x:Name="HomeNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Home" AutomationProperties.Name="Home" Content="&#xE7F6;" Tag="Home" Checked="OnNavigate" IsChecked="True" />
+                    <RadioButton x:Name="PresetsNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Presets" AutomationProperties.Name="Presets" Content="&#xE81E;" Tag="Presets" Checked="OnNavigate" />
+                    <RadioButton x:Name="AppsNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Apps" AutomationProperties.Name="Apps" Content="&#xE71D;" Tag="Apps" Checked="OnNavigate" />
+                    <RadioButton x:Name="EqualizerNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Equalizer" AutomationProperties.Name="Equalizer" Content="&#xE9E9;" Tag="Equalizer" Checked="OnNavigate" />
+                    <RadioButton x:Name="CodecNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Codec settings" AutomationProperties.Name="Codec settings" Content="&#xE702;" Tag="Codec" Checked="OnNavigate" Visibility="{Binding HasAddon, Converter={StaticResource BoolToVis}}" />
+                    <RadioButton x:Name="DiagnosticsNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Diagnostics" AutomationProperties.Name="Diagnostics" Content="&#xE9D9;" Tag="Diagnostics" Checked="OnNavigate" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
-                    <RadioButton x:Name="SettingsNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21" GroupName="Pages" ToolTip="Settings" AutomationProperties.Name="Settings" Content="&#xE713;" Tag="Settings" Checked="OnNavigate" />
+                    <RadioButton x:Name="SettingsNav" Style="{StaticResource Segment}" Width="46" Height="46" Margin="0,0,0,9" Padding="0" FontWeight="Normal" FontFamily="{StaticResource Icons}" FontSize="21" GroupName="Pages" ToolTip="Settings" AutomationProperties.Name="Settings" Content="&#xE713;" Tag="Settings" Checked="OnNavigate" />
                 </StackPanel>
             </DockPanel>
             <ScrollViewer x:Name="Body" Grid.Row="1" Grid.Column="1" Style="{StaticResource Scroll}" Focusable="False">
                 <StackPanel Margin="0,0,8,0">
-                    <StackPanel Style="{StaticResource Offline}" Margin="0,0,0,12">
-                        <TextBlock Text="Audio service unavailable" Style="{StaticResource Heading}" />
-                        <TextBlock Text="Retry, or run Setup to repair the service." Margin="0,0,0,10" />
-                        <WrapPanel>
-                            <Button Style="{StaticResource Round}" Content="Retry" Click="OnRetryClick" Margin="0,0,8,0" />
-                            <Button Style="{StaticResource Round}" Content="Restore Windows driver" Click="OnRestoreAllClick" />
-                        </WrapPanel>
-                    </StackPanel>
-                    <StackPanel Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
-                        <TextBlock Text="{Binding HeaderDeviceName}" Style="{StaticResource Heading}" />
-                        <Button HorizontalAlignment="Left" Style="{StaticResource Round}" Click="OnOpenBluetoothSettings" Content="Open Bluetooth settings" />
-                    </StackPanel>
+                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,12" Visibility="{Binding ShowServiceBanner, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button Style="{StaticResource Round}" Content="Retry" Click="OnRetryClick" Margin="12,0,0,0" />
+                                <Button Style="{StaticResource Round}" Content="Restore Windows driver" Click="OnRestoreAllClick" Margin="8,0,0,0" />
+                            </WrapPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Audio service unavailable" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="Only the codec settings need it. Run Setup again to repair it." Style="{StaticResource Small}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
                     <StackPanel x:Name="HomePage">
-                        <Border Style="{StaticResource PanelCard}" Padding="0" Background="{DynamicResource Hero}" MinHeight="243">
+                        <Border Style="{StaticResource PanelCard}" Padding="0" Background="{DynamicResource Hero}">
                             <Grid>
-                                <Border CornerRadius="21" Background="{StaticResource Ripples}" />
-                                <Grid Margin="28,10,20,10">
+                                <Border CornerRadius="21" Background="{DynamicResource Ripple}" OpacityMask="{StaticResource Ripples}" />
+                                <Grid x:Name="Hero" Margin="28,14,20,14" MinHeight="215">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="0.59*" />
+                                        <ColumnDefinition x:Name="ArtColumn" Width="0.59*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource StatusPill}" Visibility="{Binding ShowPrimaryStatus, Converter={StaticResource BoolToVis}}" />
-                                        <Button Style="{StaticResource Round}" Background="Transparent" BorderBrush="Transparent" HorizontalContentAlignment="Stretch" Padding="0" Margin="0,12" AutomationProperties.Name="{Binding HeaderDeviceName}" AutomationProperties.HelpText="Inspect another Bluetooth device without changing Windows output" x:Name="DevicePickerButton" Click="OnDevices">
-                                            <DockPanel LastChildFill="True">
-                                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Symbol}" Text="&#xE70D;" FontSize="13" Margin="6,0" Visibility="{Binding HasDevices, Converter={StaticResource BoolToVis}}" />
-                                                <TextBlock x:Name="ProductName" Text="{Binding HeaderDeviceName}" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="90" />
-                                            </DockPanel>
-                                        </Button>
-                                        <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource CodecStrip}" FontSize="15" />
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel x:Name="HeroText" VerticalAlignment="Center">
+                                        <ContentControl Style="{StaticResource Show}" Content="{Binding}" ContentTemplate="{StaticResource StatusPill}" />
+                                        <app:Picker x:Name="OutputPicker" Style="{StaticResource Pick}" FontSize="32" Margin="0,11,0,10" Choices="{Binding Outputs}" Current="{Binding Output}" Face="{StaticResource TitleFace}" ItemTemplate="{StaticResource DeviceRow}" ItemContainerStyle="{StaticResource DeviceOption}" Picked="OnDevicePicked" ToolTip="{Binding Output.Title}" AutomationProperties.Name="{Binding Output.Title, StringFormat='Output: {0}'}" />
+                                        <ContentControl Style="{StaticResource Show}" Content="{Binding}" ContentTemplate="{StaticResource CodecStrip}" Tag="{Binding StripRate}" />
+                                        <Button Style="{StaticResource Round}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Open Windows sound settings" Click="OnOpenSoundSettings" Visibility="{Binding NoOutput, Converter={StaticResource BoolToVis}}" />
+                                        <DockPanel x:Name="VolumeRow" Grid.Row="1" Grid.ColumnSpan="2" Margin="-8,16,0,0" Visibility="{Binding HasOutput, Converter={StaticResource BoolToVis}}">
+                                            <app:StateToggle Style="{StaticResource MuteToggle}" Margin="0,0,10,0" IsChecked="{Binding Muted, Mode=OneWay}" Toggled="OnMute" AutomationProperties.Name="Mute output" ToolTip="Mute output" />
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Number}" Margin="10,0,0,0">
+                                                <TextBlock Text="{Binding Volume}" TextAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                            </Border>
+                                            <app:LevelSlider Style="{StaticResource Level}" Value="{Binding Volume}" AutomationProperties.Name="Output volume" />
+                                        </DockPanel>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Style="{StaticResource Round}" BorderBrush="Transparent" Background="Transparent" Padding="0" Visibility="{Binding HasDevices, Converter={StaticResource BoolToVis}}" HorizontalContentAlignment="Stretch" Height="225" AutomationProperties.Name="Device picture" ToolTip="Device picture" Click="OnPicture">
-                                        <ContentControl Focusable="False" Content="{Binding}" ContentTemplate="{StaticResource Artwork}" Height="222" />
+                                    <Button x:Name="Art" Grid.Column="1" Style="{StaticResource Round}" BorderBrush="Transparent" Background="Transparent" Padding="0" HorizontalContentAlignment="Stretch" FontSize="88" Height="215" Margin="8,0,0,0" IsEnabled="{Binding HasOutput}" AutomationProperties.Name="Device picture" ToolTip="Change picture" Click="OnOutputPicture">
+                                        <ContentControl Style="{StaticResource Show}" Content="{Binding Output}" ContentTemplate="{StaticResource Artwork}" Height="{Binding ActualHeight, ElementName=Art}" />
                                     </Button>
                                 </Grid>
                             </Grid>
                         </Border>
-                        <TextBlock Style="{StaticResource Small}" Text="{Binding FallbackReasonText}" Margin="5,8,0,0" Visibility="{Binding ShowFallbackBanner, Converter={StaticResource BoolToVis}}" />
-                        <UniformGrid x:Name="Metrics" Columns="3" Margin="-6,12,-6,12">
-                            <Border Style="{StaticResource PanelCard}" Margin="6,0" Padding="18,15" AutomationProperties.Name="Bitrate target">
+                        <UniformGrid x:Name="Cards" Columns="3" Margin="-6,6,-6,6">
+                            <Border Style="{StaticResource PanelCard}" Margin="6" MinHeight="130">
                                 <Grid>
-                                    <Path Stroke="{DynamicResource Ice}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0,22 v5 M5,19 v11 M10,14 v21 M15,7 v35 M20,13 v23 M25,17 v15 M30,8 v33 M35,2 v45 M40,10 v29 M45,15 v19 M50,19 v11 M55,15 v19 M60,8 v33 M65,14 v21 M70,18 v13 M75,21 v7" x:Name="Graph1" Opacity=".85" Stretch="Uniform" Width="68" Height="56" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
-                                    <StackPanel HorizontalAlignment="Left">
-                                        <TextBlock Style="{StaticResource Small}" FontSize="14" Text="Bitrate target" TextAlignment="Left" Margin="0,0,0,17" />
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Bitrate}" FontSize="35" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Off" />
-                                                <TextBlock Text="kbps" Margin="4,0,0,6" FontSize="14" Foreground="{DynamicResource Sub}" VerticalAlignment="Bottom" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
-                                            </StackPanel>
-                                        </Viewbox>
-                                    </StackPanel>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="28" />
+                                        <RowDefinition Height="*" MinHeight="44" />
+                                        <RowDefinition Height="24" />
+                                    </Grid.RowDefinitions>
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock Style="{StaticResource Small}" Text="Input" VerticalAlignment="Center" />
+                                        <app:StateToggle DockPanel.Dock="Right" Style="{StaticResource MicToggle}" Margin="0,-3,-8,-3" IsChecked="{Binding InputMuted, Mode=OneWay}" IsEnabled="{Binding HasInput}" Toggled="OnMuteInput" AutomationProperties.Name="Mute microphone" ToolTip="Mute microphone" />
+                                    </DockPanel>
+                                    <app:Picker Grid.Row="1" Style="{StaticResource Pick}" FontSize="17" Choices="{Binding Inputs}" Current="{Binding Input}" Face="{StaticResource ThumbFace}" ItemTemplate="{StaticResource DeviceRow}" ItemContainerStyle="{StaticResource DeviceOption}" Footer="{Binding MicWarning}" Picked="OnDevicePicked" ToolTip="{Binding Input.Title}" AutomationProperties.Name="{Binding Input.Title, StringFormat='Input: {0}'}" />
+                                    <app:LevelMeter x:Name="Meter" Grid.Row="2" Stroke="{DynamicResource Ice}">
+                                        <app:LevelMeter.Style>
+                                            <Style TargetType="app:LevelMeter">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding InputMuted}" Value="True">
+                                                        <Setter Property="Opacity" Value=".3" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </app:LevelMeter.Style>
+                                    </app:LevelMeter>
                                 </Grid>
                             </Border>
-                            <Border Style="{StaticResource PanelCard}" Margin="6,0" Padding="18,15" AutomationProperties.Name="Sample rate">
+                            <Border Style="{StaticResource PanelCard}" Margin="6" MinHeight="130">
                                 <Grid>
-                                    <Path Stroke="{DynamicResource Ice}" StrokeThickness="1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0,23 Q10,-22 20,23 T40,23 T60,23 T80,23 M0,23 Q10,-18 20,23 T40,23 T60,23 T80,23 M0,23 Q10,-14 20,23 T40,23 T60,23 T80,23 M0,23 Q10,-10 20,23 T40,23 T60,23 T80,23 M0,23 Q10,-6 20,23 T40,23 T60,23 T80,23 M0,23 Q10,-2 20,23 T40,23 T60,23 T80,23 M0,23 Q10,2 20,23 T40,23 T60,23 T80,23 M0,23 Q10,6 20,23 T40,23 T60,23 T80,23 M0,23 Q10,10 20,23 T40,23 T60,23 T80,23" x:Name="Graph2" Opacity=".85" Stretch="Uniform" Width="68" Height="56" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
-                                    <StackPanel HorizontalAlignment="Left">
-                                        <TextBlock Style="{StaticResource Small}" FontSize="14" Text="Sample rate" TextAlignment="Left" Margin="0,0,0,17" />
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding SampleRate}" FontSize="35" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Off" />
-                                                <TextBlock Text="kHz" Margin="4,0,0,6" FontSize="14" Foreground="{DynamicResource Sub}" VerticalAlignment="Bottom" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
-                                            </StackPanel>
-                                        </Viewbox>
-                                    </StackPanel>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="28" />
+                                        <RowDefinition Height="*" MinHeight="44" />
+                                        <RowDefinition Height="24" />
+                                    </Grid.RowDefinitions>
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock Style="{StaticResource Small}" Text="Calls" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Symbol}" FontSize="16" Text="&#xE717;" Margin="0,0,1,0" />
+                                    </DockPanel>
+                                    <app:Picker Grid.Row="1" Style="{StaticResource Pick}" FontSize="17" Header="Speaker for calls" Choices="{Binding CallOutputs}" Current="{Binding Calls}" Face="{StaticResource TitleFace}" ItemTemplate="{StaticResource DeviceRow}" ItemContainerStyle="{StaticResource DeviceOption}" IsEnabled="{Binding HasOutput}" Picked="OnCallsPicked" ToolTip="{Binding Calls.Title}" AutomationProperties.Name="{Binding Calls.Title, StringFormat='Speaker for calls: {0}'}" />
+                                    <TextBlock Grid.Row="2" Style="{StaticResource Small}" Text="{Binding CallMic}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
-                            <Border Style="{StaticResource PanelCard}" Margin="6,0" Padding="18,15" AutomationProperties.Name="Buffer">
+                            <Border Style="{StaticResource PanelCard}" Margin="6" MinHeight="130">
                                 <Grid>
-                                    <Path Stroke="{DynamicResource Ice}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M8,48 A28,28 0 1 1 54,48 M31,32 L48,21 M31,30 V34" x:Name="Graph3" Opacity=".85" Stretch="Uniform" Width="68" Height="56" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
-                                    <StackPanel HorizontalAlignment="Left">
-                                        <TextBlock Style="{StaticResource Small}" FontSize="14" Text="Buffer" TextAlignment="Left" Margin="0,0,0,17" />
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Buffer}" FontSize="35" Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Off" />
-                                                <TextBlock Text="ms" Margin="4,0,0,6" FontSize="14" Foreground="{DynamicResource Sub}" VerticalAlignment="Bottom" Visibility="{Binding HasLiveMetrics, Converter={StaticResource BoolToVis}}" />
-                                            </StackPanel>
-                                        </Viewbox>
-                                    </StackPanel>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="28" />
+                                        <RowDefinition Height="*" MinHeight="44" />
+                                        <RowDefinition Height="24" />
+                                    </Grid.RowDefinitions>
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock Style="{StaticResource Small}" Text="Equalizer" VerticalAlignment="Center" />
+                                        <app:StateToggle DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Equalizer.On, Mode=OneWay}" Toggled="OnEqualizer" Visibility="{Binding Equalizer.Installed, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Equalizer" />
+                                    </DockPanel>
+                                    <app:Picker Grid.Row="1" Style="{StaticResource Pick}" FontSize="17" Choices="{Binding Equalizer.Profiles}" Current="{Binding OutputProfile}" Visibility="{Binding Equalizer.Installed, Converter={StaticResource BoolToVis}}" Picked="OnHomeProfilePicked" AutomationProperties.Name="{Binding OutputProfile, StringFormat='Equalizer profile: {0}'}" />
+                                    <Button Grid.Row="1" Style="{StaticResource Link}" Foreground="{DynamicResource Ink}" FontSize="17" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-10,0,0,0" Click="OnSetUpEqualizer" Visibility="{Binding Equalizer.Installed, Converter={x:Static app:Present.Instance}, ConverterParameter=not}" AutomationProperties.Name="Set up the equalizer">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Set up" />
+                                            <TextBlock Style="{StaticResource Symbol}" FontSize="12" Text="&#xE76C;" Margin="9,2,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <app:EqCurve Grid.Row="2" Stroke="{DynamicResource Ice}" Bands="{Binding OutputBands}" IsEnabled="{Binding Equalizer.On}">
+                                        <app:EqCurve.Style>
+                                            <Style TargetType="app:EqCurve">
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter Property="Opacity" Value=".3" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </app:EqCurve.Style>
+                                    </app:EqCurve>
                                 </Grid>
                             </Border>
                         </UniformGrid>
-                        <Border Style="{StaticResource PanelCard}" MinHeight="85">
-                            <Grid VerticalAlignment="Center">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="1.4*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="ProfileTitle" Text="Listening profile" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <Grid x:Name="ProfileButtons" Grid.Column="1">
-                                    <Border CornerRadius="28" Padding="5" Background="{DynamicResource Frost}" IsEnabled="{Binding CanControlProfile}">
-                                        <UniformGrid Columns="2">
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="Profile" AutomationProperties.Name="High quality listening profile" IsChecked="{Binding IsHighQualitySelected, Mode=OneWay}" Checked="OnProfileHighQualityClick" ToolTip="40 ms buffer for stability">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE8D6;" FontSize="16" />
-                                                    <TextBlock Text="High quality" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </RadioButton>
-                                            <RadioButton Style="{StaticResource Segment}" GroupName="Profile" AutomationProperties.Name="Low latency listening profile" IsChecked="{Binding IsLowLatencySelected, Mode=OneWay}" Checked="OnProfileLowLatencyClick" ToolTip="20 ms buffer for video">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE945;" FontSize="16" />
-                                                    <TextBlock Text="Low latency" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </RadioButton>
-                                        </UniformGrid>
-                                    </Border>
-                                </Grid>
-                            </Grid>
+                        <Border Style="{StaticResource PanelCard}" MinHeight="80" Padding="20,12,14,12" Visibility="{Binding FirstPresets.Count, Converter={x:Static app:Present.Instance}}">
+                            <DockPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="PresetsTitle" Text="Presets" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                <Border x:Name="PresetBar" CornerRadius="28" Padding="5" Background="{DynamicResource Frost}" HorizontalAlignment="Right">
+                                    <ItemsControl x:Name="PresetButtons" ItemsSource="{Binding FirstPresets}" Focusable="False" AutomationProperties.Name="Presets">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="1" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <app:StateToggle Style="{StaticResource Segment}" Margin="1,0" IsChecked="{Binding IsApplied, Mode=OneWay}" Toggled="OnApplyPreset" AutomationProperties.Name="{Binding Spoken}" ToolTip="{Binding Name}">
+                                                    <DockPanel>
+                                                        <ContentControl x:Name="Icon" Style="{StaticResource Show}" Content="{Binding}" ContentTemplate="{StaticResource PresetIcon}" Width="18" Height="18" FontSize="16" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </app:StateToggle>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Narrow">
+                                                        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                            </DockPanel>
                         </Border>
-                        <TextBlock Style="{StaticResource Small}" Text="{Binding MonitoredEndpointLine}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="6,10,6,0" ToolTip="{Binding MonitoredEndpointLine}" />
                     </StackPanel>
-                    <StackPanel x:Name="DevicesPage" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource Heading}" Text="Bluetooth audio devices" />
-                        <TextBlock Style="{StaticResource Small}" Text="Selecting a device does not change Windows output." />
-                        <ListBox x:Name="DevicesListBox" ScrollViewer.VerticalScrollBarVisibility="Disabled" Margin="0,12" ItemsSource="{Binding Devices}" ItemTemplate="{StaticResource DeviceRow}" AutomationProperties.Name="Bluetooth audio devices" SelectionChanged="OnDeviceSelectionChanged" PreviewKeyDown="OnDeviceKey" MouseDoubleClick="OnDeviceDoubleClick" />
-                        <WrapPanel>
-                            <Button Style="{StaticResource Round}" Content="Open Windows sound settings" Click="OnOpenSoundSettings" Margin="0,0,8,6" />
-                            <Button Style="{StaticResource Round}" Content="Open Bluetooth settings" Click="OnOpenBluetoothSettings" />
-                        </WrapPanel>
+
+                    <StackPanel x:Name="PresetsPage" Visibility="Collapsed">
+                        <Border MinHeight="42" Margin="0,0,0,12">
+                            <TextBlock Style="{StaticResource Heading}" Text="Presets" />
+                        </Border>
+                        <TextBlock Style="{StaticResource Small}" Margin="0,0,0,12" Text="The preset file was damaged. The app keeps a copy of it when you save a preset." Visibility="{Binding PresetsDamaged, Converter={StaticResource BoolToVis}}" />
+                        <ItemsControl x:Name="Tiles" Focusable="False" Margin="-4.5,-4.5,-4.5,7.5" AutomationProperties.Name="Presets">
+                            <ItemsControl.Resources>
+                                <DataTemplate DataType="{x:Type core:PresetItem}">
+                                    <app:StateToggle Style="{StaticResource Tile}" Height="92" Margin="4.5" IsChecked="{Binding IsEdited, Mode=OneWay}" Toggled="OnEditPreset" AutomationProperties.Name="{Binding Spoken}" ToolTip="{Binding Name}">
+                                        <StackPanel>
+                                            <ContentControl Style="{StaticResource Show}" Content="{Binding}" ContentTemplate="{StaticResource PresetIcon}" Width="28" Height="28" FontSize="24" Margin="0,0,0,10" />
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextAlignment="Center" />
+                                        </StackPanel>
+                                    </app:StateToggle>
+                                </DataTemplate>
+                                <DataTemplate DataType="{x:Type sys:String}">
+                                    <Button Style="{StaticResource Round}" FontWeight="SemiBold" Height="92" Margin="4.5" Padding="10" Click="OnNewPreset" AutomationProperties.Name="New preset">
+                                        <StackPanel>
+                                            <TextBlock FontFamily="{StaticResource Icons}" FontWeight="Normal" FontSize="24" Text="&#xE710;" HorizontalAlignment="Center" Margin="0,2,0,12" />
+                                            <TextBlock Text="New" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.Resources>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <StackPanel Visibility="{Binding Edited, Converter={x:Static app:Present.Instance}}">
+                            <Border Style="{StaticResource PanelCard}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,4,0,10" LastChildFill="True">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Content="Use current setup" IsEnabled="{Binding HasOutput}" Margin="16,0,0,0" Click="OnUseCurrentSetup" />
+                                        <TextBox x:Name="PresetName" Style="{StaticResource Box}" HorizontalAlignment="Left" Width="260" FontWeight="SemiBold" MaxLength="40" LostKeyboardFocus="OnRename" KeyDown="OnRenameKey" AutomationProperties.Name="Preset name" />
+                                    </DockPanel>
+                                    <ItemsControl x:Name="PresetRows" ItemsSource="{Binding Rows}" Focusable="False" Margin="0,0,-36,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel MinHeight="52" Margin="0,0,36,0">
+                                                    <app:Picker DockPanel.Dock="Right" Style="{StaticResource Drop}" Margin="16,0,0,0" Choices="{Binding Choices}" Current="{Binding Current}" Face="{StaticResource ChoiceFace}" Picked="OnPresetPart" ToolTip="{Binding Current.Title}" AutomationProperties.Name="{Binding Spoken}" />
+                                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <DockPanel Margin="0,10,0,2" Visibility="{Binding Edited.Tip, Converter={x:Static app:Present.Instance}}">
+                                        <TextBlock Style="{StaticResource Symbol}" Text="&#xE946;" Foreground="{DynamicResource Sub}" Margin="0,0,10,0" />
+                                        <TextBlock Style="{StaticResource Small}" Text="{Binding Edited.Tip}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Style="{StaticResource Main}" Content="Apply" Click="OnApplyEdited" Margin="0,0,12,0" />
+                                <Button Style="{StaticResource Round}" Content="Delete" Click="OnDeletePreset" />
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel x:Name="CodecPage" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource Heading}" Text="Codec settings" />
-                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
-                            <Run Text="{Binding HeaderDeviceName, Mode=OneWay}" /> · <Run Text="{Binding PrimaryStatusLine, Mode=OneWay}" /></TextBlock>
-                        <UniformGrid Columns="4" x:Name="CodecCards" Margin="-3,0,-3,12">
-                            <RadioButton x:Name="LdacOption" GroupName="Codecs" Style="{StaticResource CodecCard}" Margin="3" Tag="Ldac" Checked="OnCodecSelected" AutomationProperties.Name="LDAC" IsEnabled="{Binding CanEditCodecPrefs}">
+
+                    <StackPanel x:Name="AppsPage" Visibility="Collapsed">
+                        <DockPanel MinHeight="42" Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Round}" VerticalAlignment="Center" Content="Reset all" IsEnabled="{Binding HasApps}" Click="OnResetApps" ToolTip="100% volume and the default output for each app in this list" />
+                            <TextBlock Style="{StaticResource Heading}" Text="Apps" />
+                        </DockPanel>
+                        <Border Style="{StaticResource PanelCard}" Padding="18,4">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Small}" Text="Apps appear here when they play sound." Margin="0,14" Visibility="{Binding HasApps, Converter={x:Static app:Present.Instance}, ConverterParameter=not}" />
+                                <Grid ClipToBounds="True">
+                                    <ItemsControl x:Name="AppRows" ItemsSource="{Binding Apps}" Focusable="False" Margin="0,-1,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource Rim}" BorderThickness="0,1,0,0" MinHeight="63" Padding="0,8">
+                                                    <Grid VerticalAlignment="Center">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="48" />
+                                                            <ColumnDefinition x:Name="NameColumn" Width="164" />
+                                                            <ColumnDefinition Width="48" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="46" />
+                                                            <ColumnDefinition x:Name="DropColumn" Width="214" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+                                                        <ContentControl Style="{StaticResource Show}" Content="{Binding}" ContentTemplate="{StaticResource AppIcon}" Width="34" Height="34" HorizontalAlignment="Left" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="{Binding Name}" />
+                                                        <app:StateToggle Grid.Column="2" Style="{StaticResource MuteToggle}" HorizontalAlignment="Left" IsChecked="{Binding Muted, Mode=OneWay}" Toggled="OnMuteApp" AutomationProperties.Name="{Binding Name, StringFormat='Mute {0}'}" />
+                                                        <app:LevelSlider Grid.Column="3" Style="{StaticResource Level}" Value="{Binding Volume}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} volume'}" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding Volume}" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                        <app:Picker x:Name="Drop" Grid.Column="5" Style="{StaticResource Drop}" MaxWidth="200" HorizontalAlignment="Right" Choices="{Binding DataContext.AppOutputs, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Current="{Binding OutputTitle}" IsEnabled="{Binding CanChooseOutput}" Picked="OnAppOutput" ToolTip="{Binding OutputTitle}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} output'}" />
+                                                        <TextBlock x:Name="AppNote" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Style="{StaticResource Optional}" Foreground="{DynamicResource Warn}" Text="{Binding Note}" TextAlignment="Right" Margin="0,8,0,4" />
+                                                    </Grid>
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Narrow">
+                                                        <Setter TargetName="NameColumn" Property="Width" Value="1.3*" />
+                                                        <Setter TargetName="DropColumn" Property="Width" Value="0" />
+                                                        <Setter TargetName="Drop" Property="Grid.Row" Value="1" />
+                                                        <Setter TargetName="Drop" Property="Grid.Column" Value="1" />
+                                                        <Setter TargetName="Drop" Property="Grid.ColumnSpan" Value="4" />
+                                                        <Setter TargetName="Drop" Property="HorizontalAlignment" Value="Left" />
+                                                        <Setter TargetName="Drop" Property="Margin" Value="0,8,0,4" />
+                                                        <Setter TargetName="AppNote" Property="TextAlignment" Value="Left" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel x:Name="EqualizerPage" Visibility="Collapsed">
+                        <DockPanel MinHeight="48" Margin="0,0,0,12">
+                            <Border DockPanel.Dock="Right" CornerRadius="28" Padding="5" Background="{DynamicResource Frost}" VerticalAlignment="Center" Visibility="{Binding Equalizer.Installed, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Equalizer state">
+                                <UniformGrid Rows="1">
+                                    <app:StateToggle Style="{StaticResource Segment}" Margin="1,0" Content="On" IsChecked="{Binding Equalizer.On, Mode=OneWay}" Toggled="OnEqualizerOn" />
+                                    <app:StateToggle Margin="1,0" Content="Bypass" Toggled="OnEqualizerOff">
+                                        <app:StateToggle.Style>
+                                            <Style TargetType="ToggleButton" BasedOn="{StaticResource Segment}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Equalizer.On}" Value="False">
+                                                        <Setter Property="IsChecked" Value="True" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </app:StateToggle.Style>
+                                    </app:StateToggle>
+                                </UniformGrid>
+                            </Border>
+                            <TextBlock Style="{StaticResource Heading}" Text="Equalizer" />
+                        </DockPanel>
+                        <Border Style="{StaticResource PanelCard}" Padding="24" Visibility="{Binding Equalizer.Installed, Converter={x:Static app:Present.Instance}, ConverterParameter=not}">
+                            <StackPanel>
+                                <TextBlock Text="The equalizer needs Equalizer APO, a separate free program." FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource Small}" LineHeight="20" Margin="0,12" Text="Its setup asks which outputs to use, lets Windows load audio effects without a Microsoft signature, and needs a restart. Protected audio in some apps can stop working." />
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Main}" Content="Open the download page" Click="OnDownloadEqualizer" Margin="0,0,12,6" />
+                                    <Button x:Name="CheckEqualizer" Style="{StaticResource Round}" Content="Check again" Click="OnCheckEqualizer" Margin="0,0,0,6" />
+                                </WrapPanel>
+                                <app:LiveText x:Name="CheckResult" Style="{StaticResource Optional}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Visibility="{Binding Equalizer.Installed, Converter={StaticResource BoolToVis}}">
+                            <DockPanel Margin="0,0,0,12">
+                                <TextBlock x:Name="Preamp" DockPanel.Dock="Right" Style="{StaticResource Small}" TextWrapping="NoWrap" Text="{Binding Equalizer.PreampText}" VerticalAlignment="Center" Margin="12,0,0,0" Typography.NumeralAlignment="Tabular" />
+                                <WrapPanel>
+                                    <app:Picker Style="{StaticResource Drop}" MaxWidth="300" Margin="0,0,12,0" Choices="{Binding Outputs}" Current="{Binding Equalizer.Output}" ItemTemplate="{StaticResource DeviceRow}" ItemContainerStyle="{StaticResource DeviceOption}" Picked="OnEqualizerOutput" AutomationProperties.Name="{Binding Equalizer.Output.Title, StringFormat='Equalizer for output: {0}'}">
+                                        <app:Picker.Face>
+                                            <DataTemplate>
+                                                <DockPanel>
+                                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource Show}" Content="{Binding}" ContentTemplate="{StaticResource CodecTag}" Margin="10,-3,0,-3" />
+                                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </app:Picker.Face>
+                                    </app:Picker>
+                                    <app:Picker Style="{StaticResource Drop}" Choices="{Binding Equalizer.Profiles}" Current="{Binding Equalizer.Profile}" Picked="OnProfilePicked" AutomationProperties.Name="{Binding Equalizer.Profile, StringFormat='Profile: {0}'}" />
+                                </WrapPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource PanelCard}" Margin="0,0,0,12" Visibility="{Binding Equalizer.ShowNotActive, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="Equalizer is not active on this output." FontWeight="SemiBold" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="Open the Device Selector of Equalizer APO, select this output, and restart Windows." />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource PanelCard}" Padding="14,12,14,8" Height="226" Margin="0,0,0,12">
+                                <app:EqGraph DataContext="{Binding Equalizer}" Cursor="Hand" AutomationProperties.Name="Combined equalizer response" />
+                            </Border>
+                            <!-- With its own DataContext, the regular refresh does not replace a number while the user types it. -->
+                            <Border Style="{StaticResource PanelCard}" DataContext="{Binding Equalizer}">
+                                <DockPanel>
+                                    <StackPanel x:Name="BandFields" DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <app:Picker Style="{StaticResource Drop}" VerticalAlignment="Bottom" HorizontalAlignment="Left" Choices="{Binding Source={x:Static core:BandItem.Types}, Mode=OneTime}" Current="{Binding Band.TypeName}" Picked="OnBandType" AutomationProperties.Name="{Binding Band.TypeName, StringFormat='Band type: {0}'}" />
+                                        <StackPanel x:Name="BandNumbers" Orientation="Horizontal">
+                                            <StackPanel Width="88" Margin="14,0,0,0">
+                                                <TextBlock Style="{StaticResource Small}" FontSize="12" Text="Hz" Margin="0,0,0,6" />
+                                                <app:NumberBox Style="{StaticResource Box}" Step="10" Text="{Binding Band.Frequency, Converter={StaticResource ToNumber}, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Frequency in Hz" />
+                                            </StackPanel>
+                                            <StackPanel Width="88" Margin="14,0,0,0">
+                                                <TextBlock Style="{StaticResource Small}" FontSize="12" Text="Gain dB" Margin="0,0,0,6" />
+                                                <app:NumberBox Style="{StaticResource Box}" Step="0.5" Text="{Binding Band.Gain, Converter={StaticResource ToNumber}, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Gain in dB" />
+                                            </StackPanel>
+                                            <StackPanel Width="88" Margin="14,0,0,0">
+                                                <TextBlock Style="{StaticResource Small}" FontSize="12" Text="Q" Margin="0,0,0,6" />
+                                                <app:NumberBox Style="{StaticResource Box}" Step="0.1" Text="{Binding Band.Q, Converter={StaticResource ToNumber}, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Q, the width of the band" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <ListBox x:Name="BandDots" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center" ItemsSource="{Binding Bands}" SelectedIndex="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Bands">
+                                        <ListBox.Template>
+                                            <ControlTemplate TargetType="ListBox">
+                                                <ItemsPresenter />
+                                            </ControlTemplate>
+                                        </ListBox.Template>
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                                                <Setter Property="Margin" Value="0,0,6,0" />
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Number, StringFormat='Band {0}'}" />
+                                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Shape" Width="36" Height="36" CornerRadius="18" BorderThickness="1" Background="{DynamicResource Frost}" BorderBrush="{DynamicResource Rim}">
+                                                                <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Shape" Property="Background" Value="{DynamicResource Active}" />
+                                                                    <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ice}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SelectedInk}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ice}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ink}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="CodecPage" Visibility="Collapsed" DataContext="{Binding Codec}">
+                        <Grid MinHeight="42" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Style="{StaticResource Heading}" Text="Codec settings" Margin="0,0,16,0" />
+                            <app:Picker x:Name="HeadsetPicker" Grid.Column="2" Style="{StaticResource Drop}" Margin="12,0,0,0" Choices="{Binding Devices}" Current="{Binding HeaderDeviceName}" ItemTemplate="{StaticResource HeadsetRow}" Picked="OnHeadsetPicked" Visibility="{Binding HasDevices, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding HeaderDeviceName, StringFormat='Headset: {0}'}" />
+                            <TextBlock x:Name="CodecStatus" Style="{StaticResource Small}" VerticalAlignment="Center" Text="{Binding PrimaryStatusLine}" />
+                        </Grid>
+                        <Button HorizontalAlignment="Left" Style="{StaticResource Round}" Click="OnOpenBluetoothSettings" Content="Open Bluetooth settings" Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVis}}" />
+                        <StackPanel Visibility="{Binding HasDevices, Converter={StaticResource BoolToVis}}">
+                        <UniformGrid Columns="4" x:Name="CodecCards" Margin="-3,0,-3,9">
+                            <RadioButton x:Name="LdacOption" GroupName="Codecs" Style="{StaticResource Tile}" Height="112" Margin="3" Tag="Ldac" Checked="OnCodecSelected" AutomationProperties.Name="LDAC" IsEnabled="{Binding CanEditCodecPrefs}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
                                         <Image Width="74" Source="Assets/Ldac.gif" />
@@ -179,24 +472,24 @@
                                     <TextBlock Text="High resolution" FontSize="13" Margin="0,12,0,0" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="SbcOption" GroupName="Codecs" Style="{StaticResource CodecCard}" Margin="3" Tag="Sbc" Checked="OnCodecSelected" AutomationProperties.Name="SBC" IsEnabled="{Binding CanEditCodecPrefs}">
+                            <RadioButton x:Name="SbcOption" GroupName="Codecs" Style="{StaticResource Tile}" Height="112" Margin="3" Tag="Sbc" Checked="OnCodecSelected" AutomationProperties.Name="SBC" IsEnabled="{Binding CanEditCodecPrefs}">
                                 <StackPanel>
                                     <TextBlock FontWeight="Bold" Text="SBC" FontSize="24" HorizontalAlignment="Center" />
                                     <TextBlock Text="Joint Stereo" FontSize="13" Margin="0,12,0,0" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
-                            <RadioButton x:Name="SbcDualChannelOption" GroupName="Codecs" Style="{StaticResource CodecCard}" Margin="3" Tag="SbcDualChannel" Checked="OnCodecSelected" AutomationProperties.Name="SBC XQ" IsEnabled="{Binding CanEditCodecPrefs}">
+                            <RadioButton x:Name="SbcDualChannelOption" GroupName="Codecs" Style="{StaticResource Tile}" Height="112" Margin="3" Tag="SbcDualChannel" Checked="OnCodecSelected" AutomationProperties.Name="SBC XQ" IsEnabled="{Binding CanEditCodecPrefs}">
                                 <StackPanel>
                                     <TextBlock FontWeight="Bold" Text="SBC XQ" FontSize="24" HorizontalAlignment="Center" />
                                     <TextBlock Text="Dual Channel" FontSize="13" Margin="0,12,0,0" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
-                            <Border Style="{StaticResource PanelCard}" Padding="10,13" Margin="3" ToolTip="aptX HD is not available in this build.">
-                                <StackPanel>
+                            <Border Style="{StaticResource PanelCard}" Height="112" Padding="10" Margin="3" ToolTip="aptX HD is not available in this build.">
+                                <StackPanel VerticalAlignment="Center">
                                     <Border Background="#243C66" Padding="5" CornerRadius="6">
                                         <Image x:Name="AptLogo" Height="29" AutomationProperties.Name="Qualcomm aptX HD" />
                                     </Border>
-                                    <TextBlock Text="Hi-Res · 24-bit · Preview only" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="0,9,0,0" />
+                                    <TextBlock Text="Hi-Res · 24-bit · Preview only" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Margin="0,9,0,0" />
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
@@ -222,54 +515,144 @@
                                 </DockPanel>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{Binding PeerCapabilitiesSummary}" Style="{StaticResource Small}" Margin="4,10" />
-                        <WrapPanel>
-                            <Button Content="Apply" Style="{StaticResource Round}" IsEnabled="{Binding HasUnsavedChanges}" Click="OnApplyCodecClick" Margin="0,0,8,6" />
-                            <Button x:Name="ReconnectButton" Content="Reconnect now" Style="{StaticResource Round}" IsEnabled="{Binding CanReconnectNow}" Click="OnReconnectNowClick" Margin="0,0,8,6" />
-                            <Button Content="Restore last working" Style="{StaticResource Round}" IsEnabled="{Binding CanRollbackLastGood}" Click="OnRollbackLastGoodClick" />
-                        </WrapPanel>
-                    </StackPanel>
-                    <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource Heading}" Text="Diagnostics" />
-                        <Border Style="{StaticResource PanelCard}">
-                            <StackPanel>
-                                <TextBlock FontWeight="SemiBold" Text="{Binding HeaderDeviceName}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding MonitoredEndpointLine}" TextWrapping="Wrap" Margin="0,12" />
-                                <TextBlock Text="{Binding DiagnosticsSummaryLine}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Off" />
-                                <TextBlock Text="{Binding FallbackReasonText}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="VersionText" Style="{StaticResource Small}" Margin="0,15" />
-                                <Button Style="{StaticResource Round}" HorizontalAlignment="Left" Content="Copy diagnostics" Click="OnCopyDiagnosticsClick" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                    <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource Heading}" Text="Settings" />
-                        <Border Style="{StaticResource PanelCard}">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Content="Device picture" IsEnabled="{Binding HasDevices}" Click="OnPicture" />
-                                    <TextBlock Text="{Binding HeaderDeviceName}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <Border Style="{StaticResource PanelCard}" MinHeight="80" Padding="20,12,14,12" Margin="0,12,0,0">
+                                <DockPanel VerticalAlignment="Center">
+                                    <Border x:Name="ProfileBar" DockPanel.Dock="Right" CornerRadius="28" Padding="5" Background="{DynamicResource Frost}" IsEnabled="{Binding CanControlProfile}" AutomationProperties.Name="Listening profile">
+                                        <UniformGrid Columns="2">
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Profile" AutomationProperties.Name="High quality listening profile" IsChecked="{Binding IsHighQualitySelected, Mode=OneWay}" Checked="OnProfileHighQualityClick" ToolTip="40 ms buffer for stability">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Symbol}" Text="&#xE8D6;" FontSize="16" />
+                                                <TextBlock Text="High quality" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="Profile" AutomationProperties.Name="Low latency listening profile" IsChecked="{Binding IsLowLatencySelected, Mode=OneWay}" Checked="OnProfileLowLatencyClick" ToolTip="20 ms buffer for video">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Symbol}" Text="&#xE945;" FontSize="16" />
+                                                <TextBlock Text="Low latency" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                        </UniformGrid>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel Margin="0,0,26,0" AutomationProperties.Name="Bitrate target">
+                                        <TextBlock Style="{StaticResource Small}" Text="Bitrate target" Margin="0,0,0,5" />
+                                        <TextBlock Typography.NumeralAlignment="Tabular"><Run Text="{Binding Bitrate, Mode=OneWay}" FontSize="21" /><Run Text="{Binding HasLiveMetrics, Mode=OneWay, Converter={x:Static app:Unit.Instance}, ConverterParameter=kbps}" FontSize="13" Foreground="{DynamicResource Sub}" /></TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,26,0" AutomationProperties.Name="Sample rate">
+                                        <TextBlock Style="{StaticResource Small}" Text="Sample rate" Margin="0,0,0,5" />
+                                        <TextBlock Typography.NumeralAlignment="Tabular"><Run Text="{Binding SampleRate, Mode=OneWay}" FontSize="21" /><Run Text="{Binding HasLiveMetrics, Mode=OneWay, Converter={x:Static app:Unit.Instance}, ConverterParameter=kHz}" FontSize="13" Foreground="{DynamicResource Sub}" /></TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,26,0" AutomationProperties.Name="Buffer">
+                                        <TextBlock Style="{StaticResource Small}" Text="Buffer" Margin="0,0,0,5" />
+                                        <TextBlock Typography.NumeralAlignment="Tabular"><Run Text="{Binding Buffer, Mode=OneWay}" FontSize="21" /><Run Text="{Binding HasLiveMetrics, Mode=OneWay, Converter={x:Static app:Unit.Instance}, ConverterParameter=ms}" FontSize="13" Foreground="{DynamicResource Sub}" /></TextBlock>
+                                    </StackPanel>
+                                    </StackPanel>
                                 </DockPanel>
-                                <CheckBox x:Name="AutoPictures" Margin="0,14,0,3" Click="OnAutoPictures" Content="Find pictures for new headsets" />
-                                <TextBlock Style="{StaticResource Small}" Text="Look up recognized models on iFixit and Wikimedia Commons. Store thumbnails on this PC." />
+                            </Border>
+                            <TextBlock Style="{StaticResource Small}" Text="{Binding FallbackReasonText}" Margin="8,10,0,0" Visibility="{Binding ShowFallbackBanner, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{Binding PeerCapabilitiesSummary}" Style="{StaticResource Small}" Margin="8,10,8,12" />
+                            <WrapPanel>
+                                <Button x:Name="ApplyCodec" Content="Apply" IsEnabled="{Binding HasUnsavedChanges}" Click="OnApplyCodecClick" Margin="0,0,12,6">
+                                    <Button.Style>
+                                        <Style TargetType="ButtonBase" BasedOn="{StaticResource Round}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasUnsavedChanges}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Active}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Ice}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource SelectedInk}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button x:Name="ReconnectButton" Content="Reconnect now" Style="{StaticResource Round}" IsEnabled="{Binding CanReconnectNow}" Click="OnReconnectNowClick" Margin="0,0,12,6" />
+                                <Button Content="Restore last working" Style="{StaticResource Round}" IsEnabled="{Binding CanRollbackLastGood}" Click="OnRollbackLastGoodClick" Margin="0,0,0,6" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Small}" Text="{Binding MonitoredEndpointLine}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="8,6,8,0" ToolTip="{Binding MonitoredEndpointLine}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
+                        <Border MinHeight="42" Margin="0,0,0,12">
+                            <TextBlock Style="{StaticResource Heading}" Text="Diagnostics" />
+                        </Border>
+                        <Border Style="{StaticResource PanelCard}" Padding="18,6">
+                            <StackPanel>
+                                <HeaderedContentControl Style="{StaticResource Fact}" Header="Output" Content="{Binding Output.Title}" BorderThickness="0" />
+                                <HeaderedContentControl Style="{StaticResource Fact}" Header="Input" Content="{Binding Input.Title}" />
+                                <HeaderedContentControl Style="{StaticResource Fact}" Header="Calls" Content="{Binding Calls.Title}" />
+                                <HeaderedContentControl Style="{StaticResource Fact}" Header="Bluetooth codec" Content="{Binding CodecText}" />
+                                <HeaderedContentControl Style="{StaticResource Fact}" Header="Equalizer" Content="{Binding Equalizer.State}" />
+                                <HeaderedContentControl Style="{StaticResource Fact}" Header="Last action" Content="{Binding LastAction}" />
+                                <HeaderedContentControl x:Name="VersionText" Style="{StaticResource Fact}" Header="Version" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource PanelCard}" Margin="0,12">
+                        <Button Style="{StaticResource Round}" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Copy diagnostics" Click="OnCopyDiagnosticsClick" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+                        <Border MinHeight="42" Margin="0,0,0,12">
+                            <TextBlock Style="{StaticResource Heading}" Text="Settings" />
+                        </Border>
+                        <Border Style="{StaticResource PanelCard}" Padding="18,6">
                             <StackPanel>
-                                <TextBlock Text="{Binding BoundDriverLabel}" FontWeight="SemiBold" />
-                                <TextBlock Style="{StaticResource Small}" Margin="0,6,0,14" Text="Driver changes need administrator access and briefly interrupt audio." />
+                                <Border Style="{StaticResource Line}" BorderThickness="0">
+                                    <DockPanel>
+                                        <app:StateToggle x:Name="OpenAtSignIn" DockPanel.Dock="Right" Style="{StaticResource Switch}" Toggled="OnOpenAtSignIn" AutomationProperties.Name="Open at sign-in" />
+                                        <TextBlock Text="Open at sign-in" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource Line}">
+                                    <DockPanel>
+                                        <app:StateToggle x:Name="AutoPictures" DockPanel.Dock="Right" Style="{StaticResource Switch}" Toggled="OnAutoPictures" AutomationProperties.Name="Find device pictures" AutomationProperties.HelpText="Sends only the model name to iFixit and Wikimedia Commons." />
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Find device pictures" />
+                                            <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="Sends only the model name to iFixit and Wikimedia Commons." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource Line}">
+                                    <DockPanel>
+                                        <ContentControl Style="{StaticResource Show}" Content="{Binding Output}" ContentTemplate="{StaticResource Thumb}" Width="36" Height="36" FontSize="18" Margin="0,0,16,0" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Content="Change" IsEnabled="{Binding HasOutput}" Click="OnOutputPicture" AutomationProperties.Name="Change output picture" />
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <TextBlock Text="Output picture" />
+                                            <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="{Binding Output.Title}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource Line}">
+                                    <DockPanel>
+                                        <ContentControl Style="{StaticResource Show}" Content="{Binding Input}" ContentTemplate="{StaticResource Thumb}" Width="36" Height="36" FontSize="18" Margin="0,0,16,0" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Content="Change" IsEnabled="{Binding HasInput}" Click="OnInputPicture" AutomationProperties.Name="Change input picture" />
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <TextBlock Text="Input picture" />
+                                            <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="{Binding Input.Title}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource PanelCard}" Margin="0,12,0,0" Visibility="{Binding HasAddon, Converter={StaticResource BoolToVis}}">
+                            <StackPanel DataContext="{Binding Codec}">
+                                <TextBlock Text="{Binding BoundDriverLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource Small}" Margin="0,4,0,14" Text="Driver changes need administrator access and briefly interrupt audio." />
                                 <WrapPanel>
-                                    <Button Style="{StaticResource Round}" Content="Switch driver" IsEnabled="{Binding IsWindowsDefaultBound}" Click="OnSwitchDriverClick" Margin="0,0,8,5" />
-                                    <Button Style="{StaticResource Round}" Content="Restore Windows driver" IsEnabled="{Binding IsCustomDriverBound}" Click="OnRestoreDriverClick" />
+                                    <Button Style="{StaticResource Round}" Content="Switch driver" IsEnabled="{Binding IsWindowsDefaultBound}" Click="OnSwitchDriverClick" Margin="0,0,12,6" />
+                                    <Button Style="{StaticResource Round}" Content="Restore Windows driver" IsEnabled="{Binding IsCustomDriverBound}" Click="OnRestoreDriverClick" Margin="0,0,0,6" />
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
-                        <WrapPanel>
-                            <Button Style="{StaticResource Round}" Content="Open Windows sound settings" Click="OnOpenSoundSettings" Margin="0,0,8,6" />
-                            <Button Style="{StaticResource Round}" Content="Open Bluetooth settings" Click="OnOpenBluetoothSettings" />
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{StaticResource Round}" Content="Open Windows sound settings" Click="OnOpenSoundSettings" Margin="0,0,12,6" />
+                            <Button Style="{StaticResource Round}" Content="Open Bluetooth settings" Click="OnOpenBluetoothSettings" Margin="0,0,0,6" />
                         </WrapPanel>
                     </StackPanel>
-                    <TextBlock x:Name="ActionFeedbackText" Text="{Binding ActionFeedback}" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="6,6,0,0" />
+
+                    <Border x:Name="CodecNote" Margin="8,8,8,0" Visibility="Collapsed">
+                        <app:LiveText Text="{Binding Codec.ActionFeedback}" Style="{StaticResource Optional}" />
+                    </Border>
+                    <ContentControl x:Name="AudioNote" Style="{StaticResource Show}" MinHeight="28" Margin="8,8,8,0" Content="{Binding}" ContentTemplate="{StaticResource Note}" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

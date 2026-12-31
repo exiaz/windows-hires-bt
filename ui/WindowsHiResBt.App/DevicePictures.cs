@@ -1,35 +1,26 @@
-using System.ComponentModel;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
-using System.Windows;
 using System.Windows.Media.Imaging;
 using WindowsHiResBt.Core;
 
 namespace WindowsHiResBt.App;
 
-public sealed class DevicePictures : INotifyPropertyChanged
+/// <summary>Finds and keeps one picture for each device. Only the model name goes to the picture sites.</summary>
+public sealed class DevicePictures
 {
+    private sealed record Entry(string? Model, BitmapSource? Image, string? Source, bool Custom);
+
     private readonly string _folder;
+    private readonly Dictionary<string, Entry> _entries = [];
     private readonly HashSet<string> _pending = [];
+    private readonly Dictionary<string, DateTime> _retry = [];
     private readonly SemaphoreSlim _downloads = new(1);
     private CancellationTokenSource _stop = new();
-    private readonly Dictionary<string, DateTime> _retry = [];
-    private readonly HashSet<string> _ready = [];
-    private string _selection = "";
-    private string? _model;
-    private bool _visible;
-    private int _revision;
+    private List<DeviceItem> _items = [];
 
-    public event PropertyChangedEventHandler? PropertyChanged;
-    private void Notify() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
-    public BitmapSource? Image { get; private set; }
-    public string? Source { get; private set; }
+    public event Action? Changed;
     public bool Enabled { get; private set; }
-    public bool Searching => _pending.Contains(_selection);
-    public bool HasCustom { get; private set; }
-    public bool TiltPicture => IsEdifier && !HasCustom;
-    public bool IsEdifier => _model == "WH950NB";
 
     public DevicePictures(string folder)
     {
@@ -52,86 +43,99 @@ public sealed class DevicePictures : INotifyPropertyChanged
         Enabled = enabled;
     }
 
+    // The output and the microphone of one headset are the same product. Built-in devices all share the container of the PC.
+    private static string Key(DeviceItem item) => item.Device is { Kind: "Bluetooth" or "USB", Container.Length: > 0 } device &&
+        !device.Container.TrimEnd('}').EndsWith("ffffffffffff", StringComparison.OrdinalIgnoreCase) ? device.Container : item.Id;
+
+    private static string? Bundled(string? model) => model switch { "WH950NB" => "Ivory", "Galaxy Buds3 FE" => "Buds", _ => null };
+
     private string PathFor(string key, string suffix) =>
         Path.Combine(_folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))) + suffix);
 
-    public void Observe(MainViewModel vm, bool visible)
+    public string? Source(DeviceItem item) => _entries.GetValueOrDefault(Key(item))?.Source;
+    public bool HasCustom(DeviceItem item) => _entries.GetValueOrDefault(Key(item))?.Custom == true;
+    public bool Searching(DeviceItem item) => _pending.Contains(Key(item));
+
+    /// <summary>Call this while a window is visible. It does not search for pictures in the background.</summary>
+    public void Observe(IEnumerable<DeviceItem> items)
     {
-        string key = vm.HasDevices ? vm.SelectedDeviceKey : "";
-        if (_selection != key || _visible != visible)
+        _items = [.. items.Where(i => i.Device is not null)];
+        foreach (var device in _items.GroupBy(Key).ToList())
         {
-            _selection = key;
-            _model = vm.HasDevices ? PictureSearch.Model(vm.HeaderDeviceName) : null;
-            _visible = visible;
-            Reload();
-        }
-        if (!Enabled) return;
-        foreach (var entry in vm.Devices)
-        {
-            string id = entry.DeviceKey;
-            if (!entry.Present || id.Length == 0 || _ready.Contains(id) || _pending.Contains(id) ||
-                _retry.GetValueOrDefault(id) > DateTime.UtcNow) continue;
-            string? model = PictureSearch.Model(entry.DisplayName);
-            if (model is null or "WH950NB" or "Galaxy Buds3 FE")
+            if (!_entries.TryGetValue(device.Key, out var entry))
             {
-                _ready.Add(id);
-                continue;
+                _entries[device.Key] = entry = new(device.Select(i => i.Device!.PictureModel).FirstOrDefault(m => m is not null), null, null, false);
+                _ = Load(device.Key);
             }
-            _ = FetchAsync(id, model);
+            else if (Enabled && entry is { Image: null, Model: { } model } && Bundled(model) is null && device.Any(i => i.Connected) &&
+                _retry.GetValueOrDefault(device.Key) < DateTime.UtcNow) _ = Fetch(device.Key, model);
+            foreach (var item in device) Show(item, entry);
         }
     }
 
-    private async Task FetchAsync(string id, string model)
+    private static void Show(DeviceItem item, Entry entry)
     {
-        if (id.Length == 0 || !_pending.Add(id)) return;
-        var token = _stop.Token;
-        Notify();
+        item.Picture = entry.Image;
+        item.Tilt = entry is { Model: "WH950NB", Custom: false };
+    }
+
+    private async Task Load(string key)
+    {
+        string custom = PathFor(key, ".custom.png"), found = PathFor(key, ".png");
+        var entry = _entries[key] with { Image = null, Source = null, Custom = File.Exists(custom) };
+        string? asset = Bundled(entry.Model), path = entry.Custom ? custom : File.Exists(found) ? found : null;
         try
         {
+            entry = entry with { Image = await Task.Run(() => path is not null ? Read(path) : asset is null ? null : Asset(asset)) };
+            string source = PathFor(key, entry.Custom ? ".custom.source" : ".source");
+            if (path is not null && File.Exists(source) && new FileInfo(source).Length < 2048 && File.ReadAllText(source) is var link && PictureSearch.IsSource(link))
+                entry = entry with { Source = link };
+        }
+        catch (Exception) { } // A damaged picture must not stop the audio controls.
+        _entries[key] = entry;
+        foreach (var item in _items.Where(i => Key(i) == key)) Show(item, entry);
+        Changed?.Invoke();
+    }
+
+    private async Task Fetch(string key, string model)
+    {
+        if (!_pending.Add(key)) return;
+        var token = _stop.Token;
+        Changed?.Invoke();
+        try
+        {
+            string miss = PathFor(key, ".miss");
+            if (File.GetLastWriteTimeUtc(miss).AddDays(1) is var retry && retry > DateTime.UtcNow)
+            {
+                _retry[key] = retry;
+                return;
+            }
             await _downloads.WaitAsync(token);
             try
             {
-                string auto = PathFor(id, ".png");
-                if (File.Exists(PathFor(id, ".custom.png")) || File.Exists(auto))
-                {
-                    _ready.Add(id);
-                    return;
-                }
-                string miss = PathFor(id, ".miss");
-                DateTime retry = File.GetLastWriteTimeUtc(miss).AddDays(1);
-                if (retry > DateTime.UtcNow)
-                {
-                    _retry[id] = retry;
-                    return;
-                }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(20));
-                var found = await PictureSearch.FindAsync(model, timeout.Token);
-                if (found is null)
+                if (await PictureSearch.FindAsync(model, timeout.Token) is not { } found)
                 {
-                    _retry[id] = DateTime.UtcNow.AddDays(1);
+                    _retry[key] = DateTime.UtcNow.AddDays(1);
                     Directory.CreateDirectory(_folder);
                     File.WriteAllText(miss, "");
                     return;
                 }
-
-                var bitmap = await Task.Run(() => Decode(found.Value.Bytes), token);
-                token.ThrowIfCancellationRequested();
-                await Task.Run(() => Save(auto, bitmap), token);
-                File.WriteAllText(PathFor(id, ".source"), found.Value.Source);
-                _ready.Add(id);
-                if (_selection == id) Reload();
+                await Task.Run(() => Save(PathFor(key, ".png"), Decode(found.Bytes)), token);
+                File.WriteAllText(PathFor(key, ".source"), found.Source);
             }
             finally { _downloads.Release(); }
+            await Load(key);
         }
         catch (Exception)
         {
-            if (!token.IsCancellationRequested) _retry[id] = DateTime.UtcNow.AddMinutes(30);
+            if (!token.IsCancellationRequested) _retry[key] = DateTime.UtcNow.AddMinutes(30);
         }
         finally
         {
-            _pending.Remove(id);
-            Notify();
+            _pending.Remove(key);
+            Changed?.Invoke();
         }
     }
 
@@ -175,41 +179,6 @@ public sealed class DevicePictures : INotifyPropertyChanged
         return Decode(File.ReadAllBytes(path));
     }
 
-    private async void Reload()
-    {
-        int version = ++_revision;
-        Image = null;
-        Source = null;
-        HasCustom = false;
-        Notify();
-        if (!_visible || _selection.Length == 0) return;
-        string key = _selection;
-        string custom = PathFor(key, ".custom.png");
-        string cached = PathFor(key, ".png");
-        string? asset = _model switch { "WH950NB" => "Ivory", "Galaxy Buds3 FE" => "Buds", _ => null };
-        try
-        {
-            bool manual = File.Exists(custom);
-            string? path = manual ? custom : File.Exists(cached) ? cached : null;
-            var image = await Task.Run(() => path is not null ? Read(path) : asset is null ? null : Asset(asset));
-            if (version != _revision) return;
-            Image = image;
-            HasCustom = manual;
-            string source = PathFor(key, manual ? ".custom.source" : ".source");
-            if (path != null && File.Exists(source) && new FileInfo(source).Length < 2048)
-            {
-                string link = File.ReadAllText(source);
-                if (PictureSearch.IsSource(link)) Source = link;
-            }
-        }
-        catch (Exception)
-        {
-            // A damaged thumbnail must not prevent the audio controls from opening.
-            if (version == _revision) HasCustom = File.Exists(custom);
-        }
-        finally { if (version == _revision) Notify(); }
-    }
-
     private void Save(string path, BitmapSource bitmap)
     {
         Directory.CreateDirectory(_folder);
@@ -224,24 +193,21 @@ public sealed class DevicePictures : INotifyPropertyChanged
         finally { File.Delete(temp); }
     }
 
-    public void SetCustom(string key, BitmapSource? bitmap, string? source)
+    // Without a bitmap, the device gets its automatic picture again.
+    public void SetCustom(DeviceItem item, BitmapSource? bitmap, string? source)
     {
-        if (key != _selection || key.Length == 0) return;
-        string path = PathFor(key, ".custom.png");
+        string key = Key(item);
+        Directory.CreateDirectory(_folder);
         if (bitmap is null)
         {
-            Directory.CreateDirectory(_folder);
-            File.Delete(path);
-            File.Delete(PathFor(key, ".png"));
-            File.Delete(PathFor(key, ".miss"));
-            File.Delete(PathFor(key, ".source"));
-            _ready.Remove(key);
+            foreach (string suffix in new[] { ".custom.png", ".png", ".miss", ".source" }) File.Delete(PathFor(key, suffix));
             _retry.Remove(key);
         }
-        else Save(path, bitmap);
+        else Save(PathFor(key, ".custom.png"), bitmap);
         if (source is not null && bitmap is not null) File.WriteAllText(PathFor(key, ".custom.source"), source);
         else File.Delete(PathFor(key, ".custom.source"));
-        Reload();
+        _entries.TryAdd(key, new(item.Device?.PictureModel, null, null, false));
+        _ = Load(key);
     }
 
     public void Stop() => _stop.Cancel();

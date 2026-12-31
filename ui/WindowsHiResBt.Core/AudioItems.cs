@@ -61,8 +61,11 @@ public sealed class AppItem(AudioApp app, Action<AppItem> volumeChanged) : Obser
     private bool _muted;
     private string _note = "", _outputTitle = "";
     private string? _rule;
+    private object? _icon;
 
     public AudioApp App { get; } = app;
+    // The user interface sets the original icon of the app.
+    public object? Icon { get => _icon; set => Set(ref _icon, value); }
     public string Name => App.Name;
     public bool IsSystem => App.IsSystemSounds;
     public bool CanChooseOutput => _rule is not null;
@@ -105,10 +108,11 @@ public sealed class PresetItem(Preset preset) : Observable
     public Preset Preset
     {
         get => _preset;
-        internal set { if (Set(ref _preset, value)) { Notify(nameof(Name)); Notify(nameof(Symbol)); Notify(nameof(Tip)); } }
+        internal set { if (Set(ref _preset, value)) Notify(null); }
     }
     public string Name => Preset.Name;
-    public bool IsApplied { get => _applied; internal set => Set(ref _applied, value); }
+    public bool IsApplied { get => _applied; internal set { if (Set(ref _applied, value)) Notify(nameof(Spoken)); } }
+    public string Spoken => IsApplied ? $"{Name}, applied" : Name;
     public bool IsEdited { get => _edited; internal set => Set(ref _edited, value); }
     // The user interface sets the original icon of the app with the same name.
     public object? Logo { get => _logo; set => Set(ref _logo, value); }

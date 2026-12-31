@@ -35,6 +35,7 @@ public sealed class AudioViewModel : Observable
         _store = PresetFile.In(folder);
         var saved = _store.Load()?.Presets ?? [.. PresetFile.Names.Select(n => new Preset(n))];
         foreach (var preset in saved) Presets.Add(new PresetItem(preset));
+        Sync(FirstPresets, [.. Presets.Take(5)]);
         Output = _none;
         Input = _noInput;
         Calls = new DeviceItem(SameId, false) { Title = DeviceRef.Same.Name, Symbol = "\uE717", IsCurrent = true };
@@ -63,7 +64,7 @@ public sealed class AudioViewModel : Observable
     public ObservableCollection<DeviceItem> CallOutputs { get; } = [];
     public ObservableCollection<AppItem> Apps { get; } = [];
     public ObservableCollection<PresetItem> Presets { get; } = [];
-    public IEnumerable<PresetItem> FirstPresets => Presets.Take(5);
+    public ObservableCollection<PresetItem> FirstPresets { get; } = [];
     public IEnumerable<DeviceItem> AllItems => _items.Values.Concat(_callItems.Values);
     public AudioState State => _state;
     public DeviceItem Output { get; private set; }
@@ -76,6 +77,9 @@ public sealed class AudioViewModel : Observable
     public string OutputProfile => Equalizer.ProfileOf(_state.Output);
     public IReadOnlyList<EqBand> OutputBands => Equalizer.BandsOf(_state.Output);
     public bool HasApps => Apps.Count > 0;
+    // The codec page and the driver settings exist only with the codec add-on.
+    public bool HasAddon { get; init; }
+    public bool ShowServiceBanner => HasAddon && !Codec.ServiceAvailable;
 
     // Status of the output, and the codec of a Bluetooth output. The codec is never guessed from the product.
     public string Status { get; private set; } = "Ready";
@@ -85,6 +89,7 @@ public sealed class AudioViewModel : Observable
     public bool StripHiRes { get; private set; }
     public string StripWord { get; private set; } = "";
     public string StripText { get; private set; } = "";
+    public string StripRate { get; private set; } = "";
     public string CodecText => !(Output.Device?.IsBluetooth ?? false) ? "Not used"
         : StripLdac ? "LDAC · Codec add-on" : StripWord.Length == 0 ? "Unknown" : _addon ? $"{StripWord} · Codec add-on" : StripWord;
     private bool _addon;
@@ -142,9 +147,9 @@ public sealed class AudioViewModel : Observable
     }
 
     // Runs a change on another thread and shows the state that Windows reports after it.
-    private async Task<T?> Change<T>(Func<T> work)
+    private async Task<T?> Change<T>(Func<T> work, bool quiet = false)
     {
-        IsBusy = true;
+        if (!quiet) IsBusy = true;
         await _turn.WaitAsync();
         try
         {
@@ -161,7 +166,7 @@ public sealed class AudioViewModel : Observable
         finally
         {
             _turn.Release();
-            IsBusy = false;
+            if (!quiet) IsBusy = false;
         }
     }
 
@@ -227,7 +232,7 @@ public sealed class AudioViewModel : Observable
     {
         item.Device = device;
         item.Title = title;
-        item.Detail = device.Active ? device.Kind : "Not connected";
+        item.Detail = device.Active ? device.Kind : $"{device.Kind} · Not connected";
         item.Connected = device.Active;
         item.Symbol = device.IsInput ? "\uE720" : device.Form is 3 or 5 ? "\uE7F6" : device.Form == 9 ? "\uE7F4" : device.Kind == "Virtual" ? "\uE88E" : "\uE7F5";
     }
@@ -275,14 +280,15 @@ public sealed class AudioViewModel : Observable
 
         _addon = bluetooth && Codec is { HasDevices: true, IsCustomDriverBound: true } && Codec.HeaderDeviceName.Contains(device!.Title, StringComparison.OrdinalIgnoreCase);
         StripLdac = StripHiRes = false;
-        StripWord = "";
+        StripWord = StripRate = "";
         if (!bluetooth) StripText = device?.Kind ?? "Connect a device, or open Windows sound settings.";
         else if (IsCallQuality) (StripWord, StripText) = ("Hands-free", "Headset mic in use");
         else if (_addon && Codec.LiveLdac)
         {
             StripLdac = true;
             StripHiRes = Codec.LiveHiRes;
-            StripText = Codec.CurrentSnapshot!.IsAbrEnabled ? "Auto bitrate" : $"{Codec.Bitrate} kbps · {Codec.SampleRate} kHz";
+            StripText = Codec.CurrentSnapshot!.IsAbrEnabled ? "Auto bitrate" : $"{Codec.Bitrate} kbps";
+            StripRate = $" · {Codec.SampleRate} kHz";
         }
         else if (_addon && Codec.HasLiveMetrics)
             (StripWord, StripText) = (Codec.CurrentSnapshot!.ActiveSbcChannelMode == A2dpMasks.SbcCmDual ? "SBC XQ" : "SBC", "Bluetooth stereo");
@@ -292,10 +298,10 @@ public sealed class AudioViewModel : Observable
         foreach (var item in Outputs)
         {
             item.Codec = item == Output ? StripLdac ? "LDAC" : StripWord : "";
-            item.Detail = item == _switching ? "Switching…" : item.Connected ? item.Device!.Kind : "Not connected";
+            item.Detail = item.Device!.Kind + (item == _switching ? " · Switching…" : item.Connected ? "" : " · Not connected");
         }
         foreach (string name in new[] { nameof(Status), nameof(IsPlaying), nameof(IsCallQuality), nameof(StripLdac), nameof(StripHiRes), nameof(StripWord),
-            nameof(StripText), nameof(CodecText), nameof(TrayTooltip) }) Notify(name);
+            nameof(StripText), nameof(StripRate), nameof(CodecText), nameof(TrayTooltip), nameof(ShowServiceBanner) }) Notify(name);
     }
 
     private static bool SameHeadset(AudioDevice a, AudioDevice b) => a.Container.Length > 0 && a.Container == b.Container;
@@ -348,6 +354,9 @@ public sealed class AudioViewModel : Observable
     public bool MicLowersQuality(DeviceItem input) =>
         input.Device is { } mic && Output.Device is { IsBluetooth: true } output && IsHandsFree(mic) && SameHeadset(mic, output);
 
+    public string MicWarning => Inputs.Any(i => i.Connected && MicLowersQuality(i))
+        ? $"Using the {Output.Title} mic lowers music quality until the mic is closed." : "";
+
     // "Same as output" also puts the call microphone back to the input.
     public async Task SelectCalls(DeviceItem item)
     {
@@ -370,13 +379,13 @@ public sealed class AudioViewModel : Observable
     public async Task ToggleMute()
     {
         var (id, muted) = (_state.Output, !_state.Muted);
-        if (!await Change(() => _audio.SetMuted(id, muted))) Say("Windows did not change the mute setting.", result: "Mute did not change");
+        if (!await Change(() => _audio.SetMuted(id, muted), quiet: true)) Say("Windows did not change the mute setting.", result: "Mute did not change");
     }
 
     public async Task ToggleInputMute()
     {
         var (id, muted) = (_state.Input, !_state.InputMuted);
-        if (!await Change(() => _audio.SetMuted(id, muted))) Say("Windows did not change the microphone mute.", result: "Microphone mute did not change");
+        if (!await Change(() => _audio.SetMuted(id, muted), quiet: true)) Say("Windows did not change the microphone mute.", result: "Microphone mute did not change");
     }
 
     private void AppVolumeChanged(AppItem app)
@@ -419,7 +428,7 @@ public sealed class AudioViewModel : Observable
     public async Task ToggleAppMute(AppItem app)
     {
         var (key, muted) = (app.App.Key, !app.Muted);
-        if (!await Change(() => _audio.SetAppMuted(key, muted))) Say($"Windows did not change the mute setting of {app.Name}.", result: "App mute did not change");
+        if (!await Change(() => _audio.SetAppMuted(key, muted), quiet: true)) Say($"Windows did not change the mute setting of {app.Name}.", result: "App mute did not change");
     }
 
     public IReadOnlyList<Choice> AppOutputs => [new("Default output", ""), .. Outputs.Where(o => o.Connected).Select(o => new Choice(o.Title, o.Id))];
@@ -439,6 +448,22 @@ public sealed class AudioViewModel : Observable
         bool ok = await Change(() => changed.Select(a =>
             _audio.SetAppVolume(a.Key, 100) & _audio.SetAppMuted(a.Key, false) & (!a.Rule || _audio.SetAppOutput(a.Key, ""))).ToList().All(r => r));
         Say(ok ? "All apps use 100% volume and the default output." : "Windows did not reset all apps.", result: ok ? "Apps reset" : "Apps did not reset");
+    }
+
+    // ---- Equalizer ----
+
+    // Ask the user before this call when Equalizer.NeedsConsent is true.
+    public void TurnEqualizer(bool on)
+    {
+        if (!(Equalizer.TurnOn(on) && (!on || !Equalizer.NeedsConsent || Equalizer.SetUp())))
+            Say("The equalizer settings were not saved.", result: "Equalizer not saved");
+    }
+
+    public void ChooseProfile(DeviceItem output, string profile)
+    {
+        if (profile == Equalizer.ProfileOf(output.Id)) return;
+        if (!Equalizer.Choose(output.Id, profile)) Say("The equalizer settings were not saved.", result: "Equalizer not saved");
+        if (output == Output) MarkApplied(null);
     }
 
     // ---- Presets ----
@@ -474,7 +499,7 @@ public sealed class AudioViewModel : Observable
     private void SavePresets()
     {
         if (!_store.Save(new PresetFile(1, [.. Presets.Select(p => p.Preset)]))) Say("The presets were not saved.", result: "Presets not saved");
-        Notify(nameof(FirstPresets));
+        Sync(FirstPresets, [.. Presets.Take(5)]);
     }
 
     public void AddPreset()

@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using WindowsHiResBt.App.Win32;
 using WindowsHiResBt.Core;
 
@@ -11,25 +13,35 @@ namespace WindowsHiResBt.App;
 
 public partial class SettingsWindow : Window
 {
-    private const double NarrowBreakpoint = 680.0;
-    private readonly MainViewModel _vm;
+    private static readonly string[] Pages = ["Home", "Presets", "Apps", "Equalizer", "Codec", "Diagnostics", "Settings"];
+    private static readonly string Version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
+    private readonly AudioViewModel _audio;
+    private readonly MainViewModel _vm; // The codec add-on.
     private readonly DemoServiceBackend? _demoBackend;
-    private bool _syncingControls;
+    private readonly DispatcherTimer _meter = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private bool _syncingControls, _readingLevel;
     private string _page = "Home";
     private static DevicePictures Pictures => ((App)Application.Current).Pictures;
-    private string _announcedFeedback = string.Empty;
 
-    public SettingsWindow(MainViewModel vm, DemoServiceBackend? demoBackend)
+    public SettingsWindow(AudioViewModel audio, DemoServiceBackend? demoBackend)
     {
         InitializeComponent();
-        _vm = vm;
+        _audio = audio;
+        _vm = audio.Codec;
         _demoBackend = demoBackend;
-        DataContext = _vm;
+        DataContext = audio;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
-        AutoPictures.IsChecked = Pictures.Enabled;
         Height = Math.Min(Height, SystemParameters.WorkArea.Height); // 1920x1080 at 150% has 672 DIP.
-        VersionText.Text = $"Windows Audio Control {typeof(App).Assembly.GetName().Version?.ToString(3)}";
-        _vm.PropertyChanged += OnViewModelChanged;
+        AutoPictures.IsChecked = Pictures.Enabled;
+        OpenAtSignIn.IsChecked = SignIn.Enabled;
+        VersionText.Content = Version;
+        Tiles.ItemsSource = new CompositeCollection { new CollectionContainer { Collection = audio.Presets }, "New" };
+        ShowPresetName();
+        _vm.PropertyChanged += OnCodecChanged;
+        _audio.PropertyChanged += OnAudioChanged;
+        _meter.Tick += OnMeter;
+        IsVisibleChanged += (_, _) => UpdateMeter();
+        StateChanged += (_, _) => UpdateMeter();
 
         if (_demoBackend is not null)
         {
@@ -40,22 +52,24 @@ public partial class SettingsWindow : Window
             _syncingControls = false;
         }
 
-        SyncControlsFromViewModel();
+        SyncCodecControls();
         UpdateResponsiveLayout();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _vm.PropertyChanged -= OnViewModelChanged;
+        _meter.Stop();
+        _vm.PropertyChanged -= OnCodecChanged;
+        _audio.PropertyChanged -= OnAudioChanged;
         base.OnClosed(e);
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _page != "Home")
+        if (e.Key == Key.Escape && _page != "Home" && !Picker.AnyOpen)
         {
             Navigate("Home");
-            DevicePickerButton.Focus();
+            OutputPicker.Focus();
             e.Handled = true;
         }
     }
@@ -71,96 +85,106 @@ public partial class SettingsWindow : Window
 
     private void UpdateResponsiveLayout()
     {
-        bool narrow = ActualWidth > 0 && ActualWidth < NarrowBreakpoint;
-        AppTitle.Visibility = narrow && _demoBackend != null ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var graph in new[] { Graph1, Graph2, Graph3 })
-            graph.Opacity = ActualWidth < 800 ? 0 : .85;
-        Rail.Width = new GridLength(narrow ? 57 : 82);
-        CodecCards.Columns = narrow ? 2 : 4;
-        RateOptions.Columns = QualityOptions.Columns = narrow ? 2 : 4;
-        ProductName.FontSize = narrow ? 22 : 32;
-        foreach (Border metric in Metrics.Children)
-            metric.Padding = narrow ? new Thickness(6, 10, 6, 10) : new Thickness(18, 15, 18, 15);
-        Grid.SetColumn(ProfileButtons, narrow ? 0 : 1);
-        Grid.SetColumnSpan(ProfileButtons, narrow ? 2 : 1);
-        ProfileTitle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        double width = ActualWidth > 0 ? ActualWidth : Width;
+        bool medium = width < 782, narrow = width < 622;
+        Rail.Width = new GridLength(width < 680 ? 57 : 82);
+        AppTitle.Visibility = width < 680 && _demoBackend is not null ? Visibility.Collapsed : Visibility.Visible;
+
+        Hero.Margin = narrow ? new(18, 16, 14, 16) : new(28, 14, 20, 14);
+        Hero.MinHeight = narrow ? 0 : 215;
+        ArtColumn.Width = narrow ? new(96) : new(.59, GridUnitType.Star);
+        Art.Height = narrow ? 120 : 215;
+        OutputPicker.FontSize = narrow ? 19 : 32;
+        // In a narrow window the volume uses the full width, below the picture.
+        var volumeParent = narrow ? (Panel)Hero : HeroText;
+        if (VolumeRow.Parent != volumeParent)
+        {
+            ((Panel)VolumeRow.Parent).Children.Remove(VolumeRow);
+            volumeParent.Children.Add(VolumeRow);
+        }
+        Cards.Columns = narrow ? 1 : 3;
+        foreach (Border card in Cards.Children) card.MinHeight = narrow ? 0 : 130;
+
+        DockPanel.SetDock(PresetsTitle, medium ? Dock.Top : Dock.Left);
+        PresetsTitle.Margin = medium ? new(0, 2, 0, 10) : new(0, 0, 16, 0);
+        PresetBar.HorizontalAlignment = medium ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        PresetButtons.Tag = narrow ? "Narrow" : "";
+        AppRows.Tag = medium ? "Narrow" : "";
+        Tiles.Tag = Math.Max(2, (int)((width - (width < 680 ? 57 : 82) - 28) / 121));
+        PresetRows.Tag = medium ? 1 : 2;
+
+        DockPanel.SetDock(BandFields, medium ? Dock.Bottom : Dock.Right);
+        DockPanel.SetDock(Preamp, narrow ? Dock.Bottom : Dock.Right);
+        Preamp.Margin = narrow ? new(2, 8, 0, 0) : new(12, 0, 0, 0);
+        BandFields.Margin = medium ? new(0, 12, 0, 0) : new();
+        BandFields.Orientation = narrow ? Orientation.Vertical : Orientation.Horizontal;
+        BandNumbers.Margin = narrow ? new(-14, 12, 0, 0) : new();
+        PresetName.Width = narrow ? double.NaN : 260;
+        PresetName.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+
+        HeadsetPicker.MaxWidth = narrow ? Math.Max(110, width - 290) : 230;
+        Grid.SetRow(CodecStatus, medium ? 1 : 0);
+        Grid.SetColumn(CodecStatus, medium ? 0 : 1);
+        Grid.SetColumnSpan(CodecStatus, medium ? 3 : 1);
+        CodecStatus.TextAlignment = medium ? TextAlignment.Left : TextAlignment.Right;
+        CodecStatus.Margin = medium ? new(0, 6, 0, 0) : new();
+        CodecCards.Columns = medium ? 2 : 4;
+        foreach (var options in new[] { RateOptions, QualityOptions })
+        {
+            DockPanel.SetDock((UIElement)((DockPanel)options.Parent).Children[0], narrow ? Dock.Top : Dock.Left);
+            options.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+            foreach (RadioButton option in options.Children)
+            {
+                option.FontSize = narrow ? 12.5 : 14;
+                option.Padding = narrow ? new(4, 8, 4, 8) : new(14, 8, 14, 8);
+            }
+        }
+        DockPanel.SetDock(ProfileBar, medium ? Dock.Bottom : Dock.Right);
+        ProfileBar.Margin = medium ? new(0, 12, 0, 0) : new();
     }
+
+    // ---- Pages ----
 
     private void OnNavigate(object sender, RoutedEventArgs e)
     {
         string page = (string)((RadioButton)sender).Tag;
         if (IsLoaded && page != _page) Navigate(page);
     }
-    private void OnDevices(object sender, RoutedEventArgs e)
-    {
-        Navigate("Devices");
-        DevicesListBox.Focus();
-    }
 
     public void Navigate(string page)
     {
+        if (page == "Codec" && !_audio.HasAddon) page = "Home";
         _page = page;
-        HomeNav.IsChecked = page == "Home";
-        SettingsNav.IsChecked = page == "Settings";
-        DiagnosticsNav.IsChecked = page == "Diagnostics";
-        CodecNav.IsChecked = page == "Codec";
         if (page == "Codec" && AptLogo.Source is null)
             AptLogo.Source = (System.Windows.Media.ImageSource)Application.LoadComponent(new Uri("/WindowsHiResBt;component/Assets/AptX.xaml", UriKind.Relative));
-        UpdatePages();
+        foreach (string name in Pages)
+        {
+            ((FrameworkElement)FindName(name + "Page")).Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
+            ((RadioButton)FindName(name + "Nav")).IsChecked = name == page;
+        }
+        CodecNote.Visibility = page is "Codec" or "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        AudioNote.Visibility = page is "Codec" or "Settings" or "Diagnostics" ? Visibility.Collapsed : Visibility.Visible;
         Body.ScrollToTop();
+        UpdateMeter();
     }
 
-    private void UpdatePages()
+    private void OnAudioChanged(object? sender, PropertyChangedEventArgs e)
     {
-        HomePage.Visibility = _page == "Home" && _vm.HasDevices ? Visibility.Visible : Visibility.Collapsed;
-        DevicesPage.Visibility = _page == "Devices" ? Visibility.Visible : Visibility.Collapsed;
-        CodecPage.Visibility = _page == "Codec" && _vm.HasDevices ? Visibility.Visible : Visibility.Collapsed;
-        DiagnosticsPage.Visibility = _page == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = _page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        if (e.PropertyName == nameof(AudioViewModel.Edited)) ShowPresetName();
     }
 
-    private void OnAutoPictures(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Pictures.SetEnabled(AutoPictures.IsChecked == true);
-            Pictures.Observe(_vm, true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            AutoPictures.IsChecked = Pictures.Enabled;
-            MessageBox.Show(this, "Cannot save the picture preference.", "Device picture");
-        }
-    }
-
-    private void OnPicture(object sender, RoutedEventArgs e) => OpenPicture();
-    public void OpenPicture()
-    {
-        if (_vm.HasDevices) new PictureWindow(_vm, Pictures) { Owner = this }.ShowDialog();
-    }
-
-    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnCodecChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName is nameof(MainViewModel.DraftCodec)
             or nameof(MainViewModel.DraftAbrEnabled) or nameof(MainViewModel.DraftSampleRate) or nameof(MainViewModel.DraftLdacQuality))
-            SyncControlsFromViewModel();
-        if (_vm.ActionFeedback == _announcedFeedback) return; // Each poll also comes here.
-        _announcedFeedback = _vm.ActionFeedback;
-        if (_announcedFeedback.Length > 0) FluentWindowHelper.AnnounceLiveRegion(ActionFeedbackText);
+            SyncCodecControls();
     }
 
-    private void SyncControlsFromViewModel()
+    private void SyncCodecControls()
     {
         _syncingControls = true;
         try
         {
-            var sel = _vm.Devices.FirstOrDefault(d => d.DeviceKey == _vm.SelectedDeviceKey);
-            if (!Equals(DevicesListBox.SelectedItem, sel))
-            {
-                DevicesListBox.SelectedItem = sel;
-            }
-
-            UpdatePages();
             LdacOption.IsChecked = _vm.DraftCodec == CodecChoice.Ldac;
             SbcOption.IsChecked = _vm.DraftCodec == CodecChoice.Sbc;
             SbcDualChannelOption.IsChecked = _vm.DraftCodec == CodecChoice.SbcDualChannel;
@@ -186,34 +210,135 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OnDeviceSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingControls) return;
-        if (DevicesListBox.SelectedItem is DeviceEntry dev)
-        {
-            _vm.SelectDevice(dev.DeviceKey);
-            if (Mouse.LeftButton == MouseButtonState.Pressed) Navigate("Home");
-        }
-    }
-
-    private void OnDeviceDoubleClick(object sender, MouseButtonEventArgs e) => Navigate("Home");
-    private void OnDeviceKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        Navigate("Home");
-        DevicePickerButton.Focus();
-        e.Handled = true;
-    }
-
     private void OnDemoScenarioChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_syncingControls && _demoBackend is not null && DemoScenarioCombo.SelectedItem is DemoScenario sc)
-        {
-            _demoBackend.ApplyScenario(sc);
-            _vm.Refresh();
-        }
+        if (!_syncingControls && DemoScenarioCombo.SelectedItem is DemoScenario scenario) ((App)Application.Current).ApplyDemo(scenario);
     }
 
+    // ---- Home ----
+
+    private void OnDevicePicked(Picker sender, object item) => _ = _audio.Select((DeviceItem)item);
+    private void OnCallsPicked(Picker sender, object item) => _ = _audio.SelectCalls((DeviceItem)item);
+    private void OnMute(object sender, RoutedEventArgs e) => _ = _audio.ToggleMute();
+    private void OnMuteInput(object sender, RoutedEventArgs e) => _ = _audio.ToggleInputMute();
+    private void OnApplyPreset(object sender, RoutedEventArgs e) => _ = _audio.Apply((PresetItem)((FrameworkElement)sender).DataContext);
+
+    // The level is only visible on Home, so nothing reads it on the other pages or in a hidden window.
+    private void UpdateMeter() => _meter.IsEnabled = IsVisible && WindowState != WindowState.Minimized && _page == "Home";
+
+    private async void OnMeter(object? sender, EventArgs e)
+    {
+        if (_readingLevel) return;
+        _readingLevel = true;
+        try { Meter.Push(_audio.InputMuted ? 0 : await _audio.ReadLevelAsync()); }
+        finally { _readingLevel = false; }
+    }
+
+    // ---- Presets ----
+
+    // Not a binding: the regular refresh would replace a name while the user types it.
+    private void ShowPresetName() => PresetName.Text = _audio.Edited?.Name ?? "";
+    private void OnEditPreset(object sender, RoutedEventArgs e) => _audio.Edit((PresetItem)((FrameworkElement)sender).DataContext);
+    private void OnNewPreset(object sender, RoutedEventArgs e)
+    {
+        _audio.AddPreset();
+        PresetName.Focus();
+        PresetName.SelectAll();
+    }
+
+    private void OnRename(object sender, KeyboardFocusChangedEventArgs e) => _audio.Rename(PresetName.Text);
+    private void OnRenameKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) _audio.Rename(PresetName.Text);
+    }
+
+    private void OnUseCurrentSetup(object sender, RoutedEventArgs e) => _audio.UseCurrentSetup();
+    private void OnPresetPart(Picker sender, object item) => ((PresetRow)sender.DataContext).Choose((Choice)item);
+    private void OnApplyEdited(object sender, RoutedEventArgs e)
+    {
+        if (_audio.Edited is { } preset) _ = _audio.Apply(preset);
+    }
+    private void OnDeletePreset(object sender, RoutedEventArgs e) => _audio.DeleteEdited();
+
+    // ---- Apps ----
+
+    private void OnMuteApp(object sender, RoutedEventArgs e) => _ = _audio.ToggleAppMute((AppItem)((FrameworkElement)sender).DataContext);
+    private void OnAppOutput(Picker sender, object item) => _ = _audio.SelectAppOutput((AppItem)sender.DataContext, (string)((Choice)item).Value!);
+    private void OnResetApps(object sender, RoutedEventArgs e) => _ = _audio.ResetApps();
+
+    // ---- Equalizer ----
+
+    private void OnEqualizer(object sender, RoutedEventArgs e) => TurnEqualizer(!_audio.Equalizer.On);
+    private void OnEqualizerOn(object sender, RoutedEventArgs e) => TurnEqualizer(true);
+    private void OnEqualizerOff(object sender, RoutedEventArgs e) => TurnEqualizer(false);
+    private void TurnEqualizer(bool on)
+    {
+        // config.txt belongs to the user, and other programs can also use it.
+        if (on && _audio.Equalizer.NeedsConsent && MessageBox.Show(
+            this,
+            "Windows Audio Control adds one line to the file config.txt of Equalizer APO. The line loads the profiles of this app.\n\n" +
+            "The app first saves a copy of config.txt in the same folder. Continue?",
+            "Set up the equalizer",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        _audio.TurnEqualizer(on);
+    }
+
+    private void OnSetUpEqualizer(object sender, RoutedEventArgs e) => Navigate("Equalizer");
+    private void OnDownloadEqualizer(object sender, RoutedEventArgs e) => App.LaunchSettingsUri("https://sourceforge.net/projects/equalizerapo/");
+    private void OnCheckEqualizer(object sender, RoutedEventArgs e)
+    {
+        CheckResult.Text = "";
+        _audio.Equalizer.Check();
+        if (!_audio.Equalizer.Installed) CheckResult.Text = "Equalizer APO was not found on this PC.";
+    }
+
+    private void OnHomeProfilePicked(Picker sender, object item)
+    {
+        if (_audio.HasOutput) _audio.ChooseProfile(_audio.Output, (string)item);
+    }
+    private void OnEqualizerOutput(Picker sender, object item) => _audio.Equalizer.Output = (DeviceItem)item;
+    private void OnProfilePicked(Picker sender, object item)
+    {
+        if (_audio.Equalizer.Output is { } output) _audio.ChooseProfile(output, (string)item);
+    }
+    private void OnBandType(Picker sender, object item)
+    {
+        if (_audio.Equalizer.Band is { } band) band.TypeName = (string)item;
+    }
+
+    // ---- Settings ----
+
+    private void OnOpenAtSignIn(object sender, RoutedEventArgs e)
+    {
+        try { SignIn.Enabled = !SignIn.Enabled; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            MessageBox.Show(this, "Windows did not change this setting.", "Open at sign-in");
+        }
+        OpenAtSignIn.IsChecked = SignIn.Enabled;
+    }
+
+    private void OnAutoPictures(object sender, RoutedEventArgs e)
+    {
+        try { Pictures.SetEnabled(!Pictures.Enabled); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "Cannot save the picture preference.", "Device picture");
+        }
+        AutoPictures.IsChecked = Pictures.Enabled;
+    }
+
+    private void OnOutputPicture(object sender, RoutedEventArgs e) => OpenPicture(_audio.Output);
+    private void OnInputPicture(object sender, RoutedEventArgs e) => OpenPicture(_audio.Input);
+    public void OpenPicture(DeviceItem item)
+    {
+        if (item.Device is not null) new PictureWindow(item, Pictures) { Owner = this }.ShowDialog();
+    }
+
+    // ---- Codec add-on ----
+
+    private void OnHeadsetPicked(Picker sender, object item) => _vm.SelectDevice(((DeviceEntry)item).DeviceKey);
     private void OnRetryClick(object sender, RoutedEventArgs e) => _ = _vm.RefreshAsync();
     private void OnProfileHighQualityClick(object sender, RoutedEventArgs e)
     {
@@ -434,7 +559,7 @@ public partial class SettingsWindow : Window
     private void OnCopyDiagnosticsClick(object sender, RoutedEventArgs e)
     {
         // Always show redacted preview dialog before copying to clipboard (DESIGN.md).
-        string redacted = _vm.GetRedactedDiagnosticsPreview();
+        string redacted = _audio.GetDiagnostics(Version);
         var dialog = new DiagnosticsPreviewWindow(redacted) { Owner = this };
         dialog.ShowDialog();
     }

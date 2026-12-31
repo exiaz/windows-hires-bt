@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -16,8 +17,14 @@ public partial class App : Application
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsHiResBt", "Pictures"));
     private bool _loadedGlass;
     private TrayIconHost? _tray;
-    private MainViewModel? _vm;
+    private readonly AppIcons _icons = new();
+    private MainViewModel? _vm; // The codec add-on.
+    private AudioViewModel? _audio;
+    private IAudioControl? _control;
     private DemoServiceBackend? _demoBackend;
+    private DemoAudio? _demoAudio;
+    private string? _demoFolder;
+    private int _refreshQueued;
     private TrayFlyoutWindow? _flyout;
     private SettingsWindow? _settings;
     private DispatcherTimer? _pollTimer;
@@ -25,7 +32,7 @@ public partial class App : Application
     private EventWaitHandle? _openSettingsSignal;
     private long _flyoutToggledAt;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
@@ -70,24 +77,27 @@ public partial class App : Application
                 return;
             }
             ThreadPool.RegisterWaitForSingleObject(
-                _openSettingsSignal, (_, _) => Dispatcher.BeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
+                _openSettingsSignal, (_, _) => Dispatcher.BeginInvoke(() => ShowSettings()), null, Timeout.Infinite, executeOnlyOnce: false);
         }
 
-        IServiceBackend backend;
-        if (demoMode)
-        {
-            _demoBackend = new DemoServiceBackend();
-            backend = _demoBackend;
-        }
-        else
-        {
-            backend = new NamedPipeServiceBackend(pipeName);
-        }
-
+        IServiceBackend backend = demoMode ? _demoBackend = new DemoServiceBackend() : new NamedPipeServiceBackend(pipeName);
         _vm = new MainViewModel(backend);
         _vm.ToastRequested += OnToastRequested;
-        _vm.PropertyChanged += (_, _) => SyncPictures();
         _vm.Refresh();
+        string folder = demoMode ? StartDemo() : Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsHiResBt");
+        _control = _demoAudio ?? (IAudioControl)new WindowsAudio();
+        _audio = new AudioViewModel(_control, _vm, folder,
+            demoMode ? () => new EqualizerApo(Path.Combine(folder, "EqualizerAPO"), _ => true) : EqualizerApo.Find)
+        {
+            HasAddon = demoMode || _vm.ServiceAvailable || File.Exists(Path.Combine(AppContext.BaseDirectory, "whbt_driver_ctl.exe")),
+        };
+        _audio.OpenRequested += target =>
+        {
+            if (target == "presets") ShowSettings("Presets");
+            else LaunchSettingsUri("ms-settings:sound");
+        };
+        _control.Changed += OnAudioChanged;
 
         _tray = new TrayIconHost();
         _tray.LeftClick += OnTrayLeftClick;
@@ -97,15 +107,9 @@ public partial class App : Application
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _pollTimer.Tick += async (_, _) =>
-        {
-            if (_vm is null) return;
-            // Demo mutations already refresh synchronously in their handlers.
-            if (_demoBackend is null) await _vm.RefreshAsync();
-            SyncPictures();
-            SyncTrayIcon();
-        };
+        _pollTimer.Tick += (_, _) => _ = RefreshAsync();
         _pollTimer.Start();
+        await RefreshAsync(); // The first window already shows the devices.
 
         if (openSettings)
         {
@@ -117,12 +121,57 @@ public partial class App : Application
         }
     }
 
+    // The demo has its own settings in a temporary folder, and a folder that stands for Equalizer APO.
+    private string StartDemo()
+    {
+        _demoFolder = Path.Combine(Path.GetTempPath(), $"WindowsAudioControl-demo-{Environment.ProcessId}");
+        string apo = Path.Combine(_demoFolder, "EqualizerAPO");
+        Directory.CreateDirectory(apo);
+        File.WriteAllText(Path.Combine(apo, "config.txt"), "Include: WindowsAudioControl.txt\r\n");
+        PresetFile.In(_demoFolder).Save(DemoAudio.Presets);
+        _demoAudio = new DemoAudio();
+        return _demoFolder;
+    }
+
+    public void ApplyDemo(DemoScenario scenario)
+    {
+        _demoBackend?.ApplyScenario(scenario);
+        _demoAudio?.Apply(scenario);
+        _vm?.Refresh();
+        _ = RefreshAsync();
+    }
+
+    // Windows calls this on its own thread, often many times for one change.
+    private void OnAudioChanged()
+    {
+        if (Interlocked.Exchange(ref _refreshQueued, 1) == 0) Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            Interlocked.Exchange(ref _refreshQueued, 0);
+            _ = RefreshAsync();
+        });
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_vm is null || _audio is null) return;
+        // The demo refreshes the codec state when it changes it.
+        if (_demoBackend is null && _audio.HasAddon) await _vm.RefreshAsync();
+        await _audio.RefreshAsync();
+        SyncVisible();
+        SyncTrayIcon();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _pollTimer?.Stop();
         Pictures.Stop();
         _tray?.Dispose();
+        _audio?.Equalizer.Flush();
+        if (_control is not null) _control.Changed -= OnAudioChanged;
+        _control?.Dispose();
+        try { if (_demoFolder is not null) Directory.Delete(_demoFolder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         // Exiting tray intentionally leaves WindowsHiResBtSvc running (DESIGN.md).
         base.OnExit(e);
     }
@@ -151,21 +200,24 @@ public partial class App : Application
         }
     }
 
-    private void SyncPictures()
+    // Without a visible window, the app does not look for pictures and reads the state less often.
+    private void SyncVisible()
     {
-        if (_vm is null) return;
+        if (_audio is null || _pollTimer is null) return;
         bool visible = _settings is { IsVisible: true, WindowState: not WindowState.Minimized } ||
                        _flyout is { IsVisible: true };
-        Pictures.Observe(_vm, visible);
-        if (_pollTimer is null) return;
+        if (visible)
+        {
+            Pictures.Observe(_audio.AllItems);
+            _icons.Observe(_audio);
+        }
         var interval = TimeSpan.FromMilliseconds(visible ? 500 : 2000);
         if (_pollTimer.Interval != interval) _pollTimer.Interval = interval;
     }
 
     private void SyncTrayIcon()
     {
-        if (_tray is null || _vm is null) return;
-        _tray.UpdateStatus(_vm.TrayTooltip, _vm.HasLiveMetrics);
+        if (_audio is not null) _tray?.UpdateStatus(_audio.TrayTooltip, _audio.IsPlaying);
     }
 
     private void OnToastRequested(UiToastEvent toast)
@@ -196,6 +248,12 @@ public partial class App : Application
         {
             PrepareWindow();
             var menu = new ContextMenu();
+            if (_audio is not null)
+            {
+                _icons.Observe(_audio);
+                foreach (var preset in _audio.Presets) menu.Items.Add(PresetEntry(_audio, preset));
+                if (_audio.Presets.Count > 0) menu.Items.Add(new Separator());
+            }
             var openSettings = new MenuItem { Header = "Open settings" };
             openSettings.Click += (_, _) => ShowSettings();
             menu.Items.Add(openSettings);
@@ -206,18 +264,12 @@ public partial class App : Application
                 foreach (DemoScenario sc in Enum.GetValues<DemoScenario>())
                 {
                     var item = new MenuItem { Header = sc.ToString() };
-                    item.Click += (_, _) =>
-                    {
-                        _demoBackend.ApplyScenario(sc);
-                        _vm?.Refresh();
-                        SyncTrayIcon();
-                    };
+                    item.Click += (_, _) => ApplyDemo(sc);
                     demoMenu.Items.Add(item);
                 }
                 menu.Items.Add(demoMenu);
             }
 
-            menu.Items.Add(new Separator());
             var exitItem = new MenuItem { Header = "Exit tray" };
             exitItem.Click += (_, _) => Shutdown();
             menu.Items.Add(exitItem);
@@ -228,16 +280,33 @@ public partial class App : Application
         });
     }
 
+    private MenuItem PresetEntry(AudioViewModel audio, PresetItem preset)
+    {
+        var entry = new MenuItem
+        {
+            Header = new TextBlock { Text = preset.Name }, // A plain text would use "_" as an access key.
+            IsChecked = preset.IsApplied,
+            Icon = new ContentControl { Content = preset, ContentTemplate = (DataTemplate)Resources["PresetIcon"], Width = 16, Height = 16, Focusable = false },
+        };
+        AutomationProperties.SetName(entry, preset.Spoken);
+        entry.Click += async (_, _) =>
+        {
+            // No window shows the result here, so a failure needs a notification.
+            if (!await audio.Apply(preset)) _tray?.ShowNotification(preset.Name, audio.Message);
+        };
+        return entry;
+    }
+
     public void ShowFlyout()
     {
-        if (_vm is null || _tray is null) return;
+        if (_audio is null || _tray is null) return;
         PrepareWindow();
         _priorForeground = FluentWindowHelper.CaptureForegroundWindow();
 
         if (_flyout is null)
         {
-            _flyout = new TrayFlyoutWindow(_vm, ShowSettings, () => DismissFlyout(restoreFocus: true));
-            _flyout.IsVisibleChanged += (_, _) => { _flyoutToggledAt = Environment.TickCount64; SyncPictures(); };
+            _flyout = new TrayFlyoutWindow(_audio, () => DismissFlyout(restoreFocus: true));
+            _flyout.IsVisibleChanged += (_, _) => { _flyoutToggledAt = Environment.TickCount64; SyncVisible(); };
             _flyout.SizeChanged += (_, _) =>
             {
                 if (_flyout.IsVisible) _tray.PositionFlyoutWindow(_flyout, _flyout.ActualWidth, _flyout.ActualHeight);
@@ -269,25 +338,24 @@ public partial class App : Application
         }
     }
 
-    public void OpenDetails(bool picture)
+    public void OpenPicture(DeviceItem item)
     {
-        ShowSettings();
-        if (picture) _settings?.OpenPicture();
-        else _settings?.Navigate("Codec");
+        ShowSettings("Home");
+        _settings?.OpenPicture(item);
     }
 
-    public void ShowSettings()
+    public void ShowSettings(string? page = null)
     {
-        if (_vm is null) return;
+        if (_audio is null) return;
         DismissFlyout(restoreFocus: false);
 
         if (_settings is null)
         {
             PrepareWindow();
-            _settings = new SettingsWindow(_vm, _demoBackend);
-            _settings.Closed += (_, _) => { _settings = null; SyncPictures(); };
-            _settings.StateChanged += (_, _) => SyncPictures();
-            _settings.IsVisibleChanged += (_, _) => SyncPictures();
+            _settings = new SettingsWindow(_audio, _demoBackend);
+            _settings.Closed += (_, _) => { _settings = null; SyncVisible(); };
+            _settings.StateChanged += (_, _) => SyncVisible();
+            _settings.IsVisibleChanged += (_, _) => SyncVisible();
             _settings.Show();
             FluentWindowHelper.ApplyWindows11Chrome(_settings, transientAcrylic: false);
         }
@@ -296,6 +364,7 @@ public partial class App : Application
             if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
             _settings.Show();
         }
+        if (page is not null) _settings.Navigate(page);
         _settings.Activate();
     }
 

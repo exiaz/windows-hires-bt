@@ -14,6 +14,7 @@ public sealed class DemoAudio : IAudioControl
         [Headset] = (64, false), [Speakers] = (40, false), [Monitor] = (50, false), [Cable] = (100, false), [Buds] = (60, false),
         [HeadsetMic] = (80, false), [Microphone] = (80, false), [UsbMic] = (80, false),
     };
+    private readonly AudioState _first;
     private AudioState _state;
     private double _phase;
 
@@ -21,7 +22,7 @@ public sealed class DemoAudio : IAudioControl
     {
         AudioSession App(string name, string path, double volume, bool playing, bool muted = false, string? rule = "") =>
             new(new AudioApp(1, name, path, "", path.Length == 0), rule is { Length: > 0 } ? rule : Headset, volume, muted, playing, rule);
-        _state = new AudioState(
+        _state = _first = new AudioState(
         [
             new(Headset, "Headphones (EDIFIER WH950NB)", "EDIFIER WH950NB", "BTHENUM", false, true, "headset", 3),
             new(Speakers, "Speakers (High Definition Audio Device)", "High Definition Audio Device", "HDAUDIO", false, true, "pc", 1),
@@ -84,6 +85,39 @@ public sealed class DemoAudio : IAudioControl
         };
         return true;
     });
+
+    /// <summary>Shows the same situation as the demo of the codec add-on.</summary>
+    public void Apply(DemoScenario scenario)
+    {
+        Change(() =>
+        {
+            bool quiet = scenario is DemoScenario.StreamingNoAudio or DemoScenario.ConnectedIdle;
+            _state = _first with { Sessions = [.. _first.Sessions.Select(s => s with { Playing = s.Playing && !quiet })] };
+            return true;
+        });
+        if (scenario == DemoScenario.NoBluetoothDevice) Connect(Headset, false);
+        if (scenario != DemoScenario.HfpCallActive) return;
+        SetDefault(HeadsetMic, false);
+        SetDefault(HeadsetMic, true);
+        Record(HeadsetMic);
+    }
+
+    /// <summary>Presets for --demo. The real app starts with empty presets.</summary>
+    public static PresetFile Presets
+    {
+        get
+        {
+            DeviceRef headset = new(Headset, "EDIFIER WH950NB"), array = new(Microphone, "Microphone Array"), usb = new(UsbMic, "HyperX QuadCast S");
+            return new(1,
+            [
+                new("Game") { Output = headset, Input = array, Volume = 70, Equalizer = "Footsteps" },
+                new("Discord") { Output = headset, Input = usb },
+                new("Zoom") { Output = headset, Input = array, Calls = DeviceRef.Same, Volume = 55, MicMuted = false, Equalizer = "Voice" },
+                new("OBS") { Output = headset, Input = usb, Equalizer = "Flat" },
+                new("Music") { Output = headset, Volume = 65, Equalizer = "Warm" },
+            ]);
+        }
+    }
 
     public void Record(string? input) => Change(() =>
     {

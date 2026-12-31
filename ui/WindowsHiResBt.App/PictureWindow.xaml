@@ -1,38 +1,37 @@
-<Window x:Class="WindowsHiResBt.App.PictureWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Device picture" WindowStartupLocation="CenterOwner" Width="432" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" Foreground="{DynamicResource Ink}" FontSize="14" PreviewKeyDown="OnPreviewKeyDown">
-    <StackPanel Background="{DynamicResource Surface}">
-        <StackPanel Margin="20">
-            <Border Style="{StaticResource PanelCard}" Padding="12" Margin="0,0,0,14">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="118" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Image x:Name="Preview" Height="112" RenderOptions.BitmapScalingMode="HighQuality" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <TextBlock Text="{Binding HeaderDeviceName}" TextWrapping="Wrap" FontSize="17" FontWeight="SemiBold" />
-                        <TextBlock x:Name="Message" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="0,6" AutomationProperties.LiveSetting="Polite" />
-                        <StackPanel x:Name="Colors" Orientation="Horizontal">
-                            <Button Style="{StaticResource Round}" Content="Ivory" Click="OnColor" Margin="0,0,6,0" />
-                            <Button Style="{StaticResource Round}" Content="Black" Click="OnColor" />
-                        </StackPanel>
-                        <Button x:Name="SourceButton" Style="{StaticResource Round}" Content="Image source" Click="OnSource" />
+<Window x:Class="WindowsHiResBt.App.PictureWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:WindowsHiResBt.App" Title="Device picture" WindowStartupLocation="CenterOwner" Width="432" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" PreviewKeyDown="OnPreviewKeyDown">
+    <Border Background="{DynamicResource Surface}" Padding="22">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,18">
+                <Border Width="104" Height="104" CornerRadius="18" Background="{DynamicResource Frost}" Margin="0,0,16,0">
+                    <Grid>
+                        <TextBlock x:Name="Glyph" FontFamily="{StaticResource Icons}" FontSize="48" Text="{Binding Symbol}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <app:Picture x:Name="Preview" Filled="True" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="17" FontWeight="SemiBold" />
+                    <app:LiveText x:Name="Message" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="0,6,0,0" />
+                    <StackPanel x:Name="Colors" Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Style="{StaticResource Round}" Content="Ivory" Click="OnColor" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource Round}" Content="Black" Click="OnColor" />
                     </StackPanel>
-                </Grid>
-            </Border>
-            <DockPanel>
-                <Button DockPanel.Dock="Right" x:Name="Search" Content="Search" Click="OnSearch" Style="{StaticResource Round}" Margin="8,0,0,0" />
-                <TextBox x:Name="Model" AutomationProperties.Name="Model to search" MaxLength="60" VerticalContentAlignment="Center" />
+                    <Button x:Name="SourceButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-10,4,0,0" Content="Image source" Click="OnSource" />
+                </StackPanel>
             </DockPanel>
-            <TextBlock Style="{StaticResource Small}" Text="Search iFixit and Wikimedia Commons by model, or paste a picture with Ctrl+V." Margin="3,9" />
-            <UniformGrid Columns="2">
-                <Button Style="{StaticResource Round}" Click="OnWeb" Content="Google Images ↗" Margin="0,0,4,0" />
-                <Button Style="{StaticResource Round}" Click="OnFile" Content="Choose file" Margin="4,0,0,0" />
-            </UniformGrid>
-            <DockPanel Margin="0,16,0,0">
-                <Button Style="{StaticResource Round}" Content="Reset" Click="OnReset" DockPanel.Dock="Left" />
-                <Button x:Name="Save" Style="{StaticResource Round}" Content="Save" IsDefault="True" MinWidth="80" Click="OnSave" DockPanel.Dock="Right" Background="{DynamicResource Active}" />
-                <Button Style="{StaticResource Round}" Content="Cancel" Click="OnCancel" HorizontalAlignment="Right" Margin="0,0,6,0" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="Search" Content="Search" Click="OnSearch" Style="{StaticResource Round}" Margin="10,0,0,0" />
+                <TextBox x:Name="Model" Style="{StaticResource Box}" AutomationProperties.Name="Model to search" MaxLength="60" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource Small}" Text="Search iFixit and Wikimedia Commons by model, or paste a picture with Ctrl+V." TextWrapping="Wrap" LineHeight="19" Margin="2,10,2,14" />
+            <WrapPanel>
+                <Button Style="{StaticResource Round}" Click="OnWeb" Content="Google Images" Margin="0,0,10,0" />
+                <Button Style="{StaticResource Round}" Click="OnFile" Content="Choose file" />
+            </WrapPanel>
+            <DockPanel Margin="0,20,0,0" LastChildFill="False">
+                <Button Style="{StaticResource Round}" Content="Reset" ToolTip="Use the automatic picture again" Click="OnReset" />
+                <Button x:Name="Save" DockPanel.Dock="Right" Style="{StaticResource Main}" Content="Save" IsDefault="True" MinWidth="80" Click="OnSave" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource Round}" Content="Cancel" Click="OnCancel" Margin="0,0,10,0" />
             </DockPanel>
         </StackPanel>
-    </StackPanel>
+    </Border>
 </Window>

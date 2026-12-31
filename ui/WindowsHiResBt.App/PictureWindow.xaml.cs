@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,52 +10,44 @@ namespace WindowsHiResBt.App;
 
 public partial class PictureWindow : Window
 {
-    private readonly MainViewModel _vm;
+    private readonly DeviceItem _item;
     private readonly DevicePictures _pictures;
-    private readonly string _key;
     private readonly CancellationTokenSource _closing = new();
     private BitmapSource? _draft;
     private string? _link;
 
-    public PictureWindow(MainViewModel vm, DevicePictures pictures)
+    public PictureWindow(DeviceItem item, DevicePictures pictures)
     {
         InitializeComponent();
-        DataContext = _vm = vm;
-        _key = vm.SelectedDeviceKey;
+        DataContext = _item = item;
         _pictures = pictures;
-        Model.Text = PictureSearch.Model(vm.HeaderDeviceName) ?? "";
-        Colors.Visibility = pictures.IsEdifier ? Visibility.Visible : Visibility.Collapsed;
-        vm.PropertyChanged += OnTarget;
-        pictures.PropertyChanged += OnUpdate;
+        Model.Text = item.Device?.PictureModel ?? "";
+        Colors.Visibility = Model.Text == "WH950NB" ? Visibility.Visible : Visibility.Collapsed;
+        pictures.Changed += OnUpdate;
         Update();
-    }
-
-    private void OnTarget(object? sender, PropertyChangedEventArgs e)
-    {
-        if (!_vm.HasDevices || _key != _vm.SelectedDeviceKey) Close();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _closing.Cancel();
-        _vm.PropertyChanged -= OnTarget;
-        _pictures.PropertyChanged -= OnUpdate;
+        _pictures.Changed -= OnUpdate;
         base.OnClosed(e);
     }
 
-    private void OnUpdate(object? sender, PropertyChangedEventArgs e)
+    private void OnUpdate()
     {
         if (_draft is null) Update();
     }
 
     private void Update()
     {
-        Preview.Source = _draft ?? _pictures.Image;
+        Preview.Source = _draft ?? _item.Picture;
+        Glyph.Visibility = Preview.Source is null ? Visibility.Visible : Visibility.Collapsed;
         Save.IsEnabled = _draft is not null;
-        _link = _draft is null ? _pictures.Source : _link;
+        _link = _draft is null ? _pictures.Source(_item) : _link;
         SourceButton.Visibility = _link is null ? Visibility.Collapsed : Visibility.Visible;
-        Message.Text = _draft is not null ? "Preview" : _pictures.Searching ? "Searching…" :
-            _pictures.HasCustom ? "Custom picture" : _pictures.Image is null ? "No local match" : "Saved on this PC";
+        Message.Text = _draft is not null ? "Preview" : _pictures.Searching(_item) ? "Searching…" : Preview.Source is null ? "No picture found" :
+            _link is null || _pictures.HasCustom(_item) ? "Saved on this PC" : _link.Contains("ifixit", StringComparison.OrdinalIgnoreCase) ? "Found on iFixit" : "Found on Wikimedia Commons";
     }
 
     private void SetDraft(BitmapSource bitmap, string? source = null)
@@ -130,7 +121,7 @@ public partial class PictureWindow : Window
     {
         try
         {
-            _pictures.SetCustom(_key, image, _link);
+            _pictures.SetCustom(_item, image, _link);
             Close();
         }
         catch (Exception) { Message.Text = "Cannot update the local picture."; }

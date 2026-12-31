@@ -107,6 +107,14 @@ internal static class FluentWindowHelper
         Paint("Ice", SystemColors.WindowTextColor, "#B4E2FF", "#145DA0");
         Paint("Mint", SystemColors.WindowTextColor, "#91F9E0", "#055349");
         Paint("Pill", SystemColors.WindowColor, "#BA12364C", "#AEF9E8");
+        Paint("Warn", SystemColors.WindowTextColor, "#FFDC9A", "#6B4100");
+        Paint("WarnPill", SystemColors.WindowColor, "#CC433320", "#FFE3AD");
+        Paint("Track", SystemColors.GrayTextColor, "#3DE1EFFF", "#33143760");
+        Paint("Popup", SystemColors.WindowColor, "#223A63", "#F3F8FF");
+        Paint("Chip", SystemColors.WindowColor, "#8C10203A", "#00FFFFFF");
+        Paint("Ripple", SystemColors.WindowColor, "#D8F1FF", "#3F7FC4");
+        Paint("Grip", SystemColors.HighlightColor, "#FFFFFF", "#FFFFFF");
+        Paint("Knob", SystemColors.WindowColor, "#223A63", "#F3F8FF");
     }
 
     public static void ApplyWindows11Chrome(Window window, bool transientAcrylic)
