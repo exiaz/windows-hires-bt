@@ -265,6 +265,10 @@ private:
     bool idle_suspended_ = false;
     bool has_silence_since_ = false;
     a2dp::L2capLink::Time silence_since_{};
+    a2dp::L2capLink::Time resume_after_{}; // The headset stopped the stream. Do not send Start before this time.
+    a2dp::L2capLink::Time last_feed_{};    // Zero until the first audio after each stream start.
+    uint64_t pcm_underruns_ = 0;
+    size_t pcm_target_ = PcmRingBuffer::kHighQualityFrames; // Buffer level of the profile, in frames.
     size_t fade_in_total_ = 0;
     size_t fade_in_pos_ = 0;
     uint32_t ldac_consecutive_aborts_ = 0;

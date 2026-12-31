@@ -199,8 +199,9 @@ int main(int argc, char** argv) {
                     r.profile ? "LowLatency" : "HighQuality",
                     static_cast<unsigned long long>(r.session_id),
                     static_cast<unsigned long long>(r.snapshot_seq));
-        std::printf("Codec: active=%s requested=%s | %u Hz (src %u Hz, resample=%u) | %u kbps target | ABR=%u\n",
+        std::printf("Codec: active=%s%s requested=%s | %u Hz (src %u Hz, resample=%u) | %u kbps target | ABR=%u\n",
                     codec_label(r.active_codec),
+                    (r.state == 3u && r.active_codec == A2DP_SEL_NONE) ? " (no audio sent yet)" : "",
                     codec_label(r.requested_codec),
                     r.sample_rate,
                     r.source_sample_rate,

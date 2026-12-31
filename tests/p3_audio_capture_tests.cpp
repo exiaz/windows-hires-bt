@@ -96,6 +96,14 @@ void test_endpoint_classification() {
 
     whbt::classify_endpoint_name("Bluetooth HFP Audio", bt, hfp);
     CHECK(bt && hfp);
+
+    // The enumerator decides when the name says nothing about Bluetooth.
+    whbt::classify_endpoint_name("Headphones (Buds3 FE)", bt, hfp, "BTHENUM");
+    CHECK(bt && !hfp);
+    whbt::classify_endpoint_name("Kopfh\xC3\xB6rer (Buds3 FE)", bt, hfp, "BTHHFENUM");
+    CHECK(bt && hfp);
+    whbt::classify_endpoint_name("Speakers (USB Audio)", bt, hfp, "USB");
+    CHECK(!bt && !hfp);
 }
 
 void test_stereo_normalization() {

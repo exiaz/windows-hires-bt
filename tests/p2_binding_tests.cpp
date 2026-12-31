@@ -317,6 +317,16 @@ void test_switch_evidence_and_restore_identity() {
 
 } // namespace
 
+void test_sink_address() {
+    const std::string prefix = "BTHENUM\\{0000110B-0000-1000-8000-00805F9B34FB}_VID&00010075_PID&A013\\8&1111&0&";
+    CHECK(binding::sink_address(prefix + "AABBCCDDEE03_C00000000") == 0xAABBCCDDEE03ull);
+    CHECK(binding::sink_address(prefix + "aabbccddee03_C00000000") == 0xAABBCCDDEE03ull);
+    CHECK(binding::sink_address(prefix + "AABBCCDDEE03") == 0u);
+    CHECK(binding::sink_address(prefix + "AABBCCDDEEXX_C00000000") == 0u);
+    CHECK(binding::sink_address("USB\\VID_0000&PID_0000\\0001") == 0u);
+    CHECK(binding::sink_address("") == 0u);
+}
+
 int main() {
     test_duplicate_vid_pid_and_localmfg_collisions();
     test_ambiguous_and_invalid_selectors_cancelled();
@@ -324,6 +334,7 @@ int main() {
     test_baseline_roundtrip_and_sanitization();
     test_full_baseline_and_restore_guards();
     test_switch_evidence_and_restore_identity();
+    test_sink_address();
     std::printf("p2_binding_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0 ? 1 : 0;
 }

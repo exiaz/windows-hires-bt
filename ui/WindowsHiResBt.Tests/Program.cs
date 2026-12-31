@@ -53,6 +53,12 @@ void TestDesignStatesAndNotifications()
     Check(vm.Refresh(), "idle refresh");
     Check(vm.PrimaryStatusLine == "Connected · Idle", "connected idle label");
 
+    // Stream open before the first audio packet is not "Disconnected".
+    demo.ApplyScenario(DemoScenario.StreamingNoAudio);
+    Check(vm.Refresh(), "open stream refresh");
+    Check(vm.PrimaryStatusLine == "Connected · Idle", "open stream without audio label");
+    Check(vm.SecondaryMetricsLine == "Ready for audio playback", "open stream without audio metrics");
+
     // Pending renegotiation keeps active codec visible.
     demo.ApplyScenario(DemoScenario.PendingRenegotiation);
     Check(vm.Refresh(), "pending refresh");

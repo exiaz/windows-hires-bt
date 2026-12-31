@@ -647,6 +647,72 @@ void test_a2dp_capabilities_delay_sbc_xq_and_live_quality() {
     }
 }
 
+// Drives one 10 ms audio period and delivers `chunks` periods of loopback audio at once.
+void play_period(Harness& h, const std::vector<float>& tone, int chunks = 1) {
+    for (int i = 0; i < chunks; ++i)
+        h.engine.push_pcm_ex(tone.data(), tone.size() / 2u, 48000u, whbt::PcmFormat::F32LE);
+    h.now += std::chrono::milliseconds(10);
+    h.drive(4);
+}
+
+void test_stream_start_and_headset_suspend() {
+    auto cfg = whbt::EngineConfig::realtime_a2dp();
+    cfg.idle_suspend_ms = 200u;
+    Harness h(cfg);
+    CHECK(h.engine.attach(h.adapter, true));
+    h.drive(32);
+    const auto tone = make_sine_f32(48000u, 480u, 440.0, 660.0, 0.35f);
+    const std::vector<float> silence(480u * 2u, 0.0f);
+    for (int i = 0; i < 20; ++i) play_period(h, tone);
+    for (int i = 0; i < 30; ++i) play_period(h, silence);
+    CHECK(h.engine.snapshot().idle_suspended);
+
+    // The headset answers Start after 80 ms. Audio from that time must not become a gap or a full buffer.
+    const auto overruns = h.engine.snapshot().pcm_overruns;
+    for (int i = 0; i < 8; ++i) {
+        h.engine.push_pcm_ex(tone.data(), 480u, 48000u, whbt::PcmFormat::F32LE);
+        h.now += std::chrono::milliseconds(10);
+        h.engine.step(); // The Start command stays in the driver. No answer yet.
+    }
+    CHECK(h.engine.link().session().state() == AVDTP_SRC_STARTING);
+    CHECK(h.engine.pcm_ring().size() == h.engine.pcm_ring().capacity() / 4u); // Half of the 40 ms target.
+    h.drive(4);
+    CHECK(h.engine.link().session().state() == AVDTP_SRC_STREAMING);
+    for (int i = 0; i < 20; ++i) play_period(h, tone);
+    CHECK(h.engine.snapshot().pcm_overruns == overruns);
+    CHECK(h.engine.snapshot().pcm_underruns == 0u);
+
+    // A source clock 1 % faster than the PC clock must not drop audio.
+    const auto fast = make_sine_f32(48000u, 485u, 440.0, 660.0, 0.35f);
+    for (int i = 0; i < 1000; ++i) play_period(h, fast);
+    CHECK(h.engine.snapshot().pcm_overruns == overruns);
+
+    // This thread wakes 40 ms late and gets all the audio at once. Latency must not grow.
+    for (int i = 0; i < 20; ++i) {
+        h.now += std::chrono::milliseconds(30);
+        play_period(h, tone, 4);
+    }
+    CHECK(h.engine.snapshot().pcm_overruns == overruns);
+    CHECK(h.engine.pcm_ring().size() <= h.engine.pcm_ring().capacity() / 2u);
+
+    // One short gap is one underrun. A long pause is not an underrun.
+    for (int i = 0; i < 10; ++i) { h.now += std::chrono::milliseconds(10); h.drive(4); }
+    for (int i = 0; i < 5; ++i) play_period(h, tone);
+    CHECK(h.engine.snapshot().pcm_underruns == 1u);
+
+    // The headset suspends the stream itself (for example, for a call). Audio must come back.
+    const uint8_t suspend[] = {0x50, 0x09, static_cast<uint8_t>(h.engine.link().session().config().codec == A2DP_SEL_LDAC
+                                                                    ? AVDTP_SRC_SEID_LDAC << 2 : AVDTP_SRC_SEID_SBC << 2)};
+    CHECK(h.driver.receive_signal(suspend, sizeof(suspend)));
+    h.drive(4);
+    CHECK(h.engine.link().session().state() == AVDTP_SRC_OPEN);
+    CHECK(h.engine.snapshot().state == whbt::ConnectionState::ConnectedIdle);
+    play_period(h, tone);
+    CHECK(h.engine.link().session().state() == AVDTP_SRC_OPEN); // No immediate fight with the headset.
+    for (int i = 0; i < 110; ++i) play_period(h, tone);
+    CHECK(h.engine.link().session().state() == AVDTP_SRC_STREAMING);
+}
+
 void test_realtime_a2dp_engine_resampling_idle_renegotiation_and_fallback() {
     // 1. Real-time paced WASAPI F32LE 44.1 kHz -> 48 kHz LDAC ABR (SQ -> HQ climb),
     //    idle auto-suspend + instant zero-warmup wake, and live LDAC -> SBC-XQ renegotiation.
@@ -781,6 +847,7 @@ int main() {
     test_audio_pipeline_converter_resampler_pacer();
     test_a2dp_capabilities_delay_sbc_xq_and_live_quality();
     test_realtime_a2dp_engine_resampling_idle_renegotiation_and_fallback();
+    test_stream_start_and_headset_suspend();
     std::printf("p2_codec_a2dp_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0 ? 1 : 0;
 }

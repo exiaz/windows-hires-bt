@@ -3,6 +3,7 @@ namespace WindowsHiResBt.Core;
 public enum DemoScenario
 {
     StreamingLdac,
+    StreamingNoAudio,
     AbrBitrateDrop,
     FallbackLdacToSbc,
     ConnectedIdle,
@@ -92,6 +93,15 @@ public sealed class DemoServiceBackend : IServiceBackend
                 _targetBitrate = 660;
                 _devices[0].AllowLdac = true;
                 _devices[0].EnableAbr = true;
+                break;
+
+            case DemoScenario.StreamingNoAudio:
+                EnsureTwoDevices();
+                _activeIndex = 0;
+                _connState = ConnectionState.Streaming;
+                _activeCodec = A2dpCodec.None;
+                _sampleRate = 48000;
+                _targetBitrate = 0;
                 break;
 
             case DemoScenario.AbrBitrateDrop:

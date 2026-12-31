@@ -449,6 +449,8 @@ std::string format_redacted_diagnostics(
     out << "Profile: " << (snapshot.profile == ListeningProfile::LowLatency ? "LowLatency" : "HighQuality") << '\n';
     out << "Codec: requested=" << codec_name(snapshot.requested_codec)
         << ", active=" << codec_name(snapshot.active_codec)
+        << (snapshot.state == ConnectionState::Streaming && snapshot.active_codec == A2DP_SEL_NONE
+                ? " (no audio sent yet)" : "")
         << (snapshot.pending_renegotiation ? " (ReconnectRequired)" : "") << '\n';
     out << "Format: source=" << snapshot.source_sample_rate << " Hz " << pcm_format_name(snapshot.source_format)
         << ", encoder=" << snapshot.sample_rate << " Hz"

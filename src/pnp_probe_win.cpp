@@ -192,10 +192,8 @@ void mark_connected_sinks(std::vector<PnpDeviceRecord>& devices) {
     if (!find) return;
     do {
         if (!info.fConnected) continue;
-        char address[16];
-        std::snprintf(address, sizeof(address), "&%012llX_", static_cast<unsigned long long>(info.Address.ullLong));
         for (auto& d : devices) {
-            if (to_upper_ascii(d.instance_id).find(address) != std::string::npos) d.connected = true;
+            if (sink_address(d.instance_id) == info.Address.ullLong) d.connected = true;
         }
     } while (BluetoothFindNextDevice(find, &info));
     BluetoothFindDeviceClose(find);

@@ -23,10 +23,12 @@ struct AudioEndpointInfo {
     bool is_hfp_handsfree = false;
 };
 
-// Pure helper for classifying Bluetooth stereo vs Hands-Free (HFP) endpoint names.
+// Pure helper for classifying Bluetooth stereo vs Hands-Free (HFP) endpoints.
+// `enumerator` is the PnP enumerator of the endpoint device (BTHENUM, BTHHFENUM, USB, ...).
 void classify_endpoint_name(const std::string& friendly_name,
                             bool& out_is_bluetooth,
-                            bool& out_is_hfp) noexcept;
+                            bool& out_is_hfp,
+                            const std::string& enumerator = {}) noexcept;
 
 // Read-only enumeration of active Windows render audio endpoints via MMDevice/WASAPI.
 // Performs zero audio playback, volume, or default-device changes.

@@ -5,7 +5,12 @@
 #include "driver_transaction.h"
 #include "pnp_probe_win.h"
 
+#include <winsock2.h>
 #include <windows.h>
+#include <winioctl.h>
+#include <bluetoothapis.h>
+#include <bthdef.h>
+#include <bthioctl.h>
 #include <cfgmgr32.h>
 #include <newdev.h>
 #include <setupapi.h>
@@ -184,6 +189,39 @@ bool install_single_inf_on_instance(const std::wstring& instance_id,
     return true;
 }
 
+bool sink_connected(const binding::PnpDeviceRecord& sink) {
+    std::vector<binding::PnpDeviceRecord> one{sink};
+    one[0].connected = false;
+    binding::mark_connected_sinks(one);
+    return one[0].connected;
+}
+
+// Windows cannot replace the driver of a connected headset without a restart.
+// Drops the link of this one headset, as the Disconnect button in Windows does. Pairing stays.
+bool disconnect_sink(const binding::PnpDeviceRecord& sink) {
+    if (!sink_connected(sink)) return true;
+    BTH_ADDR address = binding::sink_address(sink.instance_id);
+    BLUETOOTH_FIND_RADIO_PARAMS params{sizeof(params)};
+    HANDLE radio = nullptr;
+    const HBLUETOOTH_RADIO_FIND find = BluetoothFindFirstRadio(&params, &radio);
+    if (!find) return false;
+    do {
+        DWORD bytes = 0;
+        (void)DeviceIoControl(radio, IOCTL_BTH_DISCONNECT_DEVICE, &address, sizeof(address),
+                              nullptr, 0, &bytes, nullptr);
+        CloseHandle(radio);
+    } while (BluetoothFindNextRadio(find, &radio));
+    BluetoothFindRadioClose(find);
+    for (int i = 0; i < 20; ++i) {
+        Sleep(250);
+        if (!sink_connected(sink)) {
+            Sleep(2000); // Windows closes the audio endpoint after the link is gone.
+            return true;
+        }
+    }
+    return false;
+}
+
 std::wstring windows_inf_full_path(const std::string& inf_name) {
     wchar_t win_dir[MAX_PATH]{};
     const UINT len = GetWindowsDirectoryW(win_dir, ARRAYSIZE(win_dir));
@@ -265,6 +303,7 @@ void print_usage() {
         "      Stage WhbtBth.inf in Driver Store without binding any device (Admin, guarded).\n"
         "  switch (--device-key KEY | --instance ID --container GUID) --inf <PATH> [--manifest PATH]\n"
         "      Transactionally bind WhbtBth to ONE 0x110B A2DP sink instance (Admin, guarded).\n"
+        "      A connected headset is disconnected for a few seconds. This ends an active call on it.\n"
         "  restore (--device-key KEY | --instance ID) [--manifest PATH]\n"
         "      Restore ONE 0x110B instance back to Microsoft inbox BthA2dp (Admin).\n"
         "  restore-all [--manifest PATH] [--remove-package]\n"
@@ -545,6 +584,9 @@ int main(int argc, char** argv) {
             return 1;
         }
 
+        if (!disconnect_sink(resolved.device)) {
+            std::fprintf(stderr, "Could not disconnect the headset. Windows can require a restart.\n");
+        }
         const std::wstring staged_full_inf = windows_inf_full_path(oem_inf);
         bool reboot_req = false;
         if (!install_single_inf_on_instance(widen_utf8(tx.instance_id), staged_full_inf,
@@ -554,7 +596,7 @@ int main(int argc, char** argv) {
         }
         if (reboot_req) {
             std::fprintf(stderr, "Restart Windows before verifying the new driver. "
-                                 "To avoid the restart, disconnect the headset before the switch.\n");
+                                 "To avoid the restart, turn off the headset before the switch.\n");
             return 6;
         }
         const binding::TargetSelector target{tx.instance_id, tx.container_id};

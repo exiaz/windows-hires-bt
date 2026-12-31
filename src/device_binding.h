@@ -128,6 +128,9 @@ bool parse_baseline(
     std::vector<PnpDeviceRecord>& out_devices,
     std::string& error);
 
+// Bluetooth address from a sink instance ID. Returns 0 if the ID has no address.
+uint64_t sink_address(const std::string& instance_id);
+
 std::string classify_hardware_id_shape(const std::string& hardware_id);
 std::string sanitize_device_summary(const PnpDeviceRecord& record, size_t index);
 

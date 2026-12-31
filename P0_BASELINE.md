@@ -143,7 +143,7 @@ Dengan 4 vCPU, timer guest berhenti sampai 240 detik di VirtualBox NEM. Dengan 1
 | `switch` saat Buds tersambung | Exit 6, Windows meminta restart (2 dari 2). Menghentikan service lebih dulu tidak membantu. Setelah restart, driver berjalan dan service tersambung sendiri |
 | `switch` saat link Buds diputus | Exit 0 tanpa restart (1 dari 1) |
 | Codec | Peer menawarkan SBC dan AAC, tanpa LDAC. SBC aktif 357 kbps, 48 kHz, delay report 202 ms |
-| Streaming nada | 2.505 packet selesai, 0 gagal, 0 underrun. Pause dan resume lulus. Overrun PCM sekitar 1.200–1.450 frame (25–30 ms) sering muncul di awal stream |
+| Streaming nada | 2.505 packet selesai, 0 gagal, `stall_clamps=0`. Pause dan resume lulus. Overrun PCM sekitar 1.200–1.450 frame (25–30 ms) sering muncul di awal stream. Koreksi: counter `underruns` di 0.1.5 tidak pernah bisa naik, jadi nilai 0-nya bukan bukti |
 | Link putus | Service tetap `Disconnected` dan tidak memanggil Buds kembali |
 | 10 × putus lalu `whbt_ctl reconnect` saat nada diputar | 10/10 kembali ke SBC dalam 0,5–2,3 detik. Satu packet gagal per putus. Handle service tetap 212 |
 | Windows membuka Hands-Free setelah putus | A2DP terbuka otomatis (9,4 detik) |
@@ -153,7 +153,11 @@ Dengan 4 vCPU, timer guest berhenti sampai 240 detik di VirtualBox NEM. Dengan 1
 
 Batas uji: nada tidak dikonfirmasi lewat telinga, jadi bukti audio hanya counter packet. Nada memakai endpoint `Speakers` guest sebagai sumber loopback. LDAC, isolasi dua headset, volume, tombol dan mic belum diuji. Sleep/resume tidak bisa diuji karena firmware VM tidak mendukung S1–S4. Uji radio memakai build 0.1.5 SHA256 `ac71d5db…`. Build final hanya mengubah teks pesan di `whbt_driver_ctl` dan aplikasi settings.
 
-Build final 0.1.5 (SHA256 `a4c5de1b…`) lulus kelima fase service di VM: `install` 105, `stuck` 17, `frozen` 9, `afterboot` 46 dan `final` 18 (195 checks, 0 gagal), 17/17 CTest dan uji sandbox di host. Setelah uji, snapshot `p6-before-installer` dipulihkan, adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9. Log uji ada di `D:\DevHome\deps\windows-hires-bt\p6-lab\logs\0.1.5` dan `0.1.5-buds`.
+Build final 0.1.5 (SHA256 `a4c5de1b…`) lulus kelima fase service di VM: `install` 105, `stuck` 17, `frozen` 9, `afterboot` 46 dan `final` 18 (195 checks, 0 gagal), 17/17 CTest dan uji sandbox di host. Setelah uji, snapshot `p6-before-installer` dipulihkan, adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9. Log uji ada di `D:\DevHome\deps\windows-hires-bt\p6-lab\logs\0.1.5` dan `0.1.5-buds-output`. Folder `0.1.5-buds` hanya berisi script uji.
+
+Build 0.1.6 (SHA256 `8f0c3bde…`) lulus kelima fase yang sama (195 checks, 0 gagal), 17/17 CTest, 62 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan dan baseline A2DP host tetap cocok 9/9. Build ini belum diuji dengan headset asli.
+
+Di VM yang sama, service lama (0.1.5) dan baru membaca loopback asli bersamaan dengan sink LDAC simulasi (tiga putaran, nada 7 detik lalu diam 7 detik). Versi 0.1.5 membuang 1.061 frame PCM, build baru 0. `stall_clamps` turun dari ribuan menjadi 0–1, terutama karena counter itu kini hanya berjalan saat ada audio. Log ada di `logs\0.1.6` dan `logs\0.1.6-loopback`.
 
 ## 5. Item P0 yang masih terbuka
 

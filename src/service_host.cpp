@@ -467,8 +467,10 @@ void ServiceHost::step_locked() {
     }
     if (driver_attached_) {
         if (audio_source_ && audio_source_->is_open()) {
+            // Always empty the loopback buffer. Old audio must not flood the stream start.
             const auto st = engine_->link().session().state();
-            if (st == AVDTP_SRC_STREAMING || st == AVDTP_SRC_OPEN) {
+            if (options_.audio_mode == AudioFeedMode::WasapiLoopback ||
+                st == AVDTP_SRC_STREAMING || st == AVDTP_SRC_OPEN) {
                 std::vector<float> captured;
                 if (audio_source_->read_frames(captured, 0u)) {
                     monitored_endpoint_name_ = audio_source_->endpoint_name();

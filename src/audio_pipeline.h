@@ -70,6 +70,7 @@ public:
     size_t size() const noexcept { return count_; }
     size_t push(const float* stereo_f32, size_t frames);
     size_t pop(float* stereo_out, size_t frames);
+    void drop_oldest(size_t frames) noexcept;
     void clear() noexcept;
 
     uint64_t overrun_frames() const noexcept { return overrun_frames_; }

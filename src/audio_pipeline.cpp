@@ -300,6 +300,12 @@ size_t FloatPcmRingBuffer::pop(float* stereo_out, size_t frames) {
     return take;
 }
 
+void FloatPcmRingBuffer::drop_oldest(size_t frames) noexcept {
+    const size_t n = (std::min)(frames, count_);
+    head_ = (head_ + n) % capacity_;
+    count_ -= n;
+}
+
 void FloatPcmRingBuffer::clear() noexcept {
     head_ = 0u;
     count_ = 0u;
@@ -354,7 +360,8 @@ size_t RealTimePacer::due_frames(Time now) noexcept {
     const uint64_t delta = target - emitted_frames_;
     if (delta > max_burst_frames_) {
         // Re-anchor smoothly after a long OS stall without bursting stale audio.
-        ++stall_clamps_;
+        // The margin ignores a source clock that is slightly slower than this clock.
+        if (delta > max_burst_frames_ + max_burst_frames_ / 4u) ++stall_clamps_;
         emitted_frames_ = target - max_burst_frames_;
         return max_burst_frames_;
     }

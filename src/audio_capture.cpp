@@ -90,19 +90,19 @@ std::string get_device_id(IMMDevice* dev) {
     return id;
 }
 
-std::string get_device_friendly_name(IMMDevice* dev) {
+std::string get_device_string(IMMDevice* dev, const PROPERTYKEY& key) {
     if (!dev) return {};
     IPropertyStore* props = nullptr;
     if (FAILED(dev->OpenPropertyStore(STGM_READ, &props)) || !props) return {};
     PROPVARIANT pv;
     PropVariantInit(&pv);
-    std::string name;
-    if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &pv)) && pv.vt == VT_LPWSTR && pv.pwszVal) {
-        name = narrow_utf8(pv.pwszVal);
+    std::string text;
+    if (SUCCEEDED(props->GetValue(key, &pv)) && pv.vt == VT_LPWSTR && pv.pwszVal) {
+        text = narrow_utf8(pv.pwszVal);
     }
     PropVariantClear(&pv);
     props->Release();
-    return name;
+    return text;
 }
 
 // Tracks default console endpoint changes from Windows Audio Engine.
@@ -154,13 +154,16 @@ private:
 
 void classify_endpoint_name(const std::string& friendly_name,
                             bool& out_is_bluetooth,
-                            bool& out_is_hfp) noexcept {
+                            bool& out_is_hfp,
+                            const std::string& enumerator) noexcept {
     const std::string low = to_lower_ascii(friendly_name);
-    out_is_hfp = (low.find("hands-free") != std::string::npos) ||
+    const std::string bus = to_lower_ascii(enumerator);
+    out_is_hfp = (bus == "bthhfenum") ||
+                 (low.find("hands-free") != std::string::npos) ||
                  (low.find("handsfree") != std::string::npos) ||
                  (low.find(" ag audio") != std::string::npos) ||
                  (low.find("hfp") != std::string::npos);
-    out_is_bluetooth = out_is_hfp ||
+    out_is_bluetooth = out_is_hfp || (bus.rfind("bth", 0) == 0) ||
                        (low.find("bluetooth") != std::string::npos) ||
                        (low.find("stereo") != std::string::npos &&
                         (low.find("headphones") != std::string::npos ||
@@ -219,10 +222,11 @@ bool enumerate_render_endpoints_readonly(std::vector<AudioEndpointInfo>& out_end
 
         AudioEndpointInfo info{};
         info.id = get_device_id(dev);
-        info.friendly_name = get_device_friendly_name(dev);
+        info.friendly_name = get_device_string(dev, PKEY_Device_FriendlyName);
         info.is_default_console = (!def_console_id.empty() && info.id == def_console_id);
         info.is_default_communications = (!def_comm_id.empty() && info.id == def_comm_id);
-        classify_endpoint_name(info.friendly_name, info.is_bluetooth, info.is_hfp_handsfree);
+        classify_endpoint_name(info.friendly_name, info.is_bluetooth, info.is_hfp_handsfree,
+                               get_device_string(dev, PKEY_Device_EnumeratorName));
 
         IAudioClient* client = nullptr;
         if (SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
@@ -355,7 +359,7 @@ struct WasapiLoopbackSource::Impl {
                 IMMDevice* cand = nullptr;
                 if (FAILED(col->Item(i, &cand)) || !cand) continue;
                 const std::string id = get_device_id(cand);
-                const std::string fname = get_device_friendly_name(cand);
+                const std::string fname = get_device_string(cand, PKEY_Device_FriendlyName);
                 const std::string fname_low = to_lower_ascii(fname);
                 if ((!exclude_id.empty() && id == exclude_id)) {
                     cand->Release();
@@ -381,10 +385,10 @@ struct WasapiLoopbackSource::Impl {
             return false;
         }
 
-        const std::string fname = get_device_friendly_name(dev);
+        const std::string fname = get_device_string(dev, PKEY_Device_FriendlyName);
         bool is_bt = false;
         bool is_hfp_ep = false;
-        classify_endpoint_name(fname, is_bt, is_hfp_ep);
+        classify_endpoint_name(fname, is_bt, is_hfp_ep, get_device_string(dev, PKEY_Device_EnumeratorName));
 
         HRESULT hr = dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                                    reinterpret_cast<void**>(&client));

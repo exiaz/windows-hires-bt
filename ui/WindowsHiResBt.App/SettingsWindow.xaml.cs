@@ -254,8 +254,8 @@ public partial class SettingsWindow : Window
         var confirm = MessageBox.Show(
             this,
             $"Switch ONLY '{_vm.HeaderDeviceName}' to the Windows Hi-res BT driver?\n\n" +
-            "• Audio on this headset will briefly pause.\n" +
-            "• Disconnect the headset in Windows Bluetooth settings first. If it is connected, Windows can require a restart.\n" +
+            "• The headset disconnects for a few seconds. End any call on it first.\n" +
+            "• If the headset does not reconnect by itself, connect it again in Windows Bluetooth settings.\n" +
             "• Other Bluetooth headsets remain on the Microsoft Windows default driver.\n" +
             "• Administrator elevation (UAC) is required.\n" +
             "• On Secure Boot systems without a WHQL-signed driver, the safety guard will block switching rather than breaking audio.",

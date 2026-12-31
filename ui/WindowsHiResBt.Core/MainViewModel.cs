@@ -89,7 +89,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 return $"Streaming · {FormatCodec(s.ActiveCodec)}";
             }
             if (s.State == ConnectionState.Negotiating) return "Negotiating audio codec";
-            if (s.State == ConnectionState.ConnectedIdle) return "Connected · Idle";
+            // Streaming without an active codec: the link is open, but no audio was sent yet.
+            if (s.State is ConnectionState.ConnectedIdle or ConnectionState.Streaming) return "Connected · Idle";
             return "Disconnected";
         }
     }
@@ -116,7 +117,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                     : (s.ActiveSbcChannelMode == A2dpMasks.SbcCmDual ? "Dual Channel" : "Joint Stereo");
                 return $"{rate} · {bitrate} · {mode}";
             }
-            if (s.State == ConnectionState.ConnectedIdle)
+            if (s.State is ConnectionState.ConnectedIdle or ConnectionState.Streaming)
             {
                 return s.IsIdleSuspended ? "Idle suspended · Ready on next audio" : "Ready for audio playback";
             }

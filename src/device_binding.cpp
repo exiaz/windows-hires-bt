@@ -542,6 +542,15 @@ bool parse_baseline(
     return true;
 }
 
+uint64_t sink_address(const std::string& instance_id) {
+    // The last part is "&<12 hex digits>_C00000000".
+    const size_t start = instance_id.rfind('&');
+    if (start == std::string::npos || instance_id.size() < start + 14u || instance_id[start + 13u] != '_') return 0;
+    const std::string hex = instance_id.substr(start + 1u, 12u);
+    if (hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) return 0;
+    return std::stoull(hex, nullptr, 16);
+}
+
 std::string classify_hardware_id_shape(const std::string& hardware_id) {
     const std::string upper = to_upper_ascii(hardware_id);
     const size_t vid_pos = upper.find("VID&");

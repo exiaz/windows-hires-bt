@@ -474,7 +474,10 @@ ServiceEngine::ServiceEngine(const EngineConfig& config, std::function<a2dp::L2c
 void ServiceEngine::apply_profile_capacity(uint32_t rate) {
     const uint32_t effective_rate = rate ? rate : 48000u;
     const uint32_t duration_ms = (snapshot_.profile == ListeningProfile::LowLatency) ? 20u : 40u;
-    pcm_.set_capacity(FloatPcmRingBuffer::frames_for_ms(effective_rate, duration_ms));
+    pcm_target_ = FloatPcmRingBuffer::frames_for_ms(effective_rate, duration_ms);
+    // Step 7 keeps the level below the target. The second half only takes the audio
+    // that arrives at once after a late wake of this thread.
+    pcm_.set_capacity(config_.enable_realtime_pacing ? pcm_target_ * 2u : pcm_target_);
 }
 
 void ServiceEngine::arm_resume_fade(uint32_t rate) {
@@ -636,29 +639,8 @@ size_t ServiceEngine::push_pcm_ex(const void* stereo_pcm, size_t frames,
         return 0;
     }
     const auto st = link_.session().state();
-    if (st == AVDTP_SRC_OPEN && idle_suspended_) {
-        // Wake immediately from idle auto-suspend on non-silent audio arrival.
-        convert_scratch_.resize(frames * 2u);
-        convert_stereo_to_f32(stereo_pcm, format, frames, convert_scratch_.data());
-        if (is_silence_f32(convert_scratch_.data(), frames)) {
-            return 0;
-        }
-        idle_suspended_ = false;
-        has_silence_since_ = false;
-        const uint32_t target_rate = link_.session().config().sample_rate;
-        arm_resume_fade(target_rate);
-        (void)link_.resume();
-        if (!target_rate || (!config_.enable_resampling && sample_rate != target_rate)) {
-            return 0;
-        }
-        input_sample_rate_ = sample_rate;
-        input_format_ = format;
-        if (!resampler_.configure(sample_rate, target_rate)) return 0;
-        resample_scratch_.clear();
-        const size_t out_frames = resampler_.process(convert_scratch_.data(), frames, resample_scratch_);
-        return out_frames ? pcm_.push(resample_scratch_.data(), out_frames) : 0;
-    }
-    if (st != AVDTP_SRC_STREAMING) {
+    const bool wake = st == AVDTP_SRC_OPEN && idle_suspended_;
+    if (!wake && st != AVDTP_SRC_STARTING && st != AVDTP_SRC_STREAMING) {
         return 0;
     }
     const uint32_t target_rate = link_.session().config().sample_rate;
@@ -672,7 +654,14 @@ size_t ServiceEngine::push_pcm_ex(const void* stereo_pcm, size_t frames,
     convert_scratch_.resize(frames * 2u);
     convert_stereo_to_f32(stereo_pcm, format, frames, convert_scratch_.data());
 
-    if (config_.idle_suspend_ms > 0u) {
+    if (wake) {
+        // Wake from idle auto-suspend, or from a stop by the headset, on non-silent audio arrival.
+        if (now_() < resume_after_ || is_silence_f32(convert_scratch_.data(), frames)) return 0;
+        if (!link_.resume()) return 0;
+        idle_suspended_ = false;
+        has_silence_since_ = false;
+        arm_resume_fade(target_rate);
+    } else if (config_.idle_suspend_ms > 0u) {
         if (!is_silence_f32(convert_scratch_.data(), frames)) {
             has_silence_since_ = false;
         } else if (!has_silence_since_) {
@@ -682,12 +671,25 @@ size_t ServiceEngine::push_pcm_ex(const void* stereo_pcm, size_t frames,
     }
 
     if (!resampler_.configure(sample_rate, target_rate)) return 0;
-    if (!resampler_.is_resampling()) {
-        return pcm_.push(convert_scratch_.data(), frames);
+    const float* out = convert_scratch_.data();
+    size_t out_frames = frames;
+    if (resampler_.is_resampling()) {
+        resample_scratch_.clear();
+        out_frames = resampler_.process(convert_scratch_.data(), frames, resample_scratch_);
+        out = resample_scratch_.data();
     }
-    resample_scratch_.clear();
-    const size_t out_frames = resampler_.process(convert_scratch_.data(), frames, resample_scratch_);
-    return out_frames ? pcm_.push(resample_scratch_.data(), out_frames) : 0;
+    if (!out_frames) return 0;
+    if (st != AVDTP_SRC_STREAMING) {
+        // The headset did not confirm Start yet. Keep only the newest audio, up to half of the target.
+        // Playback then starts without a gap and with space for capture jitter.
+        const size_t limit = pcm_target_ / 2u;
+        if (out_frames > limit) {
+            out += (out_frames - limit) * 2u;
+            out_frames = limit;
+        }
+        if (pcm_.size() + out_frames > limit) pcm_.drop_oldest(pcm_.size() + out_frames - limit);
+    }
+    return pcm_.push(out, out_frames);
 }
 
 void ServiceEngine::handle_status_change(const WHBT_STATUS& st) {
@@ -809,7 +811,7 @@ bool ServiceEngine::preferences_differ_from_active() const {
 void ServiceEngine::update_snapshot(const std::string& fallback_reason_hint) {
     snapshot_.session_id = status_.session;
     snapshot_.tx_stats = link_.session().tx_stats();
-    snapshot_.pcm_underruns = pcm_.underrun_events();
+    snapshot_.pcm_underruns = pcm_underruns_;
     snapshot_.pcm_overruns = pcm_.overrun_frames();
     snapshot_.pacer_stall_clamps = pacer_.stall_clamps();
     snapshot_.peer_caps = link_.session().peer_capabilities();
@@ -921,6 +923,8 @@ bool ServiceEngine::step() {
         return false;
     }
 
+    const auto start_state = link_.session().state();
+
     // 1. Poll channel state updates from kernel.
     WHBT_STATUS updated{};
     const auto ev = driver_->poll_event(status_.session, updated);
@@ -989,6 +993,25 @@ bool ServiceEngine::step() {
         }
     }
 
+    // 4b. React to a stream start or stop that the headset confirmed, refused, or requested.
+    {
+        const auto st = link_.session().state();
+        if (st == AVDTP_SRC_STREAMING && start_state != AVDTP_SRC_STREAMING) {
+            idle_suspended_ = false;
+            pacer_.stop(); // Step 7 starts it again. The time before the start is not due audio.
+            last_feed_ = {};
+        } else if (st == AVDTP_SRC_OPEN &&
+                   (start_state == AVDTP_SRC_STREAMING || start_state == AVDTP_SRC_STARTING)) {
+            // Suspend from the headset, or a refused Start (for example, during a call).
+            // Wait before the next Start so that this PC does not fight the headset.
+            idle_suspended_ = true;
+            has_silence_since_ = false;
+            resume_after_ = now_() + std::chrono::seconds(1);
+            pcm_.clear();
+            pacer_.stop();
+        }
+    }
+
     // 5. Initiate outbound media channel open when AVDTP enters WAIT_MEDIA.
     if (status_.signal_cid && !status_.media_cid && !media_requested_driver_ &&
         link_.media_request() && link_.initiate_media() &&
@@ -1023,14 +1046,26 @@ bool ServiceEngine::step() {
             if (!pacer_.active() || pacer_.sample_rate() != rate) {
                 pacer_.start(rate, now_());
             }
-            const size_t due = pacer_.due_frames(now_());
-            if (due >= 128u && pcm_.size() > 0u) {
-                const size_t chunk = (std::min)(due, pcm_.size());
+            const size_t ready = pcm_.size();
+            const size_t due = ready ? pacer_.due_frames(now_()) : 0u;
+            // Send the part above 3/4 of the target early. A source clock that is
+            // faster than this clock then never fills the buffer.
+            const size_t high = pcm_target_ / 4u * 3u;
+            const size_t extra = ready > due + high ? ready - due - high : 0u;
+            if (due + extra >= 128u) {
+                const size_t chunk = (std::min)(due + extra, ready);
                 std::vector<float> temp(chunk * 2u);
                 const size_t got = pcm_.pop(temp.data(), chunk);
                 if (got > 0u) {
+                    // A longer gap is a pause in the source: loopback gives no data during silence.
+                    const auto gap = now_() - last_feed_;
+                    if (last_feed_ != a2dp::L2capLink::Time{} && gap > std::chrono::milliseconds(40) &&
+                        gap < std::chrono::milliseconds(500)) {
+                        ++pcm_underruns_;
+                    }
+                    last_feed_ = now_();
                     apply_fade_in(temp.data(), got);
-                    pacer_.consume(got);
+                    pacer_.consume((std::min)(due, got));
                     const auto prev_st = link_.session().state();
                     (void)link_.write_f32(temp.data(), got, rate);
                     if (prev_st == AVDTP_SRC_STREAMING &&
@@ -1038,7 +1073,7 @@ bool ServiceEngine::step() {
                         handle_media_abort();
                     }
                 }
-            } else if (due >= 128u && pcm_.size() == 0u && config_.idle_suspend_ms > 0u) {
+            } else if (!ready && config_.idle_suspend_ms > 0u) {
                 if (!has_silence_since_) {
                     has_silence_since_ = true;
                     silence_since_ = now_();
