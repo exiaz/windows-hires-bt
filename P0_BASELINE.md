@@ -288,7 +288,16 @@ Setelah uji, tidak ada playback atau capture aktif. Keenam default, volume, mute
 
 ### M2 · Ganti output dari menu klik kanan tray (1 Januari 2027)
 
-Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi audio Windows tidak berubah. Callback klik kanan dikirim ke jendela tray, lalu item menu dipilih lewat UI Automation. EDIFIER WH950NB → Speakers → EDIFIER WH950NB berhasil dan menu yang dibuka ulang menampilkan perangkat aktif yang benar. Tanda centang diperiksa dari screenshot. Offline 192/192 checks. Klik mouse asli, notifikasi saat gagal dan perangkat fisik belum diuji.
+Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi audio Windows tidak berubah. Callback klik kanan dikirim ke jendela tray, lalu item menu dipilih lewat UI Automation. EDIFIER WH950NB → Speakers → EDIFIER WH950NB berhasil dan menu yang dibuka ulang menampilkan perangkat aktif yang benar. Tanda centang diperiksa dari screenshot. Offline 192/192 checks. Klik mouse asli dan audio Windows diuji sesudahnya dengan 0.1.12.
+
+### M2 · Setup 0.1.12 dan menu klik kanan di laptop utama (1 Januari 2027)
+
+- Setup x64 lokal, belum ditandatangani. SHA-256 `3abaa80052fc11174c4193f9fc39fae1686dfffdcc1dee15abbf3da113c94881`. SHA-256 app `62686853adb3d4c4d7271b2ba1fa3b510099a02585b48fc3f16898796fb23143`.
+- `tests/p6_installer.ps1` lulus. Upgrade app-only 0.1.11 ke 0.1.12 lalu uninstall lulus di sandbox. Test dengan IPC service C++ 209/209.
+- Upgrade melalui UAC dengan `/install /quiet /no-service /no-launch` keluar dengan kode 0. Lima file, tiga shortcut dan autostart terverifikasi. Manifest mencatat `codecAddon=false` dan `registerService=false`.
+- Empat perpindahan Speakers ↔ CABLE Input dengan klik mouse asli lulus 4/4, yaitu klik kanan ikon tray lalu klik perangkat. Output baru terbaca dari Core Audio dalam waktu kurang dari 300 ms sejak perintah klik. Input dan kedua perangkat Calls tidak berubah. Menu yang dibuka berikutnya menandai perangkat aktif yang benar, dan flyout menampilkan Speakers setelah perpindahan terakhir. Ikon ada di area tersembunyi, jadi uji membuka area itu lebih dulu. Klik tersebut tidak dihitung.
+- Default, volume dan mute semua endpoint aktif sama dengan awal, begitu juga 80 binding Bluetooth/media dan 117 paket OEM. Tidak ada playback atau rekaman aktif saat uji dimulai.
+- Belum diuji: notifikasi saat Windows menolak perpindahan, dan headset Bluetooth fisik. `--live-audio` tidak diulang karena kode Core Audio tidak berubah sejak 0.1.11.
 
 ## 5. Item P0 yang masih terbuka
 
