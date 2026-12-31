@@ -26,7 +26,7 @@
                    Opacity="0.8"
                    Text="Review before copying. Bluetooth MAC addresses, PnP instance IDs, and device GUIDs are masked automatically."/>
 
-        <ScrollViewer Grid.Row="2" Style="{StaticResource Scroll}">
+        <ScrollViewer Grid.Row="2" Style="{StaticResource Scroll}" Padding="0,0,10,0">
             <TextBox x:Name="PreviewBox"
                  IsReadOnly="True"
                  AcceptsReturn="True"

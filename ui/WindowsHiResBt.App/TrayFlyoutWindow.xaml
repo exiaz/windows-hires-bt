@@ -1,6 +1,6 @@
 <Window x:Class="WindowsHiResBt.App.TrayFlyoutWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:WindowsHiResBt.App" Title="Windows Audio Control" Width="382" SizeToContent="Height" ResizeMode="NoResize" WindowStyle="None" ShowInTaskbar="False" Topmost="True" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{DynamicResource Ink}" PreviewKeyDown="OnPreviewKeyDown" Deactivated="OnDeactivated">
     <Border Padding="16" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Rim}" BorderThickness="1" CornerRadius="8">
-        <ScrollViewer Style="{StaticResource Scroll}">
+        <ScrollViewer Style="{StaticResource Scroll}" Padding="0,0,10,0">
             <StackPanel>
                 <DockPanel Margin="3,0,3,14">
                     <TextBlock DockPanel.Dock="Right" Text="Simulation" Style="{StaticResource Small}" VerticalAlignment="Center" Visibility="{Binding Codec.ShowSimulationBanner, Converter={StaticResource BoolToVis}}" />

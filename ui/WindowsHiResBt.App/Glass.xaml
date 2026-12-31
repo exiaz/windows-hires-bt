@@ -388,7 +388,8 @@
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="-6" HorizontalOffset="-12" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade" IsOpen="{TemplateBinding IsDropDownOpen}">
+                        <!-- WPF places the panel itself, not its 12px shadow margin, so this offset is the visible gap. -->
+                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="6" HorizontalOffset="-12" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade" IsOpen="{TemplateBinding IsDropDownOpen}">
                             <Grid Margin="12" TextElement.FontSize="14" TextElement.FontWeight="Normal">
                                 <Border CornerRadius="18" Background="{DynamicResource Popup}">
                                     <Border.Effect>
@@ -399,7 +400,7 @@
                                     <DockPanel>
                                         <TextBlock x:Name="Caption" DockPanel.Dock="Top" Text="{TemplateBinding Header}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="14,9,14,6" />
                                         <TextBlock x:Name="Warning" DockPanel.Dock="Bottom" Text="{TemplateBinding Footer}" FontSize="12" LineHeight="17" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" MaxWidth="266" HorizontalAlignment="Left" Margin="14,9,14,6" />
-                                        <ScrollViewer Style="{DynamicResource Scroll}" Focusable="False">
+                                        <ScrollViewer Style="{DynamicResource Scroll}" Padding="0,0,10,0" Focusable="False">
                                             <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
                                         </ScrollViewer>
                                     </DockPanel>
@@ -713,6 +714,12 @@
                             </ScrollBar.Template>
                         </ScrollBar>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Padding is the room for the scroll bar, so it does not cover the content. -->
+                        <Trigger Property="ComputedVerticalScrollBarVisibility" Value="Visible">
+                            <Setter TargetName="PART_ScrollContentPresenter" Property="Margin" Value="{Binding Padding, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
