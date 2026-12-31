@@ -105,7 +105,7 @@ public sealed class DevicePictures : INotifyPropertyChanged
                     return;
                 }
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(12));
+                timeout.CancelAfter(TimeSpan.FromSeconds(20));
                 var found = await PictureSearch.FindAsync(model, timeout.Token);
                 if (found is null)
                 {
@@ -199,7 +199,7 @@ public sealed class DevicePictures : INotifyPropertyChanged
             if (path != null && File.Exists(source) && new FileInfo(source).Length < 2048)
             {
                 string link = File.ReadAllText(source);
-                if (link.StartsWith("https://commons.wikimedia.org/wiki/File:", StringComparison.Ordinal)) Source = link;
+                if (PictureSearch.IsSource(link)) Source = link;
             }
         }
         catch (Exception)

@@ -288,9 +288,66 @@ void TestPictureQueries()
     Check(PictureSearch.Model("USB\\VID_1234&PID_5555") is null, "do not send hardware IDs");
     Check(PictureSearch.Model("Galaxy Buds3 FE2") is null, "do not match a different generation");
     Check(PictureSearch.Model("JBL Tune 510BT") == "JBL Tune 510BT", "model number");
+    Check(PictureSearch.Model("Headphones (Eli's Buds3 FE)") == "Galaxy Buds3 FE", "earbuds without the brand, omit owner");
+    Check(PictureSearch.Model("Eli's Buds") is null, "earbuds without a model");
+
+    // Outputs and inputs on USB: the name comes from the device.
+    foreach (var (name, query) in new (string, string?)[]
+    {
+        ("3- MSI GV60 Streaming Mic", "MSI GV60"), ("GameDAC Hi-Res", "GameDAC"), ("Yeti Stereo Microphone", "Blue Yeti"),
+        ("HD Pro Webcam C920", "Logitech C920"), ("Scarlett 2i2 USB", "Scarlett 2i2"), ("Elgato Wave:3", "Elgato Wave:3"),
+        ("USB Audio Device", null), ("High Definition Audio Device", null), ("Realtek(R) Audio", null), ("Senary Audio", null),
+        ("USB PnP Sound Device", null), ("Mic 0123456789AB", null), (@"USB\VID_1234&PID_5555", null), ("", null),
+    })
+        Check(PictureSearch.Product(name) == query, $"product query for '{name}' is '{PictureSearch.Product(name)}'");
+    Check(new AudioDevice("", "Eli's desk (HyperX QuadCast S)", "HyperX QuadCast S", "USB", true, true).PictureModel == "HyperX QuadCast S",
+        "omit the text that the owner typed");
+    Check(new AudioDevice("", "Eli's speaker", "Eli's speaker", "BTHENUM", false, true).PictureModel is null, "Bluetooth names can be personal");
+    Check(new AudioDevice("", "CABLE Input", "VB-Audio Virtual Cable", "ROOT", false, true).PictureModel is null, "virtual device");
+
+    foreach (var (title, model, expected) in new (string, string, bool)[]
+    {
+        ("Sony WH-1000XM5", "Sony WH-1000XM5", true), ("Sony WH-1000XM4", "Sony WH-1000XM5", false),
+        ("Focusrite Scarlett 2i2 (2nd Gen)", "Scarlett 2i2", true), ("Samsung Galaxy Buds 2 Pro", "Galaxy Buds2 Pro", true),
+        ("Samsung Galaxy Buds2 Pro", "Galaxy Buds2", false), ("Logitech G Pro X Superlight", "Logitech G PRO X", false),
+        ("Logitech C920-C", "Logitech C920", false), ("File:Shure MV7 microphone.jpg", "Shure MV7", true),
+        ("File:Elgato Wave-3.jpg", "Elgato Wave:3", true), ("File:Shure MV7 and SM7B.jpg", "Shure MV7", false),
+        ("RØDE NT-USB", "RODE NT-USB", true), ("Rode NT-USB Mini", "RODE NT-USB", false), ("anything", "", false),
+    })
+        Check(PictureSearch.Matches(title, model) == expected, $"title '{title}' for '{model}'");
+    Check(PictureSearch.IsSource("https://www.ifixit.com/Device/Blue_Yeti") &&
+        !PictureSearch.IsSource("https://www.ifixit.com.example.org/Device/Blue_Yeti"), "source link host");
+}
+
+void TestAudioDevicesAndApps()
+{
+    // Read-only. A PC without audio devices returns an empty list.
+    Check(AudioDevices.List().All(d => d.Active && d.Id.Length > 0 && d.Name.Length > 0), "active audio devices");
+    Check(AudioDevices.ListApps().All(a => a.Name.Length > 0), "apps with audio");
+
+    var self = AppIdentity.Read((uint)Environment.ProcessId);
+    Check(self is not null && self.Path == Environment.ProcessPath, "path of a running app");
+    var icon = AppIdentity.Icon(new AudioApp(1, "", Path.Combine(Environment.SystemDirectory, "notepad.exe"), "", false), 48);
+    Check(icon is not null && icon.Pixels.Length == icon.Width * icon.Height * 4, "original icon of an app");
+    Check(AppIdentity.Icon(new AudioApp(1, "", @"C:\missing\app.exe", "", false), 48) is null, "no icon for a missing file");
+    Check(AppIdentity.Icon(new AudioApp(0, "System sounds", "", "", true), 48) is null, "no app icon for system sounds");
+}
+
+// Uses the internet, so it runs only on request: --live-pictures
+async Task TestLivePictures()
+{
+    foreach (string model in new[] { "Sony WH-1000XM5", "HyperX QuadCast S", "Shure MV7" })
+    {
+        var found = await PictureSearch.FindAsync(model, CancellationToken.None);
+        Check(found is { Bytes.Length: > 1000 } && PictureSearch.IsSource(found.Value.Source), $"live picture for {model}");
+        Console.WriteLine($"{model}: {found?.Source ?? "no picture"}");
+        await Task.Delay(500);
+    }
 }
 
 TestPictureQueries();
+TestAudioDevicesAndApps();
+if (args.Contains("--live-pictures")) await TestLivePictures();
 TestDesignStatesAndNotifications();
 await TestBackgroundRefresh();
 TestUnreachableService();

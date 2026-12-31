@@ -99,7 +99,7 @@ public partial class PictureWindow : Window
     private async void OnSearch(object sender, RoutedEventArgs e)
     {
         string model = Model.Text.Trim();
-        if (model.Length < 3) { Message.Text = "Enter the headset model."; return; }
+        if (model.Length < 3) { Message.Text = "Enter the model."; return; }
         Search.IsEnabled = false;
         Message.Text = "Searching…";
         try
@@ -115,7 +115,7 @@ public partial class PictureWindow : Window
     private void OnWeb(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(Model.Text))
-            App.LaunchSettingsUri("https://www.google.com/search?udm=2&q=" + Uri.EscapeDataString(Model.Text.Trim() + " headphones product png"));
+            App.LaunchSettingsUri("https://www.google.com/search?udm=2&q=" + Uri.EscapeDataString(Model.Text.Trim() + " product png"));
     }
     private void OnSource(object sender, RoutedEventArgs e)
     {

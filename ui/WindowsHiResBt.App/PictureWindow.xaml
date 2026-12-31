@@ -23,7 +23,7 @@
                 <Button DockPanel.Dock="Right" x:Name="Search" Content="Search" Click="OnSearch" Style="{StaticResource Round}" Margin="8,0,0,0" />
                 <TextBox x:Name="Model" AutomationProperties.Name="Model to search" MaxLength="60" VerticalContentAlignment="Center" />
             </DockPanel>
-            <TextBlock Style="{StaticResource Small}" Text="Search Wikimedia Commons by model, or paste a picture with Ctrl+V." Margin="3,9" />
+            <TextBlock Style="{StaticResource Small}" Text="Search iFixit and Wikimedia Commons by model, or paste a picture with Ctrl+V." Margin="3,9" />
             <UniformGrid Columns="2">
                 <Button Style="{StaticResource Round}" Click="OnWeb" Content="Google Images ↗" Margin="0,0,4,0" />
                 <Button Style="{StaticResource Round}" Click="OnFile" Content="Choose file" Margin="4,0,0,0" />

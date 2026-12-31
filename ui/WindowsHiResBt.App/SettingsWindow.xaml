@@ -251,7 +251,7 @@
                                     <TextBlock Text="{Binding HeaderDeviceName}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" />
                                 </DockPanel>
                                 <CheckBox x:Name="AutoPictures" Margin="0,14,0,3" Click="OnAutoPictures" Content="Find pictures for new headsets" />
-                                <TextBlock Style="{StaticResource Small}" Text="Look up recognized models on Wikimedia Commons. Store thumbnails on this PC." />
+                                <TextBlock Style="{StaticResource Small}" Text="Look up recognized models on iFixit and Wikimedia Commons. Store thumbnails on this PC." />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PanelCard}" Margin="0,12">

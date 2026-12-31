@@ -60,5 +60,6 @@ Qualcomm aptX HD (preview only)
 https://aptx.com/aptx-hd
 
 The logos identify codecs and capabilities. They do not indicate certification
-of this application. For the author and license of a picture retrieved from
-Wikimedia Commons, open Device picture and select Image source.
+of this application. Device pictures can come from iFixit (CC BY-NC-SA 3.0)
+or Wikimedia Commons (the license is different for each file). For the author
+and license of a retrieved picture, open Device picture and select Image source.
