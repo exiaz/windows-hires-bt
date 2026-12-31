@@ -1,0 +1,12 @@
+<Project>
+  <!-- Use the WDK from NuGet when driver\packages was restored. Without it, MSBuild uses the installed WDK. -->
+  <PropertyGroup>
+    <WhbtKits>$(MSBuildThisFileDirectory)packages\</WhbtKits>
+    <WhbtKitVersion>10.0.28000.3231</WhbtKitVersion>
+  </PropertyGroup>
+  <ImportGroup Condition="Exists('$(WhbtKits)')">
+    <Import Project="$(WhbtKits)Microsoft.Windows.WDK.x64.$(WhbtKitVersion)\build\native\Microsoft.Windows.WDK.x64.props" />
+    <Import Project="$(WhbtKits)Microsoft.Windows.SDK.CPP.x64.$(WhbtKitVersion)\build\native\Microsoft.Windows.SDK.cpp.x64.props" />
+    <Import Project="$(WhbtKits)Microsoft.Windows.SDK.CPP.$(WhbtKitVersion)\build\native\Microsoft.Windows.SDK.cpp.props" />
+  </ImportGroup>
+</Project>

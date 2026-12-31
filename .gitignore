@@ -1,6 +1,7 @@
 # Out-of-tree CMake builds, .NET UI/installer build outputs, and Python test cache
 /build/
 /dist/
+/driver/packages/
 __pycache__/
 ui/**/bin/
 ui/**/obj/
