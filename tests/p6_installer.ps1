@@ -4,9 +4,26 @@ $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path -LiteralPath $Setup).Path
 $root = Join-Path ([IO.Path]::GetTempPath()) ("whbt setup " + [guid]::NewGuid().ToString('N'))
 
+# CreateProcess cannot show UAC: a program that requires administrator fails with error 740 instead.
+function Start-Setup([string]$Arguments, [switch]$RunAsInvoker) {
+    $start = New-Object Diagnostics.ProcessStartInfo $Setup, $Arguments
+    $start.UseShellExecute = $false
+    if ($RunAsInvoker) { $start.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker' }
+    [Diagnostics.Process]::Start($start)
+}
+
+$identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $code = 0
+    try { (Start-Setup "/sandbox /quiet /uninstall /dir=`"$root`"").WaitForExit() }
+    catch { $code = $_.Exception.GetBaseException().NativeErrorCode }
+    if ($code -ne 740) { throw "Setup started without administrator rights (error $code)." }
+}
+
+# The sandbox changes only its own folder, so these runs do not need administrator rights.
 function Invoke-SandboxSetup([string]$Action, [int]$Expected = 0) {
-    $process = Start-Process -FilePath $Setup -WindowStyle Hidden -Wait -PassThru `
-        -ArgumentList "/sandbox /quiet $Action /dir=`"$root`""
+    $process = Start-Setup "/sandbox /quiet $Action /dir=`"$root`"" -RunAsInvoker
+    $process.WaitForExit()
     if ($process.ExitCode -ne $Expected) {
         throw "$Action returned $($process.ExitCode), expected $Expected. Sandbox: $root"
     }
@@ -71,4 +88,4 @@ Remove-Item -LiteralPath "$root\personal.txt", "$root\driver\note.txt", $baselin
 Invoke-SandboxSetup '/install'
 Invoke-SandboxSetup '/uninstall /remove-data'
 if (Test-Path -LiteralPath $root) { throw 'Quiet uninstall recreated the sandbox or left files behind.' }
-Write-Output 'PASS: sandbox install, tray startup, locked-file rollback, upgrade from the old product name, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'
+Write-Output 'PASS: administrator required, sandbox install, tray startup, locked-file rollback, upgrade from the old product name, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'

@@ -20,7 +20,6 @@ public sealed class SetupOptions
 {
     public SetupAction Action { get; set; } = SetupAction.Interactive;
     public bool Quiet { get; set; }
-    public bool Confirmed { get; set; }
     public bool Sandbox { get; set; }
     public string InstallDir { get; set; } = DefaultInstallDir;
     // Null keeps the mode of an existing installation. A new installation then uses Simulation.
@@ -57,10 +56,6 @@ public sealed class SetupOptions
             else if (lower is "/quiet" or "--quiet" or "/s")
             {
                 opts.Quiet = true;
-            }
-            else if (lower is "/confirmed" or "--confirmed")
-            {
-                opts.Confirmed = true;
             }
             else if (lower is "/sandbox" or "--sandbox")
             {
@@ -118,26 +113,6 @@ public sealed class SetupOptions
             }
         }
         return opts;
-    }
-
-    public string ToElevationArguments(SetupAction targetAction)
-    {
-        var parts = new List<string>
-        {
-            targetAction == SetupAction.Uninstall ? "/uninstall" : "/install",
-            $"/dir=\"{InstallDir}\"",
-        };
-        if (ServiceMode is { } mode) parts.Add($"/mode={(mode == ServiceStartupMode.Live ? "live" : "sim")}");
-        if (CreateStartMenuShortcuts is { } shortcuts) parts.Add($"/shortcuts={(shortcuts ? "1" : "0")}");
-        if (AutoStartTray is { } autoStart) parts.Add($"/autostart={(autoStart ? "1" : "0")}");
-        if (RegisterService is { } service) parts.Add($"/service={(service ? "1" : "0")}");
-        if (StageDriverPackage) parts.Add("/stage-driver");
-        if (RemoveUserDataOnUninstall) parts.Add("/remove-data");
-        if (!LaunchAfterInstall) parts.Add("/no-launch");
-        if (Quiet) parts.Add("/quiet");
-        parts.Add("/confirmed");
-        if (!string.IsNullOrWhiteSpace(ExternalPayloadZip)) parts.Add($"/payload=\"{ExternalPayloadZip}\"");
-        return string.Join(' ', parts);
     }
 }
 

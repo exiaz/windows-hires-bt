@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -43,8 +41,7 @@ public partial class MainWindow : Window
         _preflight = await Task.Run(() => InstallEngine.RunPreflight(_options.ExternalPayloadZip));
         ApplyPreflightToUi(_preflight);
 
-        // If relaunched elevated with /install or /uninstall, start executing immediately.
-        if (_options.Action == SetupAction.Install && (_preflight.IsAdministrator || _options.Sandbox))
+        if (_options.Action == SetupAction.Install)
         {
             await RunInstallAsync();
             return;
@@ -52,14 +49,7 @@ public partial class MainWindow : Window
 
         if (_options.Action == SetupAction.Uninstall)
         {
-            if ((_preflight.IsAdministrator || _options.Sandbox) && (_options.Quiet || _options.Confirmed))
-            {
-                await RunUninstallAsync();
-            }
-            else
-            {
-                ShowPage(WizardPage.UninstallConfirm);
-            }
+            ShowPage(WizardPage.UninstallConfirm);
             return;
         }
 
@@ -75,7 +65,7 @@ public partial class MainWindow : Window
         AutoStartCheck.IsChecked = _options.AutoStartTray ?? report.ExistingAutoStart;
 
         HeaderSubtitleText.Text = $"Independent Windows 11 LDAC & SBC A2DP audio suite · v{report.PackageVersion} (x64)";
-        ElevationBadgeText.Text = report.IsAdministrator ? "Administrator" : "Will prompt UAC";
+        ElevationBadgeText.Text = report.IsAdministrator ? "Administrator" : "Standard user";
 
         OsStatusText.Text = report.OsVersionLabel;
         SinksStatusText.Text = report.DetectedA2dpSinks == 0
@@ -126,7 +116,6 @@ public partial class MainWindow : Window
         CompletePage.Visibility = page == WizardPage.Complete ? Visibility.Visible : Visibility.Collapsed;
 
         bool alreadyInstalled = _preflight?.AlreadyInstalled == true;
-        bool isAdmin = _preflight?.IsAdministrator == true || _options.Sandbox;
 
         SecondaryLeftButton.Visibility = (page == WizardPage.Welcome && alreadyInstalled)
             ? Visibility.Visible
@@ -145,14 +134,14 @@ public partial class MainWindow : Window
                 break;
 
             case WizardPage.Options:
-                PrimaryButton.Content = isAdmin ? "Install" : "Install (Admin)";
+                PrimaryButton.Content = "Install";
                 PrimaryButton.IsEnabled = true;
                 CancelButton.Content = "Cancel";
                 CancelButton.IsEnabled = true;
                 break;
 
             case WizardPage.UninstallConfirm:
-                PrimaryButton.Content = isAdmin ? "Uninstall" : "Uninstall (Admin)";
+                PrimaryButton.Content = "Uninstall";
                 PrimaryButton.IsEnabled = true;
                 CancelButton.Content = "Cancel";
                 CancelButton.IsEnabled = true;
@@ -188,43 +177,6 @@ public partial class MainWindow : Window
         _options.StageDriverPackage = StageDriverCheck.IsEnabled && StageDriverCheck.IsChecked == true;
         _options.RemoveUserDataOnUninstall = RemoveDataCheck.IsChecked == true;
         _options.LaunchAfterInstall = LaunchAppCheck.IsChecked == true;
-    }
-
-    private bool RelaunchElevatedIfNeeded(SetupAction targetAction)
-    {
-        if (_options.Sandbox || WindowsIntegration.IsCurrentProcessAdministrator())
-        {
-            return false;
-        }
-
-        string? exe = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
-        {
-            MessageBox.Show(this, "Could not locate installer executable for elevation.", Title, MessageBoxButton.OK, MessageBoxImage.Error);
-            return true;
-        }
-
-        try
-        {
-            var psi = new ProcessStartInfo(exe, _options.ToElevationArguments(targetAction))
-            {
-                UseShellExecute = true,
-                Verb = "runas",
-            };
-            Process.Start(psi);
-            Close();
-            return true;
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            // User declined UAC prompt; stay on current page.
-            return true;
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, $"Elevation failed: {ex.Message}", Title, MessageBoxButton.OK, MessageBoxImage.Error);
-            return true;
-        }
     }
 
     private void OnBrowseFolderClick(object sender, RoutedEventArgs e)
@@ -265,13 +217,11 @@ public partial class MainWindow : Window
 
             case WizardPage.Options:
                 CollectUiOptions();
-                if (RelaunchElevatedIfNeeded(SetupAction.Install)) return;
                 await RunInstallAsync();
                 break;
 
             case WizardPage.UninstallConfirm:
                 CollectUiOptions();
-                if (RelaunchElevatedIfNeeded(SetupAction.Uninstall)) return;
                 await RunUninstallAsync();
                 break;
 
