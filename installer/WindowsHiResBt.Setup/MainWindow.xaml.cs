@@ -29,6 +29,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         _options = options;
         InstallDirBox.Text = _options.InstallDir;
+        CodecCheck.Checked += (_, _) => CodecOptions.Visibility = Visibility.Visible;
+        CodecCheck.Unchecked += (_, _) => CodecOptions.Visibility = Visibility.Collapsed;
+        CodecOptions.Visibility = Visibility.Collapsed;
         StageDriverCheck.IsChecked = _options.StageDriverPackage;
         RemoveDataCheck.IsChecked = _options.RemoveUserDataOnUninstall;
         LaunchAppCheck.IsChecked = _options.LaunchAfterInstall;
@@ -58,13 +61,17 @@ public partial class MainWindow : Window
 
     private void ApplyPreflightToUi(PreflightReport report)
     {
+        CodecCheck.IsChecked = report.ExistingCodec || _options.InstallCodec;
+        CodecCheck.IsEnabled = !report.ExistingCodec;
+        if (report.ExistingCodec) CodecCheck.Content = "Keep the installed codec add-on and recovery tools";
+        CodecDataOptions.Visibility = report.ExistingCodec ? Visibility.Visible : Visibility.Collapsed;
         bool live = (_options.ServiceMode ?? report.ExistingServiceMode) == ServiceStartupMode.Live;
         ModeSimRadio.IsChecked = !live;
         ModeLiveRadio.IsChecked = live;
         ShortcutsCheck.IsChecked = _options.CreateStartMenuShortcuts ?? report.ExistingShortcuts;
         AutoStartCheck.IsChecked = _options.AutoStartTray ?? report.ExistingAutoStart;
 
-        HeaderSubtitleText.Text = $"Independent Windows 11 LDAC & SBC A2DP audio suite · v{report.PackageVersion} (x64)";
+        HeaderSubtitleText.Text = $"Audio settings for Windows 11 · v{report.PackageVersion} (x64)";
         ElevationBadgeText.Text = report.IsAdministrator ? "Administrator" : "Standard user";
 
         OsStatusText.Text = report.OsVersionLabel;
@@ -169,12 +176,13 @@ public partial class MainWindow : Window
         {
             _options.InstallDir = InstallDirBox.Text.Trim();
         }
-        _options.ServiceMode = ModeLiveRadio.IsChecked == true
-            ? ServiceStartupMode.Live
-            : ServiceStartupMode.Simulation;
+        bool codec = CodecCheck.IsChecked == true;
+        if (!codec) _options.RegisterService = false;
+        _options.ServiceMode = !codec ? null : ModeLiveRadio.IsChecked == true
+            ? ServiceStartupMode.Live : ServiceStartupMode.Simulation;
         _options.CreateStartMenuShortcuts = ShortcutsCheck.IsChecked == true;
         _options.AutoStartTray = AutoStartCheck.IsChecked == true;
-        _options.StageDriverPackage = StageDriverCheck.IsEnabled && StageDriverCheck.IsChecked == true;
+        _options.StageDriverPackage = codec && StageDriverCheck.IsEnabled && StageDriverCheck.IsChecked == true;
         _options.RemoveUserDataOnUninstall = RemoveDataCheck.IsChecked == true;
         _options.LaunchAfterInstall = LaunchAppCheck.IsChecked == true;
     }
@@ -279,12 +287,12 @@ public partial class MainWindow : Window
         var details = new StringBuilder();
         if (result.Success)
         {
-            details.AppendLine($"Service status: {(result.ServiceRunning ? "WindowsHiResBtSvc Running (IPC verified)" : (_options.Sandbox ? "Sandbox (service skipped)" : "Installed"))}");
+            details.AppendLine(result.ServiceRunning ? "Codec service running (IPC verified)." : "No codec service started.");
             if (!string.IsNullOrWhiteSpace(result.BaselinePath))
             {
                 details.AppendLine($"Saved Bluetooth baseline: {result.BaselinePath}");
             }
-            details.Append("Existing Bluetooth headsets remain on Microsoft BthA2dp until you choose Switch driver in Device Settings.");
+            details.Append("Setup did not change your Bluetooth device bindings.");
         }
         CompleteDetailText.Text = details.ToString();
         CompleteLogTextBox.Text = _logBuilder.ToString();

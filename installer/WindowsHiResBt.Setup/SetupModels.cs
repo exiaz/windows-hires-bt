@@ -24,7 +24,8 @@ public sealed class SetupOptions
     public string InstallDir { get; set; } = DefaultInstallDir;
     // Null keeps the mode of an existing installation. A new installation then uses Simulation.
     public ServiceStartupMode? ServiceMode { get; set; }
-    // Null keeps the choice of an existing installation. A new installation then has all three.
+    // Only an explicit codec option adds the lab components to a new installation.
+    public bool InstallCodec => RegisterService == true || ServiceMode.HasValue || StageDriverPackage;
     public bool? RegisterService { get; set; }
     public bool? CreateStartMenuShortcuts { get; set; }
     public bool? AutoStartTray { get; set; }
@@ -161,6 +162,7 @@ public sealed class PreflightReport
     public string? ExistingInstallDir { get; init; }
     public string? ExistingVersion { get; init; }
     public ServiceStartupMode ExistingServiceMode { get; init; }
+    public bool ExistingCodec { get; init; }
     public bool ExistingAutoStart { get; init; }
     public bool ExistingShortcuts { get; init; }
     public int DetectedA2dpSinks { get; init; }

@@ -10,6 +10,7 @@ namespace WindowsHiResBt.Setup;
 public sealed class InstallEngine
 {
     private const string EmbeddedPayloadName = "WindowsHiResBt.Setup.Payload.payload.zip";
+    private static readonly string[] AppFiles = ["WindowsHiResBt.exe", "README.md", "THIRD_PARTY_NOTICES.txt"];
 
     public static Stream OpenPayloadStream(string? externalPayloadZip)
     {
@@ -52,10 +53,15 @@ public sealed class InstallEngine
         string pkgVersion = "0.1.0";
         bool hasDriver = false;
         var existingMode = ServiceStartupMode.Simulation;
+        bool existingCodec = false;
 
         try
         {
-            if (existing.InstallDir is not null) existingMode = ReadInstalledService(existing.InstallDir).Mode;
+            if (existing.InstallDir is not null)
+            {
+                existingMode = ReadInstalledService(existing.InstallDir).Mode;
+                existingCodec = ReadInstalledFiles(existing.InstallDir, false).Contains("whbt_svc.exe");
+            }
         }
         catch
         {
@@ -73,17 +79,13 @@ public sealed class InstallEngine
             // During uninstall-only runs or standalone inspection, manifest may not be needed.
         }
 
-        // Probe read-only driver/system status using installed or temporary whbt_driver_ctl.exe.
+        // Probe with the bundled tool, including when a previous install is damaged.
         try
         {
-            string? probeExe = existing.InstallDir is not null
-                ? Path.Combine(existing.InstallDir, "whbt_driver_ctl.exe")
-                : null;
-            string? tempProbeDir = null;
-            if (probeExe is null || !File.Exists(probeExe))
+            string? probeExe = null;
+            string? tempProbeDir = Directory.CreateTempSubdirectory("whbt-preflight-").FullName;
             {
-                tempProbeDir = Directory.CreateTempSubdirectory("whbt-preflight-").FullName;
-                using var stream = OpenPayloadStream(externalPayloadZip);
+                using var stream = OpenPayloadStream(null);
                 using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
                 var ctlEntry = zip.GetEntry("whbt_driver_ctl.exe");
                 if (ctlEntry is not null)
@@ -140,6 +142,7 @@ public sealed class InstallEngine
             ExistingInstallDir = existing.InstallDir,
             ExistingVersion = existing.Version,
             ExistingServiceMode = existingMode,
+            ExistingCodec = existingCodec,
             ExistingAutoStart = !existing.Installed || WindowsIntegration.IsAutoStartEnabled(),
             ExistingShortcuts = !existing.Installed || WindowsIntegration.HasStartMenuShortcuts(),
             DetectedA2dpSinks = totalSinks,
@@ -175,7 +178,13 @@ public sealed class InstallEngine
         var packaged = ReadManifest(null).Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = root.GetProperty("files").EnumerateArray().Select(f => f.GetString()!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!files.IsSubsetOf(packaged) || !files.Contains("whbt_svc.exe") || !files.Contains("whbt_driver_ctl.exe"))
+        // Legacy manifests always include the recovery tools, even with /no-service.
+        bool codec = !root.TryGetProperty("codecAddon", out var addon) || addon.GetBoolean();
+        bool valid = codec
+            ? files.Contains("whbt_svc.exe") && files.Contains("whbt_driver_ctl.exe") && files.Contains("WindowsHiResBt.exe")
+            : files.SetEquals(AppFiles) && !root.GetProperty("registerService").GetBoolean()
+              && !File.Exists(Path.Combine(installDir, "whbt_svc.exe")) && !File.Exists(Path.Combine(installDir, "whbt_driver_ctl.exe"));
+        if (!files.IsSubsetOf(packaged) || !valid)
             throw new InvalidDataException("The installation manifest is incomplete or contains unknown files.");
         foreach (string file in files)
         {
@@ -228,10 +237,12 @@ public sealed class InstallEngine
                 ? "Mode: Isolated sandbox (no Windows Services, registry, or Driver Store changes)."
                 : "Mode: Standard Windows installation.");
 
-            var manifest = ReadManifest(options.ExternalPayloadZip);
-            var packaged = ReadManifest(null).Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (manifest.Product != WindowsIntegration.ProductName || manifest.Architecture != "x64" ||
-                manifest.Files.Count != packaged.Count || !packaged.SetEquals(manifest.Files.Select(f => f.Path)))
+            var manifest = ReadManifest(null);
+            // An external archive must match the file hashes embedded in this Setup.
+            var supplied = options.ExternalPayloadZip is null ? manifest : ReadManifest(options.ExternalPayloadZip);
+            var packaged = manifest.Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (supplied.Product != WindowsIntegration.ProductName || supplied.Architecture != "x64" ||
+                supplied.Files.Count != packaged.Count || !packaged.SetEquals(supplied.Files.Select(f => f.Path)))
                 throw new InvalidDataException("The payload does not match this installer.");
             log($"Package: {manifest.Product} v{manifest.Version} ({manifest.Architecture}), {manifest.Files.Count} file(s).");
 
@@ -252,25 +263,33 @@ public sealed class InstallEngine
                 throw new IOException("Choose an empty folder or an existing Windows Audio Control installation.");
             }
             ServiceStartupMode serviceMode = options.ServiceMode ?? previousMode;
-            log($"Service mode: {serviceMode}.");
-            bool registerService = options.RegisterService ?? previousRegistered;
+            bool hadCodec = owned.Contains("whbt_svc.exe");
+            bool codecAddon = hadCodec || options.InstallCodec;
+            bool registerService = codecAddon && (options.RegisterService ?? (!hadCodec || previousRegistered));
+            if (!codecAddon)
+            {
+                manifest.Files.RemoveAll(f => !AppFiles.Contains(f.Path));
+                packaged.IntersectWith(AppFiles);
+                if (!packaged.SetEquals(AppFiles)) throw new InvalidDataException("Incomplete application package.");
+            }
+            log(codecAddon ? $"Codec add-on: {serviceMode}." : "Application only. No codec service, tools or driver.");
             bool shortcuts = options.CreateStartMenuShortcuts ?? (owned.Count == 0 || WindowsIntegration.HasStartMenuShortcuts());
             bool autoStart = options.AutoStartTray ?? (owned.Count == 0 || WindowsIntegration.IsAutoStartEnabled());
 
-            progress(20, "Extracting and verifying the entire package...");
+            progress(20, "Extracting and verifying selected files...");
             Directory.CreateDirectory(stage);
             staged = true;
             long totalBytes = ExtractAndVerifyPayload(options.ExternalPayloadZip, manifest, stage, log);
             string uninstallDest = Path.Combine(stage, "Uninstall.exe");
             File.Copy(Environment.ProcessPath ?? throw new IOException("Cannot locate Setup."), uninstallDest);
             totalBytes += new FileInfo(uninstallDest).Length;
-            Directory.CreateDirectory(programData);
+            if (codecAddon) Directory.CreateDirectory(programData);
 
             // Capture read-only Bluetooth A2DP baseline before any optional actions.
-            progress(42, "Saving read-only Bluetooth A2DP baseline...");
+            if (codecAddon) progress(42, "Saving read-only Bluetooth A2DP baseline...");
             string pnpProbe = Path.Combine(stage, "pnp_probe.exe");
             string? savedBaseline = null;
-            if (File.Exists(baselinePath))
+            if (codecAddon && File.Exists(baselinePath))
             {
                 savedBaseline = baselinePath;
                 log("Kept the original pre-install Bluetooth baseline.");
@@ -299,6 +318,7 @@ public sealed class InstallEngine
                 sandbox = options.Sandbox,
                 serviceMode = serviceMode.ToString(),
                 registerService,
+                codecAddon,
                 baselinePath = savedBaseline,
                 files = manifest.Files.Select(f => f.Path).ToArray(),
             };
@@ -316,7 +336,7 @@ public sealed class InstallEngine
                                    Path.TrimEndingDirectorySeparator(installDir), StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("Use the existing installation folder for an upgrade.");
                 WindowsIntegration.StopRunningTrayProcesses(installDir);
-                previousService = WindowsIntegration.StopWindowsService(log, recoverOnTimeout: true);
+                if (codecAddon) previousService = WindowsIntegration.StopWindowsService(log, recoverOnTimeout: true);
                 if (previousService is bool wasRunning)
                     undo.Push(() => WindowsIntegration.InstallAndStartWindowsService(svcExe, previousMode, log, wasRunning));
             }
@@ -376,7 +396,7 @@ public sealed class InstallEngine
                 if (shortcuts)
                 {
                     progress(84, "Creating Start Menu shortcuts...");
-                    WindowsIntegration.CreateStartMenuShortcuts(installDir);
+                    WindowsIntegration.CreateStartMenuShortcuts(installDir, codecAddon);
                     log("Created Start Menu shortcuts.");
                 }
                 else
@@ -494,14 +514,14 @@ public sealed class InstallEngine
             CheckDirectories(installDir, programData);
             var files = ReadInstalledFiles(installDir, options.Sandbox);
 
-            // 1. Restore any custom-switched A2DP instances back to Microsoft inbox BthA2dp first.
-            if (!options.Sandbox)
+            bool codecAddon = files.Contains("whbt_driver_ctl.exe");
+            if (!options.Sandbox) WindowsIntegration.StopRunningTrayProcesses(installDir);
+            if (!options.Sandbox && codecAddon)
             {
                 progress(15, "Closing the tray and stopping the audio service...");
                 string driverCtl = Path.Combine(installDir, "whbt_driver_ctl.exe");
                 if (!File.Exists(driverCtl))
                     throw new FileNotFoundException("Repair the installation before removing the driver recovery tool.", driverCtl);
-                WindowsIntegration.StopRunningTrayProcesses(installDir);
                 bool restart = WindowsIntegration.StopWindowsService(log, recoverOnTimeout: true) == true;
                 try
                 {
@@ -562,7 +582,7 @@ public sealed class InstallEngine
             files.Remove("whbt_driver_ctl.exe");
             foreach (string file in files) RemoveInstalledFile(file);
 
-            if (options.RemoveUserDataOnUninstall && Directory.Exists(programData))
+            if (codecAddon && options.RemoveUserDataOnUninstall && Directory.Exists(programData))
             {
                 progress(90, "Removing saved preferences and baseline data...");
                 File.Delete(Path.Combine(programData, "prefs.cfg"));
@@ -574,12 +594,12 @@ public sealed class InstallEngine
                 DeleteIfEmpty(Path.Combine(installDir, "driver"));
             if (!options.Sandbox)
             {
-                progress(95, "Removing Windows service and shortcuts...");
-                WindowsIntegration.StopWindowsService(log, delete: true);
+                progress(95, "Removing startup registration and shortcuts...");
+                if (codecAddon) WindowsIntegration.StopWindowsService(log, delete: true);
                 WindowsIntegration.SetAutoStart(false, installDir);
                 WindowsIntegration.RemoveStartMenuShortcuts();
             }
-            RemoveInstalledFile("whbt_driver_ctl.exe");
+            if (codecAddon) RemoveInstalledFile("whbt_driver_ctl.exe");
             RemoveInstalledFile("Uninstall.exe");
             RemoveInstalledFile("install-manifest.json");
             if (!options.Sandbox) WindowsIntegration.RemoveUninstallRegistration();

@@ -1,9 +1,9 @@
 # Windows Audio Control
 
-A tray app for Windows 11 x64 that puts your audio settings in one place. The goal is to change the output and input quickly, save them as presets for games, Discord, Zoom, OBS and music, and give each output its own equalizer. Setup always needs administrator rights. After installation, the main app will run as a standard user and will need no driver and no service.
+A tray app for Windows 11 x64. Switch outputs and inputs, save presets for games, Discord, Zoom, OBS and music, and adjust volume per app. Setup needs administrator rights. The tray app runs as a standard user without a custom driver or service.
 
 > [!WARNING]
-> **The project changed direction on 31 December 2026.** It was a Bluetooth LDAC driver named Windows Hi-res BT. The code of the new features is ready, but it passed only tests with simulated audio. It has not changed an audio device on a real Windows computer yet.
+> **Test build.** Leave the codec add-on off on a daily-use PC. The driver is for lab use only. Physical headset switching, sleep and resume, and recovery after a Windows Audio restart still need testing.
 
 ## Features
 
@@ -22,14 +22,14 @@ See [ROADMAP.md](ROADMAP.md) for the phases and their acceptance criteria.
 
 ## Status
 
-31 December 2026. The last test build is 0.1.9. There is no release with the new features yet.
+31 December 2026. Setup 0.1.10 is a local test build. The 0.2.0 release criteria are still open.
 
 | Part | State |
 |---|---|
-| Output and input switching, presets, app volume, equalizer | In the code. Tested only with simulated audio. The equalizer was not tested with the real Equalizer APO |
-| Tray app and settings | Work in Simulation mode, and show the real devices of Windows |
+| Switching | In a Windows 11 VM, all four device roles passed 20 round trips each. Edge playback followed the default output in 20 round trips |
+| Tray app and settings | Tested in the VM with Windows audio, including Game preset, Undo and app routing. Equalizer APO still needs a physical test |
 | Codec of a Bluetooth headset without the add-on | Planned. The app shows `Codec unknown` |
-| Installer | Install, upgrade, repair and uninstall passed in a Windows 11 VM with 0.1.8. The upgrade to 0.1.9, which has the new name, passed only the sandbox test |
+| Installer | The default installation includes the app, documentation and uninstaller. Upgrades keep the existing codec components and service choice. See [lab results](P0_BASELINE.md) |
 | Downloads | No binary release yet. Build it from source |
 
 ### Bluetooth codec add-on
@@ -127,7 +127,7 @@ build/cmake-x64/whbt_ctl.exe status
 .\scripts\build-installer.ps1 -SkipDriverBuild
 ```
 
-The result is in `dist\`. Setup always needs administrator rights, so Windows shows a UAC prompt when it starts. Setup selects **Simulation** mode by default, which does not use your Bluetooth devices. For an unattended install, set `DOTNET_DISABLE_GUI_ERRORS=1` first. Without it, a PC that does not have the .NET 10 Desktop Runtime shows a dialog, also with `/quiet`.
+The result is in `dist\`. Install the x64 .NET 10 Desktop Runtime before running the default build. Setup requests administrator rights. For a fresh installation, leave **Install the codec add-on** unchecked or use `/install /quiet` without codec flags. A service, mode or driver staging request (`/service=1`, `/mode=live`, `/mode=simulation` or `/stage-driver`) selects the lab components. On an existing codec installation, `/no-service` retains the recovery tools. For unattended setup, set `DOTNET_DISABLE_GUI_ERRORS=1` to suppress the missing-runtime dialog.
 
 ## Documentation
 

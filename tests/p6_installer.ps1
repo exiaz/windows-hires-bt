@@ -1,4 +1,4 @@
-param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.9-x64.exe")
+param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.10-x64.exe")
 
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path -LiteralPath $Setup).Path
@@ -29,6 +29,29 @@ function Invoke-SandboxSetup([string]$Action, [int]$Expected = 0) {
     }
 }
 
+$manifest = Join-Path $root 'install-manifest.json'
+function Test-AppOnly {
+    $meta = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    $expected = @('WindowsHiResBt.exe', 'README.md', 'THIRD_PARTY_NOTICES.txt')
+    if ($meta.codecAddon -ne $false -or $meta.registerService -ne $false -or $meta.baselinePath -or
+        (Compare-Object $expected $meta.files)) { throw 'Unexpected app-only manifest.' }
+    $expected += 'Uninstall.exe', 'install-manifest.json', 'whbt-setup-last.log'
+    if (Compare-Object $expected (Get-ChildItem -LiteralPath $root -Force -Name)) { throw 'Unexpected app-only files.' }
+}
+Invoke-SandboxSetup '/install'
+Test-AppOnly
+Invoke-SandboxSetup '/install'
+Test-AppOnly
+$original = [IO.File]::ReadAllText($manifest)
+$modified = $original | ConvertFrom-Json
+$modified.files += 'whbt_driver_ctl.exe'
+[IO.File]::WriteAllText($manifest, ($modified | ConvertTo-Json))
+Invoke-SandboxSetup '/uninstall' 1
+[IO.File]::WriteAllText($manifest, $original)
+Test-AppOnly
+Invoke-SandboxSetup '/uninstall'
+if (Test-Path -LiteralPath $root) { throw 'App-only uninstall left files behind.' }
+
 Invoke-SandboxSetup '/install /mode=live'
 $tray = Start-Process -FilePath "$root\WindowsHiResBt.exe" -ArgumentList '--demo' -PassThru
 $crashed = $tray.WaitForExit(10000)
@@ -39,10 +62,11 @@ $baseline = Join-Path $root '_sandbox_data\baseline-preinstall.tsv'
 if ($LASTEXITCODE -ne 0) { throw 'The installed probe could not verify the baseline.' }
 Set-Content -LiteralPath $baseline -Value 'original'
 Set-Content -LiteralPath "$root\personal.txt" -Value 'keep'
+if (-not (Test-Path -LiteralPath "$root\driver")) { $null = New-Item -ItemType Directory -Path "$root\driver" }
 Set-Content -LiteralPath "$root\driver\note.txt" -Value 'keep'
 Set-Content -LiteralPath "$root\README.md" -Value 'previous version'
-$manifest = Join-Path $root 'install-manifest.json'
 $previous = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+$previous.PSObject.Properties.Remove('codecAddon')
 $previous.product = 'Windows Hi-res BT' # The product name before 0.1.9.
 [IO.File]::WriteAllText($manifest, ($previous | ConvertTo-Json))
 $lock = [IO.File]::Open("$root\Uninstall.exe", 'Open', 'Read', 'None')
@@ -61,6 +85,7 @@ if ((Get-Content -LiteralPath "$root\README.md" -First 1) -eq 'previous version'
 }
 $installed = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
 if ($installed.serviceMode -ne 'Live') { throw 'Upgrade without /mode did not keep Live mode.' }
+if (-not $installed.codecAddon -or $installed.registerService) { throw 'Upgrade changed the legacy codec or service choice.' }
 if ($installed.product -ne 'Windows Audio Control') { throw 'Upgrade did not write the new product name.' }
 $preserved = (Get-Content -LiteralPath $baseline -First 1) -eq 'original'
 $original = [IO.File]::ReadAllText($manifest)
@@ -86,6 +111,7 @@ Remove-Item -LiteralPath "$root\personal.txt", "$root\driver\note.txt", $baselin
 [IO.Directory]::Delete("$root\_sandbox_data")
 [IO.Directory]::Delete($root)
 Invoke-SandboxSetup '/install'
+Test-AppOnly
 Invoke-SandboxSetup '/uninstall /remove-data'
 if (Test-Path -LiteralPath $root) { throw 'Quiet uninstall recreated the sandbox or left files behind.' }
-Write-Output 'PASS: administrator required, sandbox install, tray startup, locked-file rollback, upgrade from the old product name, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'
+Write-Output 'PASS: administrator required, app-only install/repair, tray startup, locked-file rollback, legacy codec upgrade, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'

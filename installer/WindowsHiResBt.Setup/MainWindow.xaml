@@ -33,7 +33,7 @@
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
         <TextBlock x:Name="HeaderTitleText" Text="Windows Audio Control Setup"
                    FontSize="20" FontWeight="SemiBold" />
-        <TextBlock x:Name="HeaderSubtitleText" Text="Independent Windows 11 LDAC &amp; SBC A2DP audio suite · v0.1.0 (x64)"
+        <TextBlock x:Name="HeaderSubtitleText" Text="Audio settings for Windows 11 (x64)"
                    FontSize="12" Opacity="0.72" Margin="0,2,0,0" />
       </StackPanel>
       <Border Grid.Column="2" x:Name="ElevationBadge" CornerRadius="12" Padding="10,4"
@@ -55,7 +55,7 @@
                          Text="Install Windows Audio Control on this PC"
                          FontSize="15" FontWeight="SemiBold" />
               <TextBlock x:Name="WelcomeBodyText" TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.84"
-                         Text="Installs the Windows 11 Fluent tray &amp; Device Settings app, the WindowsHiResBtSvc local audio service, CLI control tools, and standalone recovery utilities. Your existing Bluetooth headsets stay on the Microsoft Windows default driver until you opt in per device." />
+                         Text="Switch audio devices, adjust app volume and save presets from the system tray. A new installation needs no additional service or driver." />
             </StackPanel>
           </Border>
 
@@ -91,7 +91,7 @@
 
           <Border Style="{StaticResource InfoBannerStyle}">
             <TextBlock x:Name="SafetyNoticeText" TextWrapping="Wrap" FontSize="12" Opacity="0.86"
-                       Text="Safe by default: this installer saves a read-only Bluetooth baseline before making changes, never installs wildcard driver bindings, and keeps Secure Boot and Memory Integrity untouched." />
+                       Text="The codec add-on is for lab testing. Setup preserves it on upgrade and leaves Secure Boot and Memory Integrity unchanged." />
           </Border>
         </StackPanel>
       </ScrollViewer>
@@ -115,32 +115,32 @@
 
           <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
             <StackPanel>
-              <TextBlock Text="Audio service startup mode" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
-              <RadioButton x:Name="ModeSimRadio" GroupName="ServiceMode" IsChecked="True" Margin="0,0,0,8">
-                <StackPanel>
-                  <TextBlock Text="Try-out simulation mode (Recommended for preview on this PC)" FontWeight="SemiBold" />
-                  <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
-                             Text="Runs WindowsHiResBtSvc with a real-time simulated LDAC 990 kbps / SBC-XQ A2DP stream so you can test the Tray Flyout, Device Settings, profiles, codec switching, and rollback immediately without changing any Bluetooth driver." />
-                </StackPanel>
-              </RadioButton>
-              <RadioButton x:Name="ModeLiveRadio" GroupName="ServiceMode">
-                <StackPanel>
-                  <TextBlock Text="Live hardware mode (Driver-ready, read-only until switched)" FontWeight="SemiBold" />
-                  <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
-                             Text="Monitors real Windows Bluetooth A2DP sinks read-only and streams via WhbtBth.sys once a headset is explicitly switched per-instance on a test-signed or WHQL-signed system." />
-                </StackPanel>
-              </RadioButton>
+              <CheckBox x:Name="CodecCheck" Content="Install the codec add-on (lab only)" FontWeight="SemiBold" />
+              <StackPanel x:Name="CodecOptions" Margin="22,10,0,0">
+                <RadioButton x:Name="ModeSimRadio" GroupName="ServiceMode" IsChecked="True" Margin="0,0,0,8">
+                  <StackPanel>
+                    <TextBlock Text="Simulation mode" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
+                               Text="Run WindowsHiResBtSvc with simulated audio devices." />
+                  </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="ModeLiveRadio" GroupName="ServiceMode">
+                  <StackPanel>
+                    <TextBlock Text="Live hardware mode" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
+                               Text="Monitor Bluetooth devices with the codec service. The experimental driver is for lab use only." />
+                  </StackPanel>
+                </RadioButton>
+                <CheckBox x:Name="StageDriverCheck" Content="Stage WhbtBth.inf in the Windows Driver Store" Margin="0,8,0,0" />
+                <TextBlock x:Name="StageDriverHintText" FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" Margin="24,3,0,0" />
+              </StackPanel>
             </StackPanel>
           </Border>
 
           <Border Style="{StaticResource CardBorderStyle}">
             <StackPanel>
-              <TextBlock Text="Shortcuts &amp; driver staging" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
-              <CheckBox x:Name="ShortcutsCheck" Content="Create Start Menu shortcuts (App, Settings, Recovery, Uninstall)" IsChecked="True" Margin="0,0,0,6" />
-              <CheckBox x:Name="AutoStartCheck" Content="Launch Windows Audio Control tray app when signing in to Windows" IsChecked="True" Margin="0,0,0,8" />
-              <CheckBox x:Name="StageDriverCheck" Content="Stage WhbtBth.inf in Windows Driver Store (Lab / Test-Signing only — no auto-bind)" IsChecked="False" />
-              <TextBlock x:Name="StageDriverHintText" FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" Margin="24,3,0,0"
-                         Text="Driver files are always copied to the install folder's driver\ subdirectory for manual lab use." />
+              <CheckBox x:Name="ShortcutsCheck" Content="Create Start Menu shortcuts" IsChecked="True" Margin="0,0,0,6" />
+              <CheckBox x:Name="AutoStartCheck" Content="Launch Windows Audio Control when signing in to Windows" IsChecked="True" />
             </StackPanel>
           </Border>
         </StackPanel>
@@ -153,12 +153,12 @@
             <StackPanel>
               <TextBlock Text="Uninstall Windows Audio Control" FontSize="15" FontWeight="SemiBold" />
               <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.84"
-                         Text="This will stop the tray application, stop and remove the WindowsHiResBtSvc service, restore any headset switched to the Windows Audio Control driver back to the Microsoft inbox BthA2dp driver, and remove shortcuts and installed binaries." />
+                         Text="Setup closes the tray app and removes its files and shortcuts. If the codec add-on is installed, Setup also restores Bluetooth drivers and removes the codec service." />
               <TextBlock x:Name="UninstallPathText" FontSize="12" Opacity="0.72" Margin="0,10,0,0" />
             </StackPanel>
           </Border>
 
-          <Border Style="{StaticResource CardBorderStyle}">
+          <Border x:Name="CodecDataOptions" Style="{StaticResource CardBorderStyle}">
             <StackPanel>
               <CheckBox x:Name="RemoveDataCheck"
                         Content="Also remove saved per-device preferences and PnP baselines (%ProgramData%\WindowsHiResBT)"
@@ -203,7 +203,7 @@
         </Border>
 
         <Border x:Name="LaunchCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-          <CheckBox x:Name="LaunchAppCheck" Content="Launch Windows Audio Control now (opens Device Settings and tray icon)" IsChecked="True" />
+          <CheckBox x:Name="LaunchAppCheck" Content="Launch Windows Audio Control now" IsChecked="True" />
         </Border>
 
         <Expander Header="View installation log" IsExpanded="False">

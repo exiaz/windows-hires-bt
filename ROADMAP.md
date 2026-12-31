@@ -7,7 +7,7 @@
 | Bagian | Keadaan |
 |---|---|
 | UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan: Home, Presets, Apps, Equalizer, Codec, Diagnostics, Settings, flyout dan menu tray. Diperiksa di mode `--demo`, dan dibuka dengan data Windows asli tanpa mengubah audio |
-| Setup, upgrade, uninstall | Setup 0.1.9 lulus 198/198 checks di VM, termasuk upgrade dari 0.1.0 dan dua restart. Selalu meminta administrator. Masih memasang service codec secara default |
+| Setup, upgrade, uninstall | Setup 0.1.10 lulus 46/46 checks di VM untuk instalasi tanpa add-on dan upgrade dari 0.1.8. Setup meminta administrator, tray berjalan sebagai user biasa. Belum diuji lewat instalasi di laptop fisik |
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
 | Ganti output, input, call dan perangkat per app | Switching M1 lulus di Win11-BT-Lab. Routing Windows PowerShell dan Reset all diuji di Apps. Uji di laptop pemilik masih perlu izin |
@@ -17,7 +17,7 @@
 
 ## Urutan
 
-UI dan code M2 sampai M5 ditulis sekaligus pada 31 Desember 2026 supaya seluruh mockup tersambung. Syarat **Lulus** tiap tahap tidak berubah dan belum ada yang terpenuhi.
+UI dan code M2 sampai M5 ditulis sekaligus pada 31 Desember 2026 supaya seluruh mockup tersambung. Sebagian syarat M2 sudah diuji di VM. Tahap M2 sampai M5 belum lulus sepenuhnya.
 
 Tiap tahap menghasilkan versi yang bisa dipakai sendiri. Tahap berikutnya tidak dimulai sebelum syarat lulusnya terpenuhi.
 
@@ -50,6 +50,8 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 **Kalau gagal:** kalau codec tidak terbaca, UI menampilkan `Codec unknown` dan tahap lain tetap jalan. Untuk default device, berhenti dan bahas ulang produknya, karena app hanya bisa membuka Windows Settings. Kalau hanya perangkat per app yang gagal, M2 dan M3 tetap jalan dan M4 hanya berisi mixer.
 
 ## M2 · Switcher (0.2.0)
+
+**31 Desember 2026 · Setup 0.1.10, build uji lokal.** Instalasi baru dan repair tanpa add-on lulus di Win11-BT-Lab. Upgrade dari 0.1.8 mempertahankan service dan recovery tools. Setelah Windows Audio di-restart di guest, Home kembali menampilkan Speakers dan Microphone. [Catatan lab](P0_BASELINE.md) memuat hasil dan batas uji. Penyambungan ulang headset fisik, sleep/resume dan pembacaan codec masih terbuka. Setup belum memiliki tanda tangan Authenticode.
 
 - **Flyout.** Pilih output, input dan perangkat call, volume dan mute output aktif, mute mic. Memakai kartu, daftar dan tombol yang sudah ada sesuai [DESIGN.md](DESIGN.md).
 - **Codec.** Tiap output Bluetooth menampilkan codec yang dipakai, juga tanpa add-on.
@@ -128,7 +130,7 @@ Dibuka lagi kalau pemilik memutuskan menempuh signing WHCP, yang memerlukan sert
 | App lain mengunci perangkatnya sendiri | Panduan sekali-saja di layar preset dan tabel uji M3 |
 | Headset Bluetooth turun ke mode Hands-Free karena mic-nya dipakai | Peringatan di switcher dan preset, saran memakai mic laptop |
 | Equalizer APO berhenti bekerja setelah update Windows | Deteksi, pesan yang jelas, PEQ tidak menjadi syarat fitur lain |
-| Rusaknya upgrade karena nama berubah | Uji upgrade 0.1.8 di VM sebelum 0.2.0 |
+| Rusaknya upgrade karena nama berubah | Upgrade 0.1.8 ke 0.1.10 lulus di VM. Ulangi pada kandidat rilis 0.2.0 |
 
 ## Kandidat setelah rencana ini
 

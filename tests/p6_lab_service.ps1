@@ -1,7 +1,7 @@
 # Real Setup and Service Control Manager test for the isolated Win11-BT-Lab guest only.
 # It never stages or binds a driver. Run each phase elevated, in the listed order.
 # Restart the guest before 'afterboot' and 'final'. They start at sign-in from a scheduled task.
-param([Parameter(Mandatory)][ValidateSet('install', 'stuck', 'frozen', 'afterboot', 'final')][string]$Phase)
+param([Parameter(Mandatory)][ValidateSet('app', 'install', 'stuck', 'frozen', 'afterboot', 'final')][string]$Phase)
 
 $ErrorActionPreference = 'Stop'
 if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSystem).Model -ne 'VirtualBox') {
@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.9'
+$NewVersion = '0.1.10'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
 # 0.1.9 changed the product name. An upgrade keeps the program folder but replaces the shortcuts.
@@ -121,6 +121,45 @@ Add-Type -Namespace Lab -Name Native -MemberDefinition @'
 [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
 [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr process);
 '@
+
+# Standalone M2 test on a clean snapshot. Requires the Desktop Runtime and Setup 0.1.8.
+function Invoke-AppPhase {
+    $script:dir = "$env:ProgramFiles\Windows Audio Control"
+    if ((Get-Svc) -or (Test-Path $dir) -or (Test-Path $reg) -or (Test-Path $data) -or
+        (Test-Path "$env:ProgramFiles\Windows Hi-res BT")) { throw 'Start with a clean lab snapshot.' }
+    $before = Get-DriverState
+    Check 'Wizard leaves the codec add-on off' (-not (Get-WizardChoice 'CodecCheck' 'TogglePattern'))
+    foreach ($step in 'Install', 'Repair') {
+        Invoke-Setup $NewSetup '/install' 0
+        $meta = Get-Content -LiteralPath "$dir\install-manifest.json" -Raw | ConvertFrom-Json
+        Check "$step without codec files" ($meta.codecAddon -eq $false -and !$meta.registerService -and
+            !(Get-ChildItem -LiteralPath $dir -Force | Where-Object Name -match '^(whbt_|pnp_probe|driver$)'))
+        Check "$step without service or codec data" (!(Get-Svc) -and !(Test-Path $data))
+        Check "$step registers the app" ((Get-ItemProperty $reg).DisplayVersion -eq $NewVersion)
+        Check "$step creates three shortcuts" ((Get-ShortcutCount) -eq 3 -and !(Test-Path "$menu\Bluetooth Driver Status.lnk"))
+        Check "$step enables tray at sign-in" ([bool](Get-ItemProperty $run).WindowsHiResBT)
+    }
+    Start-Process explorer.exe -ArgumentList ('"' + $menu + '\Windows Audio Control.lnk"')
+    for ($i=0; $i -lt 60 -and !(Get-Process WindowsHiResBt -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+    Start-Sleep 8
+    Check 'Tray runs without a service' ([bool](Get-Process WindowsHiResBt -ErrorAction SilentlyContinue) -and !(Get-Svc))
+    Invoke-Setup "$dir\Uninstall.exe" '/uninstall' 0
+    Test-Removed 'App-only uninstall'
+    Check 'App-only folder is gone' (!(Test-Path $dir))
+    Check 'App-only cycle leaves drivers unchanged' ((Get-DriverState) -eq $before)
+
+    $script:dir = "$env:ProgramFiles\Windows Hi-res BT"
+    Invoke-Setup "$PSScriptRoot\WindowsHiResBtSetup-0.1.8-x64.exe" '/install' 0
+    Test-Healthy 'Legacy install' '0.1.8'
+    Invoke-Setup $NewSetup '/install' 0
+    Test-Healthy 'Legacy upgrade' $NewVersion
+    Check 'Upgrade keeps codec components' ((Get-Content "$dir\install-manifest.json" -Raw | ConvertFrom-Json).codecAddon -eq $true)
+    Check 'Upgrade replaces legacy shortcuts' ((Get-ShortcutCount) -eq 4 -and !(Test-Path "$programs\Windows Hi-res BT"))
+    Check 'Upgrade registers the new name' ((Get-ItemProperty $reg).DisplayName -eq 'Windows Audio Control')
+    Invoke-Setup "$dir\Uninstall.exe" '/uninstall /remove-data' 0
+    Test-Removed 'Legacy uninstall'
+    Check 'Legacy cycle leaves drivers unchanged' ((Get-DriverState) -eq $before)
+}
 
 function Invoke-InstallPhase {
     [IO.File]::WriteAllText("$PSScriptRoot\drivers-before.txt", (Get-DriverState))
@@ -373,7 +412,7 @@ function Invoke-AfterBootPhase {
     Check 'Uninstall: only its moved program waits for restart' ($moved.Count -eq 1) "$($moved.Name)"
 
     $script:dir = "$env:ProgramFiles\Windows Audio Control"
-    Invoke-Setup $NewSetup '/install' 0
+    Invoke-Setup $NewSetup '/install /service=1' 0
     Test-Healthy 'Reinstall before restart' $NewVersion
     Check 'Reinstall before restart: tray starts at sign-in' ([bool](Get-ItemProperty $run).WindowsHiResBT)
     Check 'Reinstall before restart: four shortcuts' ((Get-ShortcutCount) -eq 4)
@@ -401,16 +440,17 @@ function Invoke-FinalPhase {
 }
 
 Remove-Item -LiteralPath $logFile, "$PSScriptRoot\$Phase.rc" -ErrorAction SilentlyContinue
-Unregister-ScheduledTask -TaskName 'WhbtLabNext' -Confirm:$false -ErrorAction SilentlyContinue
+if ($Phase -ne 'app') { Unregister-ScheduledTask -TaskName 'WhbtLabNext' -Confirm:$false -ErrorAction SilentlyContinue }
 try {
     switch ($Phase) {
+        'app' { Invoke-AppPhase }
         'install' { Invoke-InstallPhase }
         'stuck' { Invoke-StuckPhase }
         'frozen' { Invoke-FrozenPhase }
         'afterboot' { Invoke-AfterBootPhase }
         'final' { Invoke-FinalPhase }
     }
-    if ($Phase -ne 'final') { Register-NextPhase $(if ($Phase -eq 'afterboot') { 'final' } else { 'afterboot' }) }
+    if ($Phase -notin 'app','final') { Register-NextPhase $(if ($Phase -eq 'afterboot') { 'final' } else { 'afterboot' }) }
 } catch {
     $script:failures++
     Log "FAIL phase stopped: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"

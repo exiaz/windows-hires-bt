@@ -125,7 +125,7 @@ internal static class WindowsIntegration
 
     public static string StartMenuFolderPath => StartMenuFolder(ProductName);
 
-    public static void CreateStartMenuShortcuts(string installDir)
+    public static void CreateStartMenuShortcuts(string installDir, bool codecAddon)
     {
         RemoveStartMenuShortcuts();
         string folder = StartMenuFolderPath;
@@ -154,9 +154,9 @@ internal static class WindowsIntegration
             uninstallExe,
             "/uninstall",
             installDir,
-            "Uninstall Windows Audio Control and restore default Bluetooth drivers");
+            "Uninstall Windows Audio Control");
 
-        if (File.Exists(driverCtl))
+        if (codecAddon && File.Exists(driverCtl))
         {
             CreateShortcut(
                 Path.Combine(folder, "Bluetooth Driver Status.lnk"),
@@ -216,7 +216,9 @@ internal static class WindowsIntegration
     public static void LaunchViaDesktopShell(string targetPath, string? arguments = null)
     {
         // Opening via Explorer ensures the tray application starts in the user's standard desktop session.
-        if (string.IsNullOrWhiteSpace(arguments))
+        string shortcut = Path.Combine(StartMenuFolderPath, "Windows Audio Control.lnk");
+        // Never start the app directly from elevated Setup, even without shortcuts.
+        if (string.IsNullOrWhiteSpace(arguments) || !File.Exists(shortcut))
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{targetPath}\"")
             {
@@ -225,22 +227,10 @@ internal static class WindowsIntegration
             return;
         }
 
-        string shortcut = Path.Combine(StartMenuFolderPath, "Windows Audio Control.lnk");
-        if (File.Exists(shortcut))
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{shortcut}\"")
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{shortcut}\"")
-            {
-                UseShellExecute = true,
-            });
-        }
-        else
-        {
-            Process.Start(new ProcessStartInfo(targetPath, arguments)
-            {
-                UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(targetPath) ?? string.Empty,
-            });
-        }
+            UseShellExecute = true,
+        });
     }
 
     public static void StopRunningTrayProcesses(string? installDir)

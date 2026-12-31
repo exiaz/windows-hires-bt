@@ -234,6 +234,16 @@ Setelah M1, `tests/p6_lab_service.ps1` menguji upgrade 0.1.0 ke 0.1.9 (SHA256 Se
 
 Setelah shutdown, snapshot `p6-before-installer` dipulihkan. Kondisi akhir sesuai awal, yaitu `poweroff`, 4 vCPU, kabel jaringan lepas, OHCI dan EHCI nonaktif, xHCI aktif tanpa USB filter. Instalasi sementara VB-CABLE tidak dipertahankan.
 
+### M2 · Setup 0.1.10 tanpa add-on (31 Desember 2026)
+
+Build lokal x64 dengan `scripts/build-installer.ps1` dan Visual Studio 18 BuildTools. SHA-256 Setup `b328a189fe03dcf5dc805ba5ba56e34373bec71d5c3518d73de53d6d1e379000`. Paket belum ditandatangani dengan Authenticode. Setup memerlukan administrator dan .NET 10 Desktop Runtime x64. Paket berisi komponen lab opsional. Instalasi baru dengan pilihan default memasang `WindowsHiResBt.exe`, `Uninstall.exe`, manifest, README dan pemberitahuan lisensi.
+
+- Sandbox `tests/p6_installer.ps1` lulus, termasuk repair, manifest yang diubah, rollback saat file terkunci, upgrade nama lama dan retensi file pengguna. Uji tambahan memastikan `/no-service` pada instalasi baru tidak menyalin komponen codec, uninstall aplikasi saja tidak menghapus preferensi codec lama dengan `/remove-data`, dan `/service=1` menambahkan komponen codec pada repair.
+- Di Win11-BT-Lab, `tests/p6_lab_service.ps1 -Phase app` lulus 46/46 checks. Wizard membiarkan add-on nonaktif. Instalasi dan repair membuat tiga shortcut tanpa service, tool, driver atau data codec. Tray berjalan dan uninstall membersihkan registrasi. Upgrade dari 0.1.8 mempertahankan mode Simulation, IPC dan empat shortcut dengan nama baru. Daftar paket driver dan binding Bluetooth sama sebelum dan sesudah tiap siklus. Suite 198 checks versi 0.1.9 tidak diulang untuk build ini.
+- Uji wizard terpisah tanpa shortcut membuka tray di desktop session 1 dengan `TokenElevation=0`. Home menampilkan Speakers. Saat Windows Audio dihentikan, Home menampilkan perangkat tidak tersedia. Setelah service aktif lagi, proses yang sama merespons dan menampilkan Speakers serta Microphone. Tidak ada banner service codec atau halaman Codec.
+- Sesudah reboot, dua pemeriksaan awal belum menemukan tray. Explorer mulai 21.23.07 dan satu proses tray mulai otomatis 21.24.39 di session 1. Proses merespons tanpa service codec. Selisih 92 detik itu hanya hasil guest 1 vCPU. Setelah shutdown, snapshot `m2-before-setup-01a2cb89` dipulihkan. VM kembali `poweroff`, 4 vCPU, audio backend `default`, kabel jaringan lepas, xHCI aktif tanpa USB filter.
+- Pemeriksaan laptop hanya membaca konfigurasi. Windows 11 x64 build 26300 dan .NET Desktop Runtime x64 10.0.10 serta 10.0.15 tersedia. Tidak ditemukan registrasi aplikasi lama atau service codec. Belum ada instalasi, perubahan default audio, uji headset fisik atau uji sleep/resume di laptop.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.
