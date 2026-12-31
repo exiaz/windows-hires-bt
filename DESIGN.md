@@ -2,6 +2,8 @@
 
 **31 Desember 2026.** UI yang sudah dibuat tetap dipakai: tampilan glass, flyout, rail ikon, kartu, segment, gambar headset, light dan dark mode. Yang berubah adalah isinya, dari codec satu headset menjadi output, input dan preset seluruh Windows. Teks UI berbahasa Inggris. Nama perangkat di contoh hanya ilustrasi.
 
+Mockup interaktif: [mockup/audio-control.html](mockup/audio-control.html). Statusnya **menunggu persetujuan**. UI WPF belum diubah.
+
 ## Prinsip
 
 1. **Tujuan pertama terlihat dulu.** Flyout menjawab "suara keluar di mana" dan "mic mana yang dipakai" tanpa membuka settings.
@@ -34,7 +36,7 @@ Lebar tetap 382 px. Klik kiri membuka flyout. Klik kanan membuka menu preset, `O
 - `Calls` menampilkan nama perangkat kalau berbeda dari output atau input. Ini satu-satunya petunjuk bahwa panggilan memakai perangkat lain.
 - Baris `Undo` muncul setelah preset diterapkan dan hilang saat pengguna mengganti perangkat sendiri.
 - Kalau preset lebih dari lima, sisanya ada di menu klik kanan dan halaman Presets.
-- Codec aktif tampil di kartu output hanya kalau add-on terpasang dan headset itu memakainya.
+- Output Bluetooth selalu menampilkan codec yang sedang dipakai, dengan atau tanpa add-on. Output kabel, USB dan HDMI tidak menampilkan codec. Lihat [Codec di kartu output](#codec-di-kartu-output).
 
 ## Settings
 
@@ -98,6 +100,20 @@ Preset Discord, Zoom dan OBS menampilkan satu kartu petunjuk, misalnya `In Zoom,
 | EQ terlepas dari perangkat | `Equalizer is not active on this output.` | Tampilkan langkah memasangnya lagi |
 
 Notifikasi Windows hanya untuk preset yang diterapkan dari menu klik kanan lalu gagal, karena saat itu flyout tidak terlihat.
+
+### Codec di kartu output
+
+Berlaku di flyout, Home, daftar perangkat dan tooltip tray.
+
+| Kondisi | Teks UI |
+|---|---|
+| Codec terbaca dari Windows | `AAC`, `aptX` atau `SBC`, lalu `Bluetooth stereo`. Tanpa bitrate, karena Windows tidak memberikannya |
+| LDAC lewat add-on | Logo LDAC dan bitrate. Logo Hi-Res hanya pada 96 kHz dan 990 kbps |
+| Mic headset sedang dipakai | `Hands-free`, `Headset mic in use`, label `Call quality` |
+| Belum ada audio | `Codec appears when audio plays` |
+| Pembacaan codec belum diizinkan | `Codec unknown` dan tombol `Show codec` |
+
+Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator, jadi pengguna diminta izin lebih dulu. Cara membacanya **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
 
 ### Add-on codec
 

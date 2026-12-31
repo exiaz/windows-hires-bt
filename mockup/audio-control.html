@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows Audio Control mockup</title>
+<!-- Design reference for the WPF app. Colors, sizes and shapes come from ui/WindowsHiResBt.App (Glass.xaml, FluentWindowHelper.UpdatePalette). Sample data, no Windows calls. -->
+<style>
+:root{color-scheme:dark;--s1:#253e68e0;--s2:#101a32ee;--h1:#365a92;--h2:#668bce;--ink:#f6faff;--sel:#fff;--sub:#d2e2ff;--rim:#e1efff56;--frost:#d0e5ff16;--active:#406699;--ice:#b4e2ff;--mint:#91f9e0;--pill:#12364cba;--warn:#ffdc9a;--warnbg:#433320cc;--track:#e1efff3d;--pop:#223a63;--chip:#10203a8c;--ripple:#d8f1ff;--desk:radial-gradient(ellipse 60% 75% at 22% 78%,#3d62c4,transparent 70%),radial-gradient(ellipse 55% 60% at 82% 18%,#2f4f9e,transparent 70%),#0a1430}
+:root[data-theme=light]{color-scheme:light;--s1:#eff6fff2;--s2:#cedff8f5;--h1:#dfeeff;--h2:#b9d3f6;--ink:#102746;--sel:#102746;--sub:#294568;--rim:#5273a155;--frost:#ffffff80;--active:#accffa;--ice:#145da0;--mint:#055349;--pill:#aef9e8;--warn:#6b4100;--warnbg:#ffe3ad;--track:#14376033;--pop:#f3f8ff;--chip:transparent;--ripple:#3f7fc4;--desk:radial-gradient(ellipse 60% 75% at 22% 78%,#8fb4f2,transparent 70%),radial-gradient(ellipse 55% 60% at 82% 18%,#a9c8f7,transparent 70%),#dbe8fb}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-rows:minmax(0,1fr) 50px;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:1px solid transparent;border-radius:21px;padding:0;cursor:pointer;display:flex;align-items:center;gap:8px;text-align:left}
+button:hover:not(:disabled){border-color:var(--ice)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h1,h2,p{margin:0}
+h2{font-size:23px;font-weight:600}
+i{font:18px/1 "Segoe Fluent Icons","Segoe MDL2 Assets";flex:none}
+small,.sub{color:var(--sub);font-size:13px}
+b,strong{font-weight:600}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1}
+.num{font-variant-numeric:tabular-nums}
+.btn{background:var(--frost);border-color:var(--rim);padding:8px 16px;min-height:36px;justify-content:center}
+.ib{width:34px;height:34px;justify-content:center;flex:none}
+.ib i{font-size:16px}
+.on{background:var(--active);border-color:var(--ice);color:var(--sel)}
+.card{background:var(--frost);border:1px solid var(--rim);border-radius:22px;padding:15px 18px}
+.warn{color:var(--warn)}
+
+#stage{position:relative;display:grid;place-items:center;padding:16px;overflow:hidden}
+#win{width:min(922px,100%);height:min(612px,100%);background:linear-gradient(to bottom right,var(--s1),var(--s2) 70.7%);border:1px solid var(--rim);border-radius:8px;padding:0 20px 16px 0;display:grid;grid-template:64px minmax(0,1fr)/82px minmax(0,1fr);backdrop-filter:blur(40px);box-shadow:0 24px 70px #0008;container:win/inline-size}
+.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#64ceff,#403cd9);display:grid;place-items:center;place-self:center}
+header{display:flex;align-items:center}
+header b{font-size:17px;flex:1}
+header .ib{width:40px;height:30px}
+header .ib i{font-size:11px}
+nav{display:flex;flex-direction:column;align-items:center;gap:9px;padding-top:6px}
+nav button{width:46px;height:46px;border-radius:23px;justify-content:center;flex:none}
+nav i{font-size:21px}
+nav button:last-child{margin-top:auto;margin-bottom:9px}
+main{overflow:auto;padding:0 8px 4px 0;scrollbar-width:thin;scrollbar-color:var(--ice) transparent;display:flex;flex-direction:column;gap:12px}
+main>*{flex:none}
+
+.hero{position:relative;background:linear-gradient(to bottom right,var(--h1),var(--h2) 70.7%);border:1px solid var(--rim);border-radius:22px;overflow:hidden;display:grid;grid-template-columns:1fr .59fr;align-items:center;min-height:243px;padding:14px 20px 14px 28px}
+.hero>*{position:relative}
+.hero .link{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#fly .x{display:none}
+.ripples{position:absolute;inset:0;width:100%;height:100%;opacity:.62}
+.pill{display:inline-flex;align-items:center;gap:8px;background:var(--pill);color:var(--mint);border-radius:16px;padding:5px 11px;font-size:13px;font-weight:600}
+.pill.hf{background:var(--warnbg);color:var(--warn)}
+.name{font-size:32px;font-weight:600;line-height:1.2;margin:8px 0;max-width:100%;border-radius:12px;gap:12px}
+.name i{font-size:13px}
+.name:hover:not(:disabled),.pick:hover:not(:disabled){border-color:transparent}
+.name:hover i:last-child,.pick:hover i:last-child{color:var(--ice)}
+.strip{display:flex;align-items:center;gap:12px;min-height:34px;font-size:15px}
+.strip img{height:32px;flex:none}
+.strip img.hr{height:38px}
+.word{font-size:24px;font-weight:700;letter-spacing:-.3px}
+.sep{width:1px;height:22px;background:var(--rim)}
+.vol{display:flex;align-items:center;gap:10px;margin:14px 0 0 -8px}
+.vol output{min-width:36px;text-align:center;background:var(--chip);border-radius:10px;padding:2px 6px}
+.art{height:215px;justify-content:center;width:100%}
+.art:hover:not(:disabled){border-color:transparent}
+.art img{max-width:100%;height:100%;object-fit:contain}
+.art img.tilt{transform:rotate(12deg)}
+.art i{font-size:88px;opacity:.92}
+input[type=range]{appearance:none;flex:1;height:22px;margin:0;background:linear-gradient(90deg,var(--ice) var(--v),var(--track) 0) center/100% 5px no-repeat;border-radius:9px;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:1px solid var(--rim);box-shadow:0 1px 5px #0006}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid var(--rim)}
+.muted input[type=range]{opacity:.45}
+
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.three .card{display:grid;gap:7px;min-height:117px;align-content:space-between}
+.three .row{gap:6px;height:28px}
+.three .ib{margin-right:-8px}
+.pick{max-width:100%;font-size:17px;font-weight:600;border-radius:8px;gap:8px}
+.pick i{font-size:12px}
+.fig{height:24px;width:100%;color:var(--ice);stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.off .fig{opacity:.3}
+.bar{display:flex;align-items:center;gap:16px;min-height:80px;padding:12px 14px 12px 20px}
+.bar b{font-size:17px}
+.seg{display:flex;gap:2px;background:var(--frost);border-radius:28px;padding:5px}
+.seg button{flex:1;justify-content:center;padding:8px 13px;font-weight:600;min-height:38px;white-space:nowrap}
+.seg i{font-size:16px}
+.note{min-height:28px;display:flex;align-items:center;gap:10px;padding:0 6px;color:var(--sub);font-size:13px}
+.note button,.link{color:var(--ice);font-weight:600;border-radius:6px;padding:4px 6px}
+
+.head{display:flex;align-items:center;gap:12px;min-height:42px;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:9px}
+.tiles button{height:92px;flex-direction:column;justify-content:center;border-radius:21px;background:var(--frost);border-color:var(--rim);font-weight:600;gap:10px}
+.tiles .on{background:var(--active);border-color:var(--ice)}
+.tiles i{font-size:24px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:4px 34px}
+.line{display:flex;align-items:center;gap:12px;min-height:48px}
+.line>:first-child{flex:1}
+.drop{background:var(--frost);border-color:var(--rim);padding:7px 12px 7px 15px;min-height:36px;max-width:230px}
+.drop i{font-size:11px}
+.dim{color:var(--sub)}
+.name-in,.field input{background:var(--frost);border:1px solid var(--rim);border-radius:12px;padding:7px 12px;width:100%}
+.list .line+.line{border-top:1px solid var(--rim)}
+.app{display:grid;grid-template-columns:34px 150px 34px 1fr 34px 200px;align-items:center;gap:12px;min-height:58px}
+.app+.app{border-top:1px solid var(--rim)}
+.app .ico{width:34px;height:34px;border-radius:10px;background:var(--active);color:var(--sel);display:grid;place-items:center}
+.app .drop{justify-self:end}
+.sw{width:42px;height:23px;border-radius:12px;background:var(--track);border:1px solid var(--rim);flex:none!important;position:relative}
+.sw::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#fff;left:3px;top:3px;transition:left .12s}
+.sw[aria-checked=true]{background:var(--ice)}
+.sw[aria-checked=true]::after{left:22px;background:var(--pop)}
+.codecs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.codecs .card,.codecs button{height:112px;flex-direction:column;justify-content:center;border-radius:21px;background:var(--frost);border-color:var(--rim);gap:12px;display:flex;align-items:center;padding:10px;font-size:13px;text-align:center}
+.codecs .on{background:var(--active);border-color:var(--ice)}
+.codecs img{height:28px}
+.trio{display:flex;gap:26px;flex:1}
+.trio div{display:grid}
+.trio b{font-size:21px;font-weight:400}
+
+.graph{padding:12px 14px 8px;height:226px}
+.graph svg{width:100%;height:100%;display:block;touch-action:none}
+.graph text{fill:var(--sub);font-size:12px}
+.graph circle{cursor:grab}
+.band{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.field{display:grid;gap:4px;font-size:12px;color:var(--sub);width:88px}
+.field input{color:var(--ink);font-size:14px}
+.dots{display:flex;gap:6px;flex:1 0 auto;align-self:center}
+.dots button{flex:none;width:36px;height:36px;justify-content:center;background:var(--frost);border-color:var(--rim)}
+.dots .on{background:var(--active);border-color:var(--ice)}
+
+#fly{position:absolute;right:12px;bottom:12px;width:min(382px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;scrollbar-width:none;padding:16px;border:1px solid var(--rim);border-radius:8px;background:linear-gradient(to bottom right,var(--s1),var(--s2) 70.7%);backdrop-filter:blur(40px);box-shadow:0 18px 60px #000a;z-index:3}
+#fly .top{display:flex;align-items:center;gap:9px;margin:0 3px 14px;font-size:15px}
+#fly .hero{min-height:0;grid-template-columns:1fr 112px;padding:12px 10px 8px 15px}
+#fly .name{font-size:17px;margin:5px 0 3px}
+#fly .strip{font-size:12px;min-height:30px;gap:9px}
+#fly .strip img{height:26px}
+#fly .strip img.hr{height:30px}
+#fly .word{font-size:17px}
+#fly .sep{height:16px}
+#fly .art{height:104px}
+#fly .art i{font-size:56px}
+#fly .vol{grid-column:1/-1;margin:4px 0 0 -7px}
+#fly .rows{padding:4px 8px 4px 15px;margin-top:12px}
+#fly .rows>div{display:flex;align-items:center;gap:10px;min-height:46px}
+#fly .rows>div+div{border-top:1px solid var(--rim)}
+#fly .rows small{width:42px;flex:none}
+#fly .rows .pick{font-size:14px;flex:1;min-height:36px}
+#fly .rows .pick span{flex:1}
+#fly .rows>div>i{font-size:16px}
+#fly .seg{margin-top:12px;border-radius:24px}
+#fly .seg button{flex-direction:column;gap:5px;padding:9px 2px;font-size:12px;border-radius:19px}
+#fly .note{margin:6px 0 0}
+#fly footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--rim);margin-top:6px;padding-top:6px}
+#fly footer button{padding:7px 8px}
+.devs{margin-top:12px;display:grid;gap:4px}
+.dev{width:100%;padding:8px 12px;border-radius:14px;gap:12px;min-height:50px}
+.dev div{flex:1}
+.dev small{display:block;font-size:12px}
+.dev.on small{color:inherit}
+.tag{border:1px solid var(--rim);background:var(--frost);border-radius:9px;padding:2px 8px;font-size:12px;font-weight:600}
+.dev .tick{font-size:14px}
+
+#menu{position:fixed;z-index:5;width:310px;max-height:min(380px,80vh);overflow:auto;scrollbar-width:thin;background:var(--pop);border:1px solid var(--rim);border-radius:18px;padding:7px;box-shadow:0 14px 44px #0009;display:grid;gap:2px}
+#menu p{padding:8px 12px 3px;font-size:12px;color:var(--sub)}
+#menu .opt{width:100%;padding:9px 12px;border-radius:12px;justify-content:space-between}
+#menu hr{border:0;border-top:1px solid var(--rim);margin:4px 8px;width:auto}
+#cover{position:fixed;inset:0;background:#060d1c88;display:grid;place-items:center;z-index:6;padding:16px}
+#cover section{background:var(--pop);border:1px solid var(--rim);border-radius:22px;padding:22px;width:min(410px,100%);display:grid;gap:12px}
+#cover .row{justify-content:flex-end;margin-top:6px}
+[hidden]{display:none!important}
+
+#bar{background:var(--s2);border-top:1px solid var(--rim);display:flex;align-items:center;gap:10px;padding:0 14px;font-size:12px;z-index:4}
+#bar select{background:var(--pop);border:1px solid var(--rim);border-radius:9px;padding:5px 8px;max-width:220px}
+#tray{width:36px;height:36px;border-radius:7px;justify-content:center}
+#clock{text-align:right;line-height:1.3}
+.eq path{animation:eq .8s ease-in-out infinite alternate;transform-origin:center;transform-box:fill-box}
+.eq path:nth-child(even){animation-delay:-.45s}
+@keyframes eq{from{transform:scaleY(.45)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@container win (max-width:760px){
+ .bar{flex-wrap:wrap}.bar .seg{width:100%}
+ .app{grid-template-columns:34px 1fr 34px minmax(70px,1fr) 34px}.app .drop{grid-column:2/-1;justify-self:start;margin-bottom:10px}
+ .form{grid-template-columns:1fr}
+ .codecs{grid-template-columns:1fr 1fr}
+}
+@container win (max-width:600px){
+ .hero{padding:14px 12px 14px 18px;grid-template-columns:1fr 110px;min-height:0}.hero .art{height:120px}.hero .name{font-size:22px}.hero .vol{grid-column:1/-1}
+ .three{grid-template-columns:1fr}.three .card{min-height:0}
+ .seg button{padding:8px 6px}.bar .seg i{display:none}
+}
+@media(min-width:1350px){#stage.open{justify-items:start}}
+@media(max-width:640px){#win{grid-template-columns:57px minmax(0,1fr);padding-right:10px}#stage{padding:8px}#clock,#bar .lbl{display:none}}
+</style>
+</head>
+<body>
+<div id="stage"><div id="win"></div><div id="fly" hidden role="dialog" aria-label="Windows Audio Control quick controls"></div></div>
+<div id="bar">
+ <span class="lbl">Mockup state</span>
+ <select id="scene" aria-label="Mockup state">
+  <option value="aac">Headset on AAC</option><option value="aptx">Headset on aptX</option><option value="sbc">Headset on SBC</option>
+  <option value="hfp">Headset mic in use</option><option value="wait">Codec: waiting for audio</option><option value="unk">Codec detection off</option>
+  <option value="ldac">LDAC with codec add-on</option><option value="gone">Headset disconnected</option><option value="noapo">Equalizer APO missing</option>
+ </select>
+ <button class="btn" id="theme" style="padding:4px 12px;min-height:30px">Light</button>
+ <span class="grow"></span>
+ <button id="tray" aria-label="Open Windows Audio Control"></button>
+ <span id="clock">14:20<br>31/12/2026</span>
+</div>
+<div id="menu" hidden></div><div id="cover" hidden></div>
+<script>
+{
+const $=(q,r=document)=>r.querySelector(q),A='../ui/WindowsHiResBt.App/Assets/';
+const ic=c=>`<i aria-hidden="true">&#x${c};</i>`;
+const bars=(c='',s=2)=>`<svg class="${c}" width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="${s}" stroke-linecap="round" aria-hidden="true">${[[1,6,4],[5,3,10],[9,0,16],[13,5,6],[17,3,10]].map(([x,y,h])=>`<path d="M${x} ${y}v${h}"/>`).join('')}</svg>`;
+const ripples=`<svg class="ripples" viewBox="0 0 800 240" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rg"><stop offset=".19" stop-color="var(--ripple)" stop-opacity="0"/><stop offset=".75" stop-color="var(--ripple)" stop-opacity=".62"/><stop offset="1" stop-color="var(--ripple)" stop-opacity=".33"/></linearGradient></defs><g fill="none" stroke="url(#rg)" stroke-width=".9">${Array.from({length:22},(_,i)=>`<path d="M0 ${170+i}C300 ${209+3*i} 306 ${245-i} 440 ${125+3*i}S560 ${32-3*i} 665 ${100+2*i}S765 ${180+i} 830 ${80-4*i}"/>`).join('')}</g></svg>`;
+
+// Sample devices. bt = Bluetooth, the only kind that shows a codec.
+const D={
+ wh:{n:'EDIFIER WH950NB',k:'Bluetooth',bt:1,ic:'E7F6',pic:'Ivory.png',tilt:1,out:1,in:1},
+ spk:{n:'Speakers',k:'Built-in',ic:'E7F5',out:1},
+ mon:{n:'Monitor',k:'HDMI',ic:'E7F4',out:1},
+ cab:{n:'CABLE Input',k:'Virtual',ic:'E88E',out:1},
+ buds:{n:'Galaxy Buds3 FE',k:'Bluetooth',bt:1,ic:'E7F6',pic:'Buds.png',out:1,in:1,off:1},
+ mic:{n:'Microphone Array',k:'Built-in',ic:'E720',in:1},
+ usb:{n:'USB Microphone',k:'USB',ic:'E720',in:1}};
+const pk=(type,f,g,q)=>({type,f,g,q});
+const E={Flat:[pk('Peak',60,0,1),pk('Peak',250,0,1),pk('Peak',1000,0,1),pk('Peak',4000,0,1),pk('Peak',10000,0,1)],
+ Warm:[pk('Low shelf',90,4,.7),pk('Peak',250,1.5,.9),pk('Peak',1200,-1.5,1),pk('Peak',3600,-2,1.4),pk('High shelf',9000,-1,.7)],
+ Footsteps:[pk('Low shelf',100,-5,.7),pk('Peak',300,-2,1),pk('Peak',2200,3,1.1),pk('Peak',4200,5,1.6),pk('High shelf',10000,1,.7)],
+ Voice:[pk('Low shelf',120,-4,.7),pk('Peak',400,-2,1),pk('Peak',1800,2.5,1),pk('Peak',3200,3,1.2),pk('High shelf',9000,-1,.7)]};
+const P=[{n:'Game',ic:'E7FC',out:'wh',in:'mic',vol:70,eq:'Footsteps'},{n:'Discord',ic:'E8F2',out:'wh',in:'usb'},
+ {n:'Zoom',ic:'E714',out:'wh',in:'mic',calls:'same',vol:55,mic:'On',eq:'Voice'},{n:'OBS',ic:'E7C8',out:'wh',in:'usb',eq:'Flat'},{n:'Music',ic:'E8D6',out:'wh',vol:64,eq:'Warm'}];
+const TIP={Discord:'In Discord, set Input and Output Device to "Default".',Zoom:'In Zoom, set Speaker and Microphone to "Same as System".',OBS:'In OBS, set Desktop Audio and Mic to "Default".'};
+const APPS=[{n:'Spotify',ic:'E8D6',v:80},{n:'Discord',ic:'E8F2',v:65,d:'spk'},{n:'Google Chrome',ic:'E774',v:100},{n:'OBS Studio',ic:'E7C8',v:100,m:1},{n:'System sounds',ic:'EA8F',v:45}];
+const S={page:'home',out:'wh',in:'mic',cOut:null,vol:{wh:64,spk:40,mon:50,cab:100},mute:{},micOff:false,eq:{wh:'Warm',spk:'Flat',mon:'Flat',cab:'Flat'},eqOn:true,apo:true,preset:4,edit:2,band:3,codec:'aac',show:true,msg:'',undo:null,busy:null,flyPick:null,login:true,rate:'96 kHz',br:'990 kbps',cod:'LDAC',prof:0,pics:true,draft:null};
+
+// Codec shown for a Bluetooth device in use. Unknown stays unknown: never guess from the product name.
+const codec=()=>S.codec==='hfp'&&S.in!=='wh'?'aac':S.codec==='ldac'&&S.cod!=='LDAC'?(S.cod==='XQ'?'xq':'sbc'):S.codec;
+const CODE={aac:'AAC',aptx:'aptX',sbc:'SBC',xq:'SBC XQ',ldac:'LDAC',hfp:'Hands-free',wait:'',unk:''};
+const strip=()=>{const d=D[S.out],c=codec();if(!d.bt)return`<div class="strip">${d.k}</div>`;
+ const body={ldac:`<img src="${A}Ldac.gif" alt="LDAC">${S.rate==='96 kHz'&&S.br==='990 kbps'?`<img class="hr" src="${A}HiRes.jpg" alt="Hi-Res Audio Wireless">`:''}<span class="cut">${S.br==='Auto'?'Auto bitrate':S.br}<span class="x"> · ${S.rate}</span></span>`,
+  hfp:`<span class="word">Hands-free</span><span class="sep"></span><span class="cut">Headset mic in use</span>`,
+  wait:`<span class="sub">Codec appears when audio plays</span>`,
+  unk:`<span>Codec unknown</span><button class="link" data-a="ask">Show codec</button>`}[c]||`<span class="word">${CODE[c]}</span><span class="sep"></span><span>Bluetooth stereo</span>`;
+ return`<div class="strip">${body}</div>`};
+const pill=()=>S.busy?`<span class="pill">Switching…</span>`:D[S.out].bt&&codec()==='hfp'?`<span class="pill hf">${ic('E717').replace('<i','<i style="font-size:14px"')}Call quality</span>`:codec()==='wait'&&D[S.out].bt?`<span class="pill">Ready</span>`:`<span class="pill">${bars('eq')}Playing</span>`;
+const vol=()=>{const v=S.vol[S.out],m=S.mute[S.out];return`<div class="vol ${m?'muted':''}"><button class="ib" data-a="mute" aria-pressed="${!!m}" aria-label="Mute output">${ic(m?'E74F':'E767')}</button><input type="range" min="0" max="100" step="2" value="${v}" style="--v:${v}%" data-r="vol" aria-label="Output volume"><output class="num">${v}</output></div>`};
+const art=()=>{const d=D[S.out];return`<button class="art" data-a="pic" aria-label="Device picture" ${d.pic?'':'disabled style="opacity:1"'}>${d.pic?`<img class="${d.tilt?'tilt':''}" src="${A+d.pic}" alt="">`:ic(d.ic)}</button>`};
+const callsName=()=>S.cOut?D[S.cOut].n:'Same as output';
+
+// Real peaking and shelf response, so the curve matches the numbers.
+const resp=(bs,f)=>bs.reduce((sum,b)=>{const w=2*Math.PI*b.f/48000,a=10**(b.g/40),c=Math.cos(w),al=Math.sin(w)/(2*b.q),r=2*Math.sqrt(a)*al,s=b.type==='High shelf'?-1:1;
+ const k=b.type==='Peak'?[1+al*a,-2*c,1-al*a,1+al/a,-2*c,1-al/a]:[a*(a+1-s*(a-1)*c+r),2*s*a*(a-1-s*(a+1)*c),a*(a+1-s*(a-1)*c-r),a+1+s*(a-1)*c+r,-2*s*(a-1+s*(a+1)*c),a+1+s*(a-1)*c-r];
+ const z=2*Math.PI*f/48000,m=(x,y,v)=>(x+y*Math.cos(z)+v*Math.cos(2*z))**2+(y*Math.sin(z)+v*Math.sin(2*z))**2;
+ return sum+10*Math.log10(m(k[0],k[1],k[2])/m(k[3],k[4],k[5]))},0);
+const FQ=Array.from({length:121},(_,i)=>20*1000**(i/120));
+const line=(bs,w,h,r)=>FQ.map((f,i)=>`${i?'L':'M'}${(i/120*w).toFixed(1)} ${(h/2-resp(bs,f)/r*h/2).toFixed(1)}`).join('');
+const pre=bs=>-Math.max(0,...FQ.map(f=>resp(bs,f)));
+
+const drop=(a,t,x='')=>`<button class="drop ${t==="Don't change"?'dim':''}" data-a="${a}" ${x}><span class="cut">${t}</span>${ic('E70D')}</button>`;
+const sw=(a,on,l)=>`<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${l}" data-a="${a}"></button>`;
+const segs=(list,cur,a,label)=>`<div class="seg" role="group" aria-label="${label}">${list.map((t,i)=>`<button class="${i===cur?'on':''}" aria-pressed="${i===cur}" data-a="${a}:${i}">${t}</button>`).join('')}</div>`;
+const note=()=>`<div class="note" role="status">${S.msg?`<span>${S.msg}</span>${S.undo?'<button data-a="undo">Undo</button>':''}`:''}</div>`;
+
+const PAGES={
+home:()=>`<section class="hero">${ripples}<div>${pill()}<button class="name" data-a="outs" aria-haspopup="true" aria-label="Output: ${D[S.out].n}. Change"><span class="cut">${D[S.out].n}</span>${ic('E70D')}</button>${strip()}${vol()}</div>${art()}</section>
+ <div class="three">
+ <div class="card ${S.micOff?'off':''}"><div class="row"><small class="grow">Input</small><button class="ib" data-a="mic" aria-pressed="${S.micOff}" aria-label="Mute microphone">${ic(S.micOff?'F781':'E720')}</button></div><button class="pick" data-a="ins"><span class="cut">${D[S.in].n}</span>${ic('E70D')}</button><svg class="fig" viewBox="0 0 224 24" preserveAspectRatio="none">${Array.from({length:32},(_,i)=>{const h=S.micOff?1:3+Math.abs(Math.sin(i*1.7)*Math.cos(i*.35))*18;return`<path d="M${3+i*7} ${12-h/2}v${h}"/>`}).join('')}</svg></div>
+ <div class="card"><div class="row"><small class="grow">Calls</small>${ic('E717').replace('<i','<i style="font-size:16px;margin-right:1px"')}</div><button class="pick" data-a="calls"><span class="cut">${callsName()}</span>${ic('E70D')}</button><small class="cut" style="line-height:24px">Mic: ${D[S.in].n}</small></div>
+ <div class="card ${S.eqOn&&S.apo?'':'off'}"><div class="row"><small class="grow">Equalizer</small>${S.apo?sw('eqon',S.eqOn,'Equalizer'):''}</div>${S.apo?`<button class="pick" data-a="eqs"><span class="cut">${S.eq[S.out]}</span>${ic('E70D')}</button>`:`<button class="pick" data-a="go:eq"><span>Set up</span>${ic('E76C')}</button>`}<svg class="fig" viewBox="0 0 224 24" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="${line(S.apo&&S.eqOn?E[S.eq[S.out]]:E.Flat,224,24,8)}"/></svg></div>
+ </div>
+ <div class="card bar"><b class="grow">Presets</b>${segs(P.slice(0,5).map(p=>ic(p.ic)+p.n),S.preset,'preset','Presets')}</div>${note()}`,
+
+
+presets:()=>{const p=P[S.edit],v=k=>p[k]===undefined?"Don't change":p[k];return`<div class="head"><h2 class="grow">Presets</h2></div>
+ <div class="tiles">${P.map((x,i)=>`<button class="${i===S.edit?'on':''}" aria-pressed="${i===S.edit}" data-a="edit:${i}">${ic(x.ic)}${x.n}</button>`).join('')}<button data-a="new">${ic('E710')}New</button></div>
+ <div class="card"><div class="line"><input class="name-in" aria-label="Preset name" value="${p.n}" data-r="pname" style="max-width:260px;font-weight:600"><span class="grow"></span><button class="btn" data-a="current">Use current setup</button></div>
+ <div class="form" style="margin-top:6px">
+ <div class="line"><span>Output</span>${drop('p:out',p.out?D[p.out].n:"Don't change")}</div><div class="line"><span>Volume</span>${drop('p:vol',p.vol===undefined?"Don't change":p.vol+'%')}</div>
+ <div class="line"><span>Input</span>${drop('p:in',p.in?D[p.in].n:"Don't change")}</div><div class="line"><span>Microphone</span>${drop('p:mic',v('mic'))}</div>
+ <div class="line"><span>Calls</span>${drop('p:calls',p.calls==='same'?'Same as output':p.calls?D[p.calls].n:"Don't change")}</div><div class="line"><span>Equalizer</span>${drop('p:eq',v('eq'))}</div>
+ </div>${TIP[p.n]?`<div class="note" style="padding:8px 0 0">${ic('E946')}${TIP[p.n]}</div>`:''}</div>
+ <div class="row"><button class="btn on" data-a="preset:${S.edit}">Apply</button><button class="btn" data-a="del">Delete</button></div>${note()}`},
+
+apps:()=>`<div class="head"><h2 class="grow">Apps</h2><button class="btn" data-a="appreset">Reset all</button></div><div class="card" style="padding:4px 18px">${APPS.map((a,i)=>`<div class="app ${a.m?'muted':''}"><span class="ico">${ic(a.ic)}</span><b class="cut">${a.n}</b><button class="ib" data-a="amute:${i}" aria-pressed="${!!a.m}" aria-label="Mute ${a.n}">${ic(a.m?'E74F':'E767')}</button><input type="range" min="0" max="100" step="2" value="${a.v}" style="--v:${a.v}%" data-r="app:${i}" aria-label="${a.n} volume"><output class="num" style="text-align:right">${a.v}</output>${drop('adev:'+i,a.d?D[a.d].n:'Default output',`aria-label="${a.n} output"`)}</div>`).join('')}</div>${note()}`,
+
+eq:()=>{if(!S.apo)return`<div class="head"><h2>Equalizer</h2></div><div class="card" style="padding:24px;display:grid;gap:12px;justify-items:start"><b style="font-size:17px">The equalizer needs Equalizer APO, a separate free program.</b><p class="sub">Its setup asks which outputs to use, lets Windows load audio effects without a Microsoft signature, and needs a restart. Protected audio in some apps can stop working.</p><div class="row"><button class="btn on" data-a="apo">Open the download page</button><button class="btn" data-a="apo">Check again</button></div></div>`;
+ const bs=E[S.eq[S.out]],b=bs[S.band];return`<div class="head"><h2 class="grow">Equalizer</h2>${segs(['On','Bypass'],S.eqOn?0:1,'eqset','Equalizer state')}</div>
+ <div class="row" style="flex-wrap:wrap"><button class="drop" style="max-width:300px" data-a="outs"><span class="cut">${D[S.out].n}</span>${D[S.out].bt&&CODE[codec()]?`<span class="tag">${CODE[codec()]}</span>`:''}${ic('E70D')}</button>${drop('eqs',S.eq[S.out])}<span class="grow"></span><small class="num" id="pre"></small></div>
+ <div class="card graph"><svg id="graph" role="img" aria-label="Combined equalizer response"></svg></div>
+ <div class="card band"><div class="dots" role="group" aria-label="Bands">${bs.map((_,i)=>`<button class="${i===S.band?'on':''}" aria-pressed="${i===S.band}" data-a="band:${i}" aria-label="Band ${i+1}">${i+1}</button>`).join('')}</div>
+ ${drop('btype',b.type)}<label class="field">Hz<input type="number" min="20" max="20000" data-r="f" value="${b.f}"></label><label class="field">Gain dB<input type="number" min="-12" max="12" step=".5" data-r="g" value="${b.g}"></label><label class="field">Q<input type="number" min=".2" max="10" step=".1" data-r="q" value="${b.q}"></label></div>`},
+
+codec:()=>{const c=S.draft||S;return`<div class="head"><h2 class="grow">Codec settings</h2><small>${D.wh.n} · Streaming · ${CODE[codec()]}</small></div>
+ <div class="codecs">${[['LDAC',`<span class="row"><img src="${A}Ldac.gif" alt="LDAC"><img src="${A}HiRes.jpg" style="height:34px" alt="Hi-Res Audio Wireless"></span>High resolution`],['SBC','<span class="word">SBC</span>Joint Stereo'],['XQ','<span class="word">SBC XQ</span>Dual Channel']].map(([k,h])=>`<button class="${c.cod===k?'on':''}" aria-pressed="${c.cod===k}" data-a="cod:${k}">${h}</button>`).join('')}<div class="card"><span style="background:#243c66;border-radius:6px;padding:5px 9px;display:grid"><img src="aptx-hd.svg" alt="Qualcomm aptX HD"></span>Hi-Res · 24-bit · Preview only</div></div>
+ <div class="card">${[['Sample rate','rate',c.cod==='LDAC'?['44.1 kHz','48 kHz','88.2 kHz','96 kHz']:['44.1 kHz','48 kHz']],['LDAC bitrate','br',['Auto','330 kbps','660 kbps','990 kbps']]].slice(0,c.cod==='LDAC'?2:1).map(([l,k,o])=>`<div class="line"><span>${l}</span>${segs(o,o.indexOf(c[k]),k,l).replace('class="seg"','class="seg" style="background:none;padding:0"')}</div>`).join('')}</div>
+ <div class="card bar"><div class="trio">${[['Bitrate target',S.cod==='XQ'?492:S.cod==='SBC'?328:S.br==='Auto'?'Auto':parseInt(S.br),'kbps'],['Sample rate',parseFloat(S.rate),'kHz'],['Buffer',S.prof?20:40,'ms']].map(([l,v,u])=>`<div><small>${l}</small><span><b class="num">${v}</b> <small>${v==='Auto'?'':u}</small></span></div>`).join('')}</div>${segs([ic('E8D6')+'High quality',ic('E945')+'Low latency'],S.prof,'prof','Listening profile')}</div>
+ <div class="row"><button class="btn ${S.draft?'on':''}" data-a="capply" ${S.draft?'':'disabled'}>Apply</button><button class="btn">Reconnect now</button><button class="btn">Restore last working</button></div>`},
+
+diag:()=>`<div class="head"><h2>Diagnostics</h2></div><div class="card list">${[['Output',D[S.out].n],['Input',D[S.in].n],['Calls',callsName()],['Bluetooth codec',D[S.out].bt?(CODE[codec()]||'Unknown')+(S.codec==='ldac'?' · Codec add-on':S.show?' · Reported by Windows':''):'Not used'],['Last action',S.msg||'None'],['Version','0.2.0']].map(([l,v])=>`<div class="line"><span class="sub">${l}</span><b class="cut">${v}</b></div>`).join('')}</div><div class="row"><button class="btn">Copy diagnostics</button></div>`,
+
+set:()=>`<div class="head"><h2>Settings</h2></div><div class="card list">
+ <div class="line"><span>Open at sign-in</span>${sw('login',S.login,'Open at sign-in')}</div>
+ <div class="line"><div>Show Bluetooth codec<br><small>Windows asks for administrator approval once.</small></div>${sw('ask',S.show,'Show Bluetooth codec')}</div>
+ <div class="line"><div>Find pictures for new headsets<br><small>Looks up known models on Wikimedia Commons.</small></div>${sw('pics',S.pics,'Find pictures for new headsets')}</div>
+ <div class="line"><div>Device picture<br><small>${D.wh.n}</small></div><button class="btn" data-a="pic">Change</button></div></div>
+ <div class="row" style="flex-wrap:wrap"><button class="btn">Open Windows sound settings</button><button class="btn">Open Bluetooth settings</button></div>`};
+
+const devRow=(id,cur,a)=>{const d=D[id],on=id===cur,c=on&&d.bt&&d.out&&a.startsWith('out')?CODE[codec()]:'';
+ return`<button class="dev ${on?'on':''}" data-a="${a}:${id}" aria-pressed="${on}" ${d.off?'disabled':''}>${ic(d.ic)}<div><span class="cut" style="display:block">${d.n}</span><small>${d.k}${S.busy===id?' · Switching…':d.off?' · Not connected':''}</small></div>${c?`<span class="tag">${c}</span>`:''}${on?ic('E73E').replace('<i','<i class="tick"'):''}</button>`};
+const outs=()=>Object.keys(D).filter(k=>D[k].out),ins=()=>Object.keys(D).filter(k=>D[k].in);
+const warnMic=()=>D.wh.bt&&S.out==='wh'?`<p class="warn">Using this headset's mic lowers music quality until the mic is closed.</p>`:'';
+
+const NAV=[['home','E7F6','Home'],['presets','E81E','Presets'],['apps','E71D','Apps'],['eq','E9E9','Equalizer'],['codec','E702','Codec settings'],['diag','E9D9','Diagnostics'],['set','E713','Settings']];
+function render(){
+ $('#stage').classList.toggle('open',!!S.fly);
+ const f=document.activeElement?.dataset?.a,root=document.activeElement?.closest('#win,#fly'),top=$('main')?.scrollTop||0,same=$('main')?.dataset.p===S.page;
+ $('#win').innerHTML=`<div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 9v6M6 6v12M10 1v22M14 7v10M18 4v16M22 9v6"/></svg></div>
+ <header><b class="cut">Windows Audio Control</b><button class="ib" aria-label="Minimize">${ic('E921')}</button><button class="ib" aria-label="Maximize">${ic('E922')}</button><button class="ib" aria-label="Close">${ic('E8BB')}</button></header>
+ <nav aria-label="Pages">${NAV.filter(n=>n[0]!=='codec'||S.codec==='ldac').map(([p,g,l])=>`<button class="${S.page===p?'on':''}" ${S.page===p?'aria-current="page"':''} data-a="go:${p}" aria-label="${l}" title="${l}">${ic(g)}</button>`).join('')}</nav><main data-p="${S.page}">${PAGES[S.page]()}</main>`;
+ const pick=S.flyPick;
+ $('#fly').innerHTML=`<div class="top">${bars()}<b>Windows Audio Control</b></div>
+ <section class="hero">${ripples}<div>${pill()}<button class="name" data-a="fly:out" aria-expanded="${pick==='out'}" aria-label="Output: ${D[S.out].n}. Change"><span class="cut">${D[S.out].n}</span>${ic(pick==='out'?'E70E':'E70D')}</button>${strip()}</div>${art()}${vol()}</section>
+ ${pick?`<div class="devs" role="group" aria-label="Choose a device">${pick==='out'?outs().map(k=>devRow(k,S.out,'out')).join(''):pick==='in'?ins().map(k=>devRow(k,S.in,'in')).join('')+warnMic():`<button class="dev ${S.cOut?'':'on'}" data-a="call:">${ic('E717')}<div>Same as output</div>${S.cOut?'':ic('E73E').replace('<i','<i class="tick"')}</button>`+outs().filter(k=>k!==S.out).map(k=>devRow(k,S.cOut,'call')).join('')}</div>`
+ :`<div class="card rows"><div><small>Input</small><button class="pick" data-a="fly:in"><span class="cut">${D[S.in].n}</span>${ic('E70D')}</button><button class="ib" data-a="mic" aria-pressed="${S.micOff}" aria-label="Mute microphone">${ic(S.micOff?'F781':'E720')}</button></div><div><small>Calls</small><button class="pick" data-a="fly:call"><span class="cut">${callsName()}</span>${ic('E70D')}</button><span class="ib"></span></div></div>
+ ${segs(P.slice(0,5).map(p=>ic(p.ic)+`<span class="cut">${p.n}</span>`),S.preset,'preset','Presets')}`}
+ ${S.msg?note():''}<footer>${pick?`<button data-a="fly:">${ic('E72B')}Back</button>`:`<button data-a="go:home">${ic('E713')}Settings&nbsp; ›</button>`}<button data-a="go:eq" aria-label="Equalizer" title="Equalizer">${ic('E9E9')}</button></footer>`;
+ $('#tray').title=`${D[S.out].n}${D[S.out].bt&&CODE[codec()]?' · '+CODE[codec()]:''} · ${S.vol[S.out]}%`;
+ if(same)$('main').scrollTop=top;
+ if(f&&root)$(`[data-a="${CSS.escape(f)}"]`,root)?.focus({preventScroll:true});
+ graph();
+}
+function graph(){
+ const g=$('#graph');if(!g)return;const w=g.clientWidth,h=g.clientHeight-18,bs=E[S.eq[S.out]],X=f=>Math.log10(f/20)/3*w,Y=d=>h/2-d/12*h/2;
+ g.setAttribute('viewBox',`0 0 ${w} ${h+18}`);
+ const d=line(bs,w,h,12);
+ g.innerHTML=[-6,0,6].map(v=>`<path d="M0 ${Y(v)}H${w}" stroke="var(--rim)" ${v?'stroke-dasharray="2 5"':''}/><text x="2" y="${Y(v)-4}">${v>0?'+':v<0?'−':''}${Math.abs(v)}${v?'':' dB'}</text>`).join('')+[50,100,200,500,1000,2000,5000,10000].map(f=>`<path d="M${X(f)} 0V${h}" stroke="var(--rim)" opacity=".45"/><text x="${X(f)}" y="${h+15}" text-anchor="middle">${f<1000?f:f/1000+'k'}</text>`).join('')
+ +`<g opacity="${S.eqOn?1:.35}"><path d="${d}L${w} ${h/2}L0 ${h/2}Z" fill="var(--ice)" opacity=".16"/><path d="${d}" fill="none" stroke="var(--ice)" stroke-width="2.5"/>`+bs.map((b,i)=>`<g data-b="${i}"><circle cx="${X(b.f)}" cy="${Y(b.g)}" r="11" fill="${i===S.band?'var(--ice)':'var(--active)'}" stroke="var(--ice)" stroke-width="1.5"/><text x="${X(b.f)}" y="${Y(b.g)+4}" text-anchor="middle" style="pointer-events:none;font-weight:600;fill:${i===S.band?'var(--pop)':'var(--sel)'}">${i+1}</text></g>`).join('')+'</g>';
+ $('#pre').textContent=`Preamp ${pre(bs).toFixed(1).replace('-','−')} dB · Auto`;
+}
+
+const say=(m,undo=null)=>{S.msg=m;S.undo=undo};
+const snap=()=>({out:S.out,in:S.in,cOut:S.cOut,vol:{...S.vol},micOff:S.micOff,eq:{...S.eq},preset:S.preset});
+function use(k,id){if(S[k]===id)return;S.busy=id;render();setTimeout(()=>{S.busy=null;S[k]=id;S.preset=-1;if(k==='out'&&S.cOut===id)S.cOut=null;say(`${k==='out'?'Output':'Input'}: ${D[id].n}`);if(k==='in'&&D[id].bt&&S.out===id)say("Using this headset's mic lowers music quality until the mic is closed.");S.flyPick=null;render()},380)}
+function apply(i){const p=P[i],gone=['out','in'].map(k=>p[k]).find(k=>k&&D[k].off);
+ if(gone){say(`"${p.n}" needs ${D[gone].n}, which is not connected. Nothing was changed.`);return render()}
+ const u=snap();if(p.out)S.out=p.out;if(p.in)S.in=p.in;if(p.calls)S.cOut=p.calls==='same'?null:p.calls;if(p.vol!==undefined)S.vol[S.out]=p.vol;if(p.mic)S.micOff=p.mic==='Muted';if(p.eq&&S.apo)S.eq[S.out]=p.eq;S.preset=i;say(`${p.n} applied`,u);render()}
+function menu(el,html){const m=$('#menu'),r=el.getBoundingClientRect();m.innerHTML=html;m.hidden=false;m.style.left=Math.max(8,Math.min(r.left,innerWidth-318))+'px';const h=m.offsetHeight;m.style.top=(r.bottom+6+h>innerHeight-8?Math.max(8,r.top-h-6):r.bottom+6)+'px';m._from=el.dataset.a;m.querySelector('button:not(:disabled)')?.focus()}
+const close=()=>{if($('#menu').hidden)return;$('#menu').hidden=true;$(`#win [data-a="${CSS.escape($('#menu')._from||'')}"]`)?.focus()};
+let pickFn;
+const opts=(el,list,cur,fn)=>{pickFn=fn;menu(el,list.map(([v,t],i)=>`<button class="opt ${v===cur?'on':''}" data-a="opt:${i}">${t}${v===cur?ic('E73E'):''}</button>`).join(''));opts.list=list};
+const dialog=h=>{$('#cover').innerHTML=`<section role="dialog" aria-modal="true">${h}</section>`;$('#cover').hidden=false;$('#cover button.on')?.focus()};
+const draft=x=>{const now={cod:S.cod,rate:S.rate,br:S.br},d={...now,...S.draft,...x};S.draft=Object.keys(now).some(k=>now[k]!==d[k])?d:null};
+const names=l=>l.map(k=>[k,D[k].n]);
+
+function act(a,el){
+ const[k,v]=a.split(/:(.*)/),n=+v;
+ if(k!=='opt'&&!el.closest('#menu'))close();
+ if(k==='opt'){const o=opts.list[n][0];$('#menu').hidden=true;pickFn(o);return render()}
+ const own=el.closest('#menu')?'#menu':'';if(own)$('#menu').hidden=true;
+ switch(k){
+ case'go':S.page=v;if(S.fly){S.fly=false;$('#fly').hidden=true}S.flyPick=null;break;
+ case'outs':return menu(el,outs().map(d=>devRow(d,S.out,'out')).join(''));
+ case'ins':return menu(el,ins().map(d=>devRow(d,S.in,'in')).join('')+warnMic());
+ case'calls':return menu(el,`<p>Speaker for calls</p><button class="dev ${S.cOut?'':'on'}" data-a="call:">${ic('E717')}<div>Same as output</div></button>`+outs().filter(d=>d!==S.out).map(d=>devRow(d,S.cOut,'call')).join(''));
+ case'eqs':return opts(el,Object.keys(E).map(x=>[x,x]),S.eq[S.out],x=>{S.eq[S.out]=x;S.preset=-1});
+ case'out':case'in':return use(k,v);
+ case'call':S.cOut=v||null;S.preset=-1;S.flyPick=null;say(`Calls: ${callsName()}`);break;
+ case'fly':S.flyPick=S.flyPick===v?null:v||null;break;
+ case'mute':S.mute[S.out]=!S.mute[S.out];break;
+ case'mic':S.micOff=!S.micOff;break;
+ case'eqon':S.eqOn=!S.eqOn;break;
+ case'eqset':S.eqOn=!n;break;
+ case'preset':return apply(n);
+ case'undo':Object.assign(S,S.undo);say('');break;
+ case'edit':S.edit=n;say('');break;
+ case'new':P.push({n:'New preset',ic:'E734',out:S.out,in:S.in,vol:S.vol[S.out]});S.edit=P.length-1;break;
+ case'del':P.splice(S.edit,1);S.preset=-1;S.edit=0;if(!P.length)P.push({n:'New preset',ic:'E734'});break;
+ case'current':Object.assign(P[S.edit],{out:S.out,in:S.in,calls:S.cOut||'same',vol:S.vol[S.out],mic:S.micOff?'Muted':'On',eq:S.eq[S.out]});break;
+ case'p':{const none=[undefined,"Don't change"],l={out:names(outs()),in:names(ins()),calls:[['same','Same as output'],...names(outs())],vol:[30,40,50,55,64,70,80,100].map(x=>[x,x+'%']),mic:[['On','On'],['Muted','Muted']],eq:Object.keys(E).map(x=>[x,x])}[v];return opts(el,[none,...l],P[S.edit][v],x=>{P[S.edit][v]=x})}
+ case'amute':APPS[n].m=!APPS[n].m;break;
+ case'adev':return opts(el,[[undefined,'Default output'],...names(outs().filter(d=>!D[d].off))],APPS[n].d,x=>{APPS[n].d=x;say(APPS[n].n==='Google Chrome'?'Restart Google Chrome to use this device.':'')});
+ case'appreset':APPS.forEach(x=>{x.v=100;x.m=0;delete x.d});break;
+ case'band':S.band=n;break;
+ case'btype':return opts(el,['Peak','Low shelf','High shelf'].map(x=>[x,x]),E[S.eq[S.out]][S.band].type,x=>{E[S.eq[S.out]][S.band].type=x});
+ case'apo':S.apo=true;break;
+ case'cod':draft({cod:v,rate:v==='LDAC'?S.rate:'48 kHz'});break;
+ case'capply':Object.assign(S,S.draft);S.draft=null;break;
+ case'rate':draft({rate:['44.1 kHz','48 kHz','88.2 kHz','96 kHz'][n]});break;
+ case'br':draft({br:['Auto','330 kbps','660 kbps','990 kbps'][n]});break;
+ case'prof':S.prof=n;break;
+ case'login':S.login=!S.login;break;
+ case'pics':S.pics=!S.pics;break;
+ case'ask':if(S.show&&S.codec!=='unk'){S.show=false;S.codec='unk';break}
+  return dialog(`<h2>Show the Bluetooth codec</h2><p>Windows tells only administrators which codec a headset uses. Approve once, and this app shows it from then on.</p><p class="sub">It reads the codec name. It does not record audio or change the codec.</p><div class="row"><button class="btn" data-a="no">Not now</button><button class="btn on" data-a="yes">Continue</button></div>`);
+ case'yes':$('#cover').hidden=true;S.show=true;S.codec='aac';$('#scene').value='aac';break;
+ case'no':$('#cover').hidden=true;break;
+ default:return}
+ render()}
+
+function scene(v){D.wh.off=v==='gone';S.apo=v!=='noapo';S.cOut=null;S.show=v!=='unk';S.codec=['gone','noapo'].includes(v)?'aac':v;S.out=D.wh.off?'spk':'wh';S.in=v==='hfp'?'wh':'mic';S.preset=v==='hfp'||D.wh.off?-1:4;S.flyPick=null;S.eq.wh='Warm';S.vol.wh=64;Object.assign(S,{cod:'LDAC',rate:'96 kHz',br:'990 kbps',draft:null});say(D.wh.off?'EDIFIER WH950NB disconnected. Now using Speakers.':'');if(S.page==='codec'&&v!=='ldac')S.page='home';render()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)return act(b.dataset.a,b);if(!e.target.closest('#menu'))close();if(S.fly&&!e.target.closest('#fly,#bar,#menu')){S.fly=false;$('#fly').hidden=true}});
+document.addEventListener('input',e=>{const r=e.target.dataset.r;if(!r)return;const v=e.target.value;
+ if(r==='pname'){P[S.edit].n=v||'Preset';return}
+ if('fgq'.includes(r)){const b=E[S.eq[S.out]][S.band],[lo,hi]={f:[20,20000],g:[-12,12],q:[.2,10]}[r];if(v!==''&&!isNaN(v))b[r]=Math.min(hi,Math.max(lo,+v));return graph()}
+ if(r==='vol'){S.vol[S.out]=+v;document.querySelectorAll('[data-r=vol]').forEach(x=>{x.value=v;x.style.setProperty('--v',v+'%');x.nextElementSibling.textContent=v})}
+ else{APPS[+r.slice(4)].v=+v;e.target.style.setProperty('--v',v+'%');e.target.nextElementSibling.textContent=v}});
+document.addEventListener('change',e=>{if(e.target.dataset.r==='pname')render()});
+document.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-b]');if(!g)return;S.band=+g.dataset.b;render();const svg=$('#graph'),r=svg.getBoundingClientRect(),h=r.height-18,b=E[S.eq[S.out]][S.band];
+ const mv=x=>{b.f=Math.round(Math.min(20000,Math.max(20,20*1000**((x.clientX-r.left)/r.width))));b.g=Math.round(Math.min(12,Math.max(-12,(h/2-(x.clientY-r.top))/(h/2)*12))*2)/2;graph();$('[data-r=f]').value=b.f;$('[data-r=g]').value=b.g};
+ addEventListener('pointermove',mv);addEventListener('pointerup',()=>removeEventListener('pointermove',mv),{once:true})});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#cover').hidden)$('#cover').hidden=true;else if(!$('#menu').hidden)close();else if(S.flyPick){S.flyPick=null;render()}else if(S.fly){S.fly=false;$('#fly').hidden=true;$('#tray').focus()}});
+$('#tray').onclick=()=>{S.fly=!S.fly;S.flyPick=null;$('#fly').hidden=!S.fly;render()};
+$('#tray').oncontextmenu=e=>{e.preventDefault();menu($('#tray'),P.map((p,i)=>`<button class="opt" data-a="preset:${i}"><span class="row">${ic(p.ic)}${p.n}</span>${i===S.preset?ic('E73E'):''}</button>`).join('')+'<hr><button class="opt" data-a="go:home">Open settings</button><button class="opt" data-a="no">Exit tray</button>')};
+$('#scene').onchange=e=>scene(e.target.value);
+$('#theme').onclick=e=>{const l=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=l?'light':'dark';e.target.textContent=l?'Dark':'Light'};
+$('#tray').innerHTML=bars();
+addEventListener('resize',graph);
+S.fly=innerWidth>=1350;$('#fly').hidden=!S.fly;
+render();
+}
+</script>
+</body>
+</html>

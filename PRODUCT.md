@@ -31,6 +31,7 @@ Sejak update keamanan April 2026, [Windows Driver Policy](https://support.micros
 | Fitur | Versi | Cara kerja dan batas |
 |---|---|---|
 | Ganti output, input, dan perangkat call | 0.2.0 | Mengubah default Windows untuk semua app. Volume dan mute untuk perangkat aktif |
+| Codec yang dipakai headset Bluetooth | 0.2.0 | Tampil di samping nama headset, tanpa add-on. Perlu izin administrator. Cara membacanya belum diuji |
 | Setup tanpa service dan driver | 0.2.0 | Instalasi default hanya berisi app. Add-on codec dipilih terpisah |
 | Preset | 0.3.0 | Diterapkan dengan satu klik, bisa di-`Undo`. Pengguna bisa mengubah, menambah dan menghapus preset |
 | Mixer per app | 0.4.0 | Volume dan mute tiap app yang sedang bersuara |

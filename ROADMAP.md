@@ -35,14 +35,16 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 2. Tambah mode uji `--live-audio` di project test. Mode ini mencatat keadaan awal, mengganti, membaca kembali, lalu mengembalikan keadaan awal, juga saat terjadi error.
 3. Jalankan di `Win11-BT-Lab`, lalu di Axioo. Uji di Axioo mengubah default device selama beberapa detik, jadi perlu izin pemilik lebih dulu.
 4. Catat perilaku app yang sedang berjalan saat default berubah: satu browser, satu game, Discord, Zoom, OBS.
+5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft-Windows-BthA2DP`, dengan hak administrator dan headset asli. Pilih cara meminta izinnya: satu kali lewat scheduled task, atau UAC tiap kali membaca.
 
 **Lulus** bila 20 kali ganti dan kembali berhasil untuk tiap role tanpa admin, hasil baca selalu cocok, keadaan akhir sama dengan awal, dan perubahan dari Windows Settings terbaca dalam satu detik.
 
-**Kalau gagal:** untuk default device, berhenti dan bahas ulang produknya, karena app hanya bisa membuka Windows Settings. Kalau hanya perangkat per app yang gagal, M2 dan M3 tetap jalan dan M4 hanya berisi mixer.
+**Kalau gagal:** kalau codec tidak terbaca, UI menampilkan `Codec unknown` dan tahap lain tetap jalan. Untuk default device, berhenti dan bahas ulang produknya, karena app hanya bisa membuka Windows Settings. Kalau hanya perangkat per app yang gagal, M2 dan M3 tetap jalan dan M4 hanya berisi mixer.
 
 ## M2 · Switcher (0.2.0)
 
 - **Flyout.** Pilih output, input dan perangkat call, volume dan mute output aktif, mute mic. Memakai kartu, daftar dan tombol yang sudah ada sesuai [DESIGN.md](DESIGN.md).
+- **Codec.** Tiap output Bluetooth menampilkan codec yang dipakai, juga tanpa add-on.
 - **Home.** Semua perangkat beserta statusnya, termasuk default call yang berbeda dari output.
 - **App tanpa service.** Bagian audio berjalan di proses app. Banner `Audio service unavailable` hanya muncul kalau add-on codec terpasang.
 - **Setup.** Instalasi baru hanya memasang app dan uninstaller. Service, tool dan driver codec menjadi pilihan add-on yang mati secara default. Upgrade dari 0.1.x mempertahankan pilihan lama.
