@@ -13,6 +13,12 @@ public sealed class BandItem(int number, EqBand band, Action changed) : Observab
     public double Gain { get => _band.Gain; set => Change(_band with { Gain = Math.Round(Math.Clamp(value, -12, 12), 1) }); }
     public double Q { get => _band.Q; set => Change(_band with { Q = Math.Round(Math.Clamp(value, .2, 10), 2) }); }
 
+    internal void Load(EqBand band)
+    {
+        _band = band;
+        Notify(null);
+    }
+
     private void Change(EqBand band)
     {
         if (band != _band && band.IsValid)
@@ -108,10 +114,15 @@ public sealed class EqualizerViewModel : Observable
     private void Show()
     {
         _attached = _output is not null && _apo.IsAttached(_output.Id);
-        Bands.Clear();
-        int number = 1;
-        foreach (var band in BandsOf(_output?.Id ?? "")) Bands.Add(new BandItem(number++, band, BandChanged));
-        _selected = Math.Min(_selected, Bands.Count - 1);
+        // The items stay in the list: a list that becomes empty loses its selected band in the window.
+        var bands = BandsOf(_output?.Id ?? "");
+        Selected = Math.Min(_selected, bands.Count - 1);
+        while (Bands.Count > bands.Count) Bands.RemoveAt(Bands.Count - 1);
+        for (int i = 0; i < bands.Count; i++)
+        {
+            if (i < Bands.Count) Bands[i].Load(bands[i]);
+            else Bands.Add(new BandItem(i + 1, bands[i], BandChanged));
+        }
         Notify(null);
         CurveChanged?.Invoke();
     }

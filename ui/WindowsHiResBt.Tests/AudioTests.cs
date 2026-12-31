@@ -186,8 +186,12 @@ static class AudioTests
         vm.Edit(game);
         Choose(vm, "Equalizer", "Footsteps");
         check(await vm.Apply(game) && vm.OutputProfile == "Footsteps" && game.IsApplied, "equalizer profile in a preset");
+        eq.Output = vm.Output;
+        eq.Selected = 2;
+        var band = eq.Band;
         vm.ChooseProfile(vm.Output, "Flat");
         check(vm.OutputProfile == "Flat" && !game.IsApplied, "another profile ends the preset");
+        check(eq.Band == band && band is { Number: 3, Gain: 0 }, "the selected band stays after a profile change");
         vm.MessageActions[0].Run();
         await WaitFor(() => vm.OutputProfile == "Warm");
         check(vm.OutputProfile == "Warm", "undo of the equalizer profile");
