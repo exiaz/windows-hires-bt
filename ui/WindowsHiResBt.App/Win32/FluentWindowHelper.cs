@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -41,6 +42,10 @@ internal static class FluentWindowHelper
             _ = SetForegroundWindow(hwnd);
         }
     }
+
+    // WPF does not tell screen readers when the text of a live region changes.
+    public static void AnnounceLiveRegion(UIElement element) =>
+        UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     public static bool IsTransparencyEnabled()
     {

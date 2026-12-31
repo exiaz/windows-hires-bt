@@ -122,7 +122,12 @@ public sealed record DeviceEntry(
     uint LdacPrefRate,
     LdacQualityMode LdacQuality,
     byte SbcCmMask,
-    byte SbcMaxBitpool);
+    byte SbcMaxBitpool)
+{
+    // Screen readers read this text for a device in a list.
+    public override string ToString() =>
+        $"{DisplayName}, {(BindingKind == DriverBindingKind.CustomDriver ? "Windows Hi-res BT driver" : "Windows default driver")}";
+}
 
 public sealed record ServiceStatusSnapshot(
     ulong SessionId,

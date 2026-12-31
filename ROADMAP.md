@@ -103,6 +103,15 @@ Jika B belum tersedia, catat NOT RUN dan lanjutkan A/C. Hindari klaim setara ata
 - **Mode `Simulation` terlihat seperti headset asli.** Settings kini menampilkan banner `Simulation mode`.
 - **Tampilan:** garis dan latar card terlihat di light dan dark mode, tombol tidak terpotong di jendela 430 px, nama perangkat panjang memakai elipsis, warna ikon tray mengikuti mode taskbar, dan versi tampil di Diagnostics. Aplikasi dan Setup kini punya ikon sendiri.
 
+**Monitor, DPI dan Narrator (0.1.8, 31 Desember 2026) — LULUS DI VM DALAM MODE SIMULATION.** Hasil dan batas uji ada di [P0_BASELINE.md](P0_BASELINE.md). Yang diperbaiki:
+
+- **Flyout muncul di luar layar setelah monitor utama berganti ke DPI lain.** Posisi kini dihitung dalam pixel fisik monitor tujuan.
+- **Settings lebih tinggi dari layar 1920x1080 pada DPI 150%.** Tingginya kini dibatasi work area.
+- **Narrator membaca data mentah sebagai nama headset** dan tidak mengumumkan hasil tombol. Keduanya diperbaiki, tanpa pengumuman saat bitrate bergerak.
+- **Focus keyboard hilang setelah `Apply`.** Focus kini pindah ke `Reconnect now`.
+
+Yang masih terbuka dari daftar DESIGN.md: text scaling, ucapan Narrator yang didengar langsung, dan monitor fisik.
+
 Bangun dulu prototipe [UI Fluent](DESIGN.md) dengan event simulasi. Hubungkan ke service setelah P3. Uji data kosong, idle, unknown, pending, streaming, fallback, HFP, service mati dan pergantian perangkat cepat. Pastikan preferensi tidak tertukar, UI tidak memerlukan admin dan Exit tray tidak menghentikan musik.
 
 **Lulus** bila perubahan bitrate menghasilkan nol notifikasi, satu pergantian codec terkonfirmasi menghasilkan tepat satu permintaan notifikasi, serta tray dan settings menampilkan sesi yang sama. Uji aksesibilitas dan multi-monitor sesuai DESIGN.md.
@@ -111,7 +120,7 @@ Bangun dulu prototipe [UI Fluent](DESIGN.md) dengan event simulasi. Hubungkan ke
 
 **Checkpoint paket installer & recovery standalone (30 Desember 2026) — LULUS SANDBOX OFFLINE.** [WindowsHiResBt.Setup](installer/WindowsHiResBt.Setup/MainWindow.xaml.cs) dan [scripts/build-installer.ps1](scripts/build-installer.ps1) membangun installer + uninstaller Windows 11 Fluent single-file `dist\WindowsHiResBtSetup-0.1.0-x64.exe` (`2,77 MB`, 100% offline via [WhbtBundler](installer/WhbtBundler/Program.cs)) dengan verifikasi SHA-256 `payload.zip`, penyimpanan baseline PnP read-only pra-instalasi, registrasi `WindowsHiResBtSvc` (`SERVICE_SID_TYPE_UNRESTRICTED`, mode `Simulation` atau `Live`), entri Installed Apps (`Uninstall.exe`), serta utilitas kontrol & pemulihan driver per-instance standalone [whbt_driver_ctl](tools/whbt_driver_ctl.cpp) (`driver_ctl_tests` 33/33 checks, guard Secure Boot / Test Signing, terhubung ke tombol `Switch driver` / `Restore Windows driver` di UI). Uji E2E `/install /sandbox /quiet` → jalankan `whbt_svc` + `whbt_ctl` + single-file `WindowsHiResBt.exe` → `/uninstall /sandbox /quiet` (`0` sisa file) → launch GUI interaktif lulus di host dengan baseline Bluetooth tetap 9/9 (0 perubahan). Uji install/upgrade/uninstall penuh dengan driver aktif dan headset fisik tetap dilakukan di lab `Win11-BT-Lab`.
 
-**Uji service nyata di `Win11-BT-Lab` (30 Desember 2026) — LULUS DENGAN 0.1.1 SAMPAI 0.1.7.** [p6_lab_service.ps1](tests/p6_lab_service.ps1) menjalankan Setup `/quiet` asli 0.1.0 → 0.1.1 tanpa binding driver. Hasil dan batas uji ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket 0.1.0. Empat masalahnya diperbaiki di 0.1.1:
+**Uji service nyata di `Win11-BT-Lab` (30 Desember 2026) — LULUS DENGAN 0.1.1 SAMPAI 0.1.8.** [p6_lab_service.ps1](tests/p6_lab_service.ps1) menjalankan Setup `/quiet` asli 0.1.0 → 0.1.1 tanpa binding driver. Hasil dan batas uji ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket 0.1.0. Empat masalahnya diperbaiki di 0.1.1:
 
 1. **Tray `WindowsHiResBt.exe` hasil Setup selalu crash saat start** (`COMException 0x80004005`). Bundle framework-dependent tidak bisa membaca file terkompresi, jadi [WhbtBundler](installer/WhbtBundler/Program.cs) kini memakai `BundleOptions.None`. Klaim "single-file `WindowsHiResBt.exe` lulus" di atas tidak berlaku untuk 0.1.0.
 2. **Install ulang setelah uninstall ditolak sampai Windows di-restart.** Uninstaller kini memindahkan `Uninstall.exe` yang sedang berjalan ke `.whbt-*.removed` di folder induk. Windows menghapus file itu saat restart.

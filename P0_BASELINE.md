@@ -189,9 +189,26 @@ Batas uji: bukti audio tetap hanya counter packet. Buds tidak pernah menghentika
 | Dark mode dan jendela 430 px | Card tanpa garis, tombol terpotong | Card terlihat, semua tombol dan pilihan utuh |
 | High contrast, DPI 150% | Tidak diukur | Settings, flyout dan ikon tray terbaca. Flyout tetap di dekat tray |
 
-Batas uji: tampilan aplikasi belum dilihat dengan headset asli. Explorer restart dan dark mode dicek pada build 0.1.7 sebelum build final, yang setelah itu hanya mengubah text wrapping dan satu teks pesan. Narrator, DPI 200%, text scaling dan dua monitor belum diuji. Tombol restore diuji tanpa headset yang dialihkan, jadi tidak ada driver yang benar-benar berganti.
+Batas uji: tampilan aplikasi belum dilihat dengan headset asli. Explorer restart dan dark mode dicek pada build 0.1.7 sebelum build final, yang setelah itu hanya mengubah text wrapping dan satu teks pesan. Narrator, DPI 200% dan dua monitor diuji di 0.1.8 (di bawah). Text scaling belum diuji. Tombol restore diuji tanpa headset yang dialihkan, jadi tidak ada driver yang benar-benar berganti.
 
 Build final 0.1.7 (SHA256 `75e3594c…`) lulus kelima fase service (195 checks, 0 gagal), 17/17 CTest, 74 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host tetap cocok 9/9. Log ada di `logs\0.1.7`.
+
+**Monitor, DPI dan Narrator 0.1.8 (31 Desember 2026).** VM memakai dua monitor virtual (2560x1600 dan 1920x1080) dengan DPI berbeda, dalam mode `Simulation`. Posisi jendela dibaca dalam pixel fisik lalu dibandingkan dengan work area monitor:
+
+| Skenario | 0.1.7 | 0.1.8 |
+|---|---|---|
+| Monitor utama pindah dari 200% ke 100% | Flyout di 2992,1471, di luar monitor (0 sampai 1920) | Flyout tepat di atas ikon, juga setelah pindah balik |
+| DPI 200% | Flyout dan settings utuh dan tajam | Sama |
+| 1920x1080, DPI 150% | Settings 12 px lebih tinggi dari work area, tepi atas keluar layar | Settings muat |
+| Taskbar auto-hide | Tidak diukur | Flyout di dekat ikon, di dalam layar |
+| Nama headset untuk screen reader | `DeviceEntry { DeviceKey = dev_…` | `WH950NB (Simulated), Windows Hi-res BT driver` |
+| Hasil `Apply`, `Reconnect now`, profil, copy | Tidak ada pengumuman | Satu pengumuman per aksi, 0 selama 5 detik polling |
+| Focus setelah `Apply` | Hilang, Tab mulai lagi dari atas halaman | Pindah ke `Reconnect now` |
+| Judul bagian settings | Teks biasa | Heading level 2 |
+
+Batas uji: Narrator berjalan dan kotak fokusnya mengikuti flyout dan settings, tetapi ucapannya tidak didengar. Nama, heading dan event dibaca lewat UI Automation, yaitu sumber data Narrator. Monitor fisik, text scaling dan tampilan dengan headset asli belum diuji.
+
+Build final 0.1.8 (SHA256 `dc599bd0…`) lulus kelima fase service (195 checks, 0 gagal), 17/17 CTest, 75 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host tetap cocok 9/9. Log ada di `logs\0.1.8`.
 
 ## 5. Item P0 yang masih terbuka
 

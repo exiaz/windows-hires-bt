@@ -32,6 +32,7 @@
 
                 <TextBlock Text="Bluetooth audio devices"
                            FontSize="16"
+                           AutomationProperties.HeadingLevel="Level2"
                            FontWeight="SemiBold"/>
                 <TextBlock Grid.Row="1"
                            Margin="0,4,0,12"
@@ -146,6 +147,7 @@
                     <StackPanel>
                         <TextBlock Text="Audio service unavailable"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"/>
                         <TextBlock Margin="0,4,0,10"
                                    TextWrapping="Wrap"
@@ -174,6 +176,7 @@
                     <StackPanel>
                         <TextBlock Text="Simulation mode"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"/>
                         <TextBlock Margin="0,4,0,0"
                                    TextWrapping="Wrap"
@@ -192,6 +195,7 @@
                     <StackPanel>
                         <TextBlock Text="Current status"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,8"/>
                         <TextBlock Text="{Binding HeaderDeviceName}"
@@ -246,6 +250,7 @@
                     <StackPanel>
                         <TextBlock Text="Listening profile"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,6"/>
                         <TextBlock TextWrapping="Wrap"
@@ -279,6 +284,7 @@
                     <StackPanel>
                         <TextBlock Text="Codec preferences"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,6"/>
                         <TextBlock TextWrapping="Wrap"
@@ -344,7 +350,8 @@
                                     Margin="0,0,8,8"
                                     IsEnabled="{Binding HasUnsavedChanges}"
                                     Click="OnApplyCodecClick"/>
-                            <Button Content="Reconnect now"
+                            <Button x:Name="ReconnectButton"
+                                    Content="Reconnect now"
                                     MinWidth="124"
                                     Margin="0,0,8,8"
                                     IsEnabled="{Binding CanReconnectNow}"
@@ -356,7 +363,9 @@
                                     Click="OnRollbackLastGoodClick"/>
                         </WrapPanel>
 
-                        <TextBlock Text="{Binding ActionFeedback}"
+                        <TextBlock x:Name="ActionFeedbackText"
+                                   Text="{Binding ActionFeedback}"
+                                   AutomationProperties.LiveSetting="Polite"
                                    TextWrapping="Wrap"
                                    FontSize="12"
                                    Opacity="0.82"/>
@@ -373,6 +382,7 @@
                     <StackPanel>
                         <TextBlock Text="Driver"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,6"/>
                         <TextBlock Text="{Binding BoundDriverLabel, StringFormat=Active binding: {0}}"
@@ -409,6 +419,7 @@
                     <StackPanel>
                         <TextBlock Text="Diagnostics"
                                    FontSize="15"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,6"/>
                         <TextBlock Text="{Binding DiagnosticsSummaryLine}"

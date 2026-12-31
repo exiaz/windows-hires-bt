@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.7'
+$NewVersion = '0.1.8'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
 $dir = "$env:ProgramFiles\Windows Hi-res BT"

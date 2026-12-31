@@ -29,6 +29,7 @@ internal sealed class TrayIconHost : IDisposable
     private const uint NiifNoSound = 0x00000010;
 
     private const uint MonitorDefaultToNearest = 2;
+    private const uint SwpNoSize = 0x0001, SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010;
 
     private readonly HwndSource _messageWindow;
     private readonly uint _taskbarCreatedMsg;
@@ -149,8 +150,10 @@ internal sealed class TrayIconHost : IDisposable
         }
         top = Math.Clamp(top, workTop + margin, Math.Max(workTop + margin, workBottom - heightDip - margin));
 
-        flyout.Left = left;
-        flyout.Top = top;
+        // Window.Left/Top use the DPI of the monitor that the window is on now, not of the target monitor.
+        _ = SetWindowPos(new WindowInteropHelper(flyout).EnsureHandle(), IntPtr.Zero,
+                         (int)Math.Round(left * scale), (int)Math.Round(top * scale), 0, 0,
+                         SwpNoSize | SwpNoZOrder | SwpNoActivate);
     }
 
     private void AddIcon()
@@ -410,6 +413,10 @@ internal sealed class TrayIconHost : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
     [DllImport("shcore.dll")]
     private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);

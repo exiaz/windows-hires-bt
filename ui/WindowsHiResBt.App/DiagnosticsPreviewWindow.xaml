@@ -43,6 +43,7 @@
                     HorizontalAlignment="Right"
                     Margin="0,14,0,0">
             <TextBlock x:Name="CopiedNotice"
+                       AutomationProperties.LiveSetting="Polite"
                        VerticalAlignment="Center"
                        Margin="0,0,12,0"
                        Visibility="Collapsed"

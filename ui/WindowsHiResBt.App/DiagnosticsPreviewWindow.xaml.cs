@@ -17,13 +17,14 @@ public partial class DiagnosticsPreviewWindow : Window
         try
         {
             Clipboard.SetText(PreviewBox.Text);
-            CopiedNotice.Visibility = Visibility.Visible;
+            CopiedNotice.Text = "Copied to clipboard";
         }
         catch
         {
             CopiedNotice.Text = "Clipboard busy — try again";
-            CopiedNotice.Visibility = Visibility.Visible;
         }
+        CopiedNotice.Visibility = Visibility.Visible;
+        FluentWindowHelper.AnnounceLiveRegion(CopiedNotice);
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)

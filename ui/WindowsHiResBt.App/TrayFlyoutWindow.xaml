@@ -25,7 +25,8 @@
                     Background="Transparent"
                     BorderThickness="0"
                     Click="OnToggleDevicePicker"
-                    AutomationProperties.Name="Switch inspected Bluetooth audio device">
+                    AutomationProperties.Name="{Binding HeaderDeviceName}"
+                    AutomationProperties.HelpText="Switch inspected Bluetooth audio device">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>

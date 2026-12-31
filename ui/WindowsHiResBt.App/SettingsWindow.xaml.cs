@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using WindowsHiResBt.App.Win32;
 using WindowsHiResBt.Core;
 
 namespace WindowsHiResBt.App;
@@ -15,6 +16,7 @@ public partial class SettingsWindow : Window
     private readonly DemoServiceBackend? _demoBackend;
     private bool _syncingControls;
     private bool _showingNarrowDetail = true;
+    private string _announcedFeedback = string.Empty;
 
     public SettingsWindow(MainViewModel vm, DemoServiceBackend? demoBackend)
     {
@@ -22,6 +24,7 @@ public partial class SettingsWindow : Window
         _vm = vm;
         _demoBackend = demoBackend;
         DataContext = _vm;
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height); // 1920x1080 at 150% has 672 DIP.
         VersionText.Text = $"Windows Hi-res BT {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         _vm.PropertyChanged += OnViewModelChanged;
 
@@ -98,6 +101,9 @@ public partial class SettingsWindow : Window
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         SyncControlsFromViewModel();
+        if (_vm.ActionFeedback == _announcedFeedback) return; // Each poll also comes here.
+        _announcedFeedback = _vm.ActionFeedback;
+        if (_announcedFeedback.Length > 0) FluentWindowHelper.AnnounceLiveRegion(ActionFeedbackText);
     }
 
     private void SyncControlsFromViewModel()
@@ -202,7 +208,8 @@ public partial class SettingsWindow : Window
 
     private void OnApplyCodecClick(object sender, RoutedEventArgs e)
     {
-        _vm.ApplyCodecPreferences(renegotiateNow: false);
+        // Apply is now disabled. Without a new focus, the next Tab starts again at the top of the page.
+        if (_vm.ApplyCodecPreferences(renegotiateNow: false)) ReconnectButton.Focus();
     }
 
     private void OnReconnectNowClick(object sender, RoutedEventArgs e)
