@@ -278,7 +278,13 @@ Instalasi sebelumnya tetap dipakai tanpa add-on. App berjalan sebagai user biasa
 | Discord 1.0.9275 | Dengan `Windows Default`, sesi render Mic Test mengikuti call output dari CABLE Input ke Speakers dan kembali. Setelah Mic Test dihentikan, capture di Voice & Video mengikuti call input dari CABLE Output ke Microphone Array dan kembali. Output dan input utama tetap. Tidak ada panggilan atau meeting untuk uji Zoom dan Discord. |
 | XAudio2 | Probe lokal `AudioCategory_GameEffects` dengan sinyal 440 Hz lulus 3/3 checks playback, peak akhir 0,00098. Uji game nyata tetap terbuka. |
 
-Setelah uji, tidak ada playback atau capture aktif. Keenam default, volume, mute, 80 binding Bluetooth/media dan 117 paket OEM sesuai baseline. Tray tetap responsif. Tidak ada headset aktif. Query `logman` untuk `Microsoft-Windows-BthA2DP` tidak menemukan provider pada sesi ini. Pembacaan codec belum terbukti. Reconnect, peringatan mic headset, sleep/resume dan restart Windows Audio pada host belum diuji.
+Setelah uji, tidak ada playback atau capture aktif. Keenam default, volume, mute, 80 binding Bluetooth/media dan 117 paket OEM sesuai baseline. Tray tetap responsif. Tidak ada headset aktif. Query `logman` untuk `Microsoft-Windows-BthA2DP` tidak menemukan provider pada sesi ini. Pembacaan codec belum terbukti. Reconnect dan peringatan mic headset belum diuji.
+
+### M2 · Recovery di laptop utama, 0.1.11 (1 Januari 2027)
+
+- Restart `Audiosrv` melalui UAC selesai dengan exit code 0. PID layanan berubah dari 4072 ke 13168 dan status kembali Running. PID tray tetap 35996. Home berhasil mengganti speaker dan mic ke kedua perangkat CABLE lalu kembali, dengan kedua pilihan Calls tetap terpisah.
+- Pemilik melakukan sleep/wake manual. Windows mencatat Kernel-Power 42 dan 107 serta Power-Troubleshooter 1. Tray dengan PID yang sama tetap responsif. Uji Home yang sama lulus setelah wake. Perubahan lewat proses Core Audio lain terlihat di Home dalam 115 dan 95 ms untuk output, 45 dan 48 ms untuk input.
+- Setelah kedua uji recovery, `--live-audio` lulus 356/356 checks termasuk 20 putaran per role. Keenam default, volume, mute, binding driver dan paket OEM sama dengan awal. Tidak ada codec add-on, service atau driver codec. Satu siklus per skenario, tanpa panggilan atau playback aktif saat restart dan sleep.
 
 ## 5. Item P0 yang masih terbuka
 
