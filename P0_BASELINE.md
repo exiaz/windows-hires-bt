@@ -304,12 +304,14 @@ Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi
 - Setup x64 lokal, belum ditandatangani. Dipasang di laptop utama sebagai app-only dari 0.1.12: exit 0, hash app cocok, tray berjalan, tanpa service. SHA-256 `384abae33e574d106419078d19d98356ea0f364322106a44e5424988c38e4938`. SHA-256 app `2f50aa17377c45d75c28f521d48363992b0b94d5c82fe05e6fb59163f8eaf8f1`.
 - Outline Output, Input dan Calls tidak lagi memotong teks. Focus ring hanya untuk keyboard. Semua halaman dirender dengan data demo di state hover dan focus, mode gelap.
 - `tests/p6_installer.ps1` lulus. Upgrade app-only 0.1.12 ke 0.1.13 lalu uninstall lulus di sandbox. Test dengan IPC service C++ 209/209.
-- Belum diuji: klik mouse asli, Light mode dan high contrast.
+- Belum diuji: Light mode dan high contrast.
 
-### Installer · Setup 0.1.14, nama file baru (1 Januari 2027)
+### UI dan installer · Setup 0.1.14 (1 Januari 2027)
 
-- Nama file Setup berubah dari `WindowsHiResBtSetup-*` ke `WindowsAudioControlSetup-*`. Dua teks di Setup tidak lagi memakai nama service internal. Fungsi app sama dengan 0.1.13.
-- SHA-256 `c6781b39b917870759191130e289789d86026d027b482602d7bea6b3202e50ed`. `tests/p6_installer.ps1` lulus. Belum dipasang di laptop utama.
+- Nama file Setup berubah dari `WindowsHiResBtSetup-*` ke `WindowsAudioControlSetup-*`. Dua teks di Setup tidak lagi memakai nama service internal.
+- Klik mouse asli di 0.1.13: tidak ada outline yang memotong teks di Home dan flyout, dan tidak ada yang tertinggal di Home setelah daftar ditutup. Uji ini menemukan dua cacat lain, dan keduanya diperbaiki di 0.1.14: scrollbar menimpa baris terpilih, dan daftar perangkat menutup teks tombolnya.
+- Render dengan data demo: scrollbar terpisah dari konten, dan 9 daftar (masing-masing dua tinggi) berada sekitar 6 px di bawah tombolnya. Test dengan IPC service C++ 209/209.
+- SHA-256 `04250b1542c7b81f5cf1be96fdd3354681058ae0fe9f78cf64da7e467ee0839d`. SHA-256 app `210b4c1682c95ebac3b970b0e5e42939e716d3e8b8f857c0ba43c9331eaedbc0`. `tests/p6_installer.ps1` lulus. Belum dipasang di laptop utama.
 
 ## 5. Item P0 yang masih terbuka
 
