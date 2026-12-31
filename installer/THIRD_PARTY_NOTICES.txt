@@ -31,3 +31,14 @@ Components included via static linking in whbt_svc.exe:
 
 Licensed under the Apache License, Version 2.0:
   http://www.apache.org/licenses/LICENSE-2.0
+
+The L2CAP request setup in driver/WhbtBth.c (WhbtBth.sys) follows the pattern
+of driver/LdacA2dp/l2cap.c from the same upstream project (Copyright 2026
+yariktop133 and contributors, Apache License 2.0) and of the Microsoft WDK
+bthecho sample.
+
+3. License of Windows Hi-res BT
+-------------------------------
+Windows Hi-res BT is available under the MIT License.
+Copyright (c) 2026 exiaz. The full text is in the LICENSE file of the source
+repository.

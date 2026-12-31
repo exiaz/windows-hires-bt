@@ -152,7 +152,7 @@ Target recovery di bawah terpenuhi untuk 10 reconnect dan 3 siklus install/resto
 
 Uji paket install, upgrade, uninstall dan rollback pada target lab. Jalankan validasi driver, HVCI, power dan stress test yang relevan. Evaluasi kembali kelayakan signing untuk laptop utama. Perubahan driver pada Axioo memerlukan keputusan instalasi tersendiri setelah hasil lab ditinjau. Verifikasi kembali seluruh matriks pada hardware tujuan sebelum menyatakan siap dipakai harian.
 
-Open-source adalah keputusan terpisah. Sebelum publikasi, pilih lisensi repository, inventaris dependency dan attribution, tinjau hak codec, nama produk, kualifikasi serta distribusi binary sesuai [catatan signing](ARCHITECTURE.md). Tidak ada rencana push otomatis.
+**Open-source (31 Desember 2026).** Pemilik memutuskan source dipublikasikan di GitHub dengan [lisensi MIT](LICENSE). Hanya source yang dipublikasikan. Sebelum distribusi binary, sertakan teks Apache-2.0 dan NOTICE upstream di paket, lalu tinjau hak codec, ketentuan sertifikasi Sony, nama produk dan kualifikasi sesuai [catatan signing](ARCHITECTURE.md). Tidak ada rencana push otomatis.
 
 ## Protokol pengukuran
 

@@ -1,20 +1,130 @@
 # Windows Hi-res BT
 
-Rencana pengembangan driver A2DP Source independen untuk Windows 11 x64. Tujuannya agar seluruh audio PC bisa memakai LDAC pada headset yang mendukungnya, dengan kontrol kualitas dan latency per perangkat.
+A Bluetooth audio driver, service and tray app for Windows 11 x64. The goal is to play all PC audio on your headphones over LDAC or a tuned SBC, with quality and latency settings for each device.
 
-**Status 31 Desember 2026 · P1 offline selesai, P2 berjalan.** SBC lewat `WhbtBth.sys` lulus dengan Galaxy Buds3 FE di [VM lab](P0_BASELINE.md). LDAC pada headset asli belum diuji. [Session A2DP](src/a2dp_session.h) menghubungkan negosiasi AVDTP (`CodecPreferences`, `PeerCapabilities`, `AVDTP_DELAYREPORT`, renegosiasi dalam sesi, reset encoder saat suspend/resume) ke encoder [LDAC](src/ldac_stream.h) (`S16LE`/`S24LE`/`S32LE`/`F32LE`, HQ/SQ/MQ/ABR dengan ceiling & threshold per profil) dan [SBC](src/sbc_stream.h) (`JointStereo`/`Stereo`/`DualChannel` SBC-XQ, `Loudness`/`SNR`, 4–16 block, 4–8 subband, CRC-8 terverifikasi) lewat [pipeline audio real-time](src/audio_pipeline.h) (konverter format, resampler polyphase Blackman sinc 32-tap dengan passthrough bit-exact, ring float32 berskala sample rate, dan pacer clock rasional tanpa drift). [Resolver PnP per-instance](src/device_binding.h) dan [CLI read-only](tools/pnp_probe.cpp) tersedia untuk verifikasi binding. Seluruh 17 suite CTest aktif di Windows lulus (`protocol`, `stream_tests`, `session_tests`, `binding_tests`, `l2cap_tests`, `ioctl_tests`, `kmdf_lifecycle` 143 checks, `kmdf_acl`, `bth_state_tests` 328 checks, `bth_acl`, `service_engine_tests` 245 checks, `codec_a2dp_tests` 4.694 checks, `service_host_tests` 156 checks, `audio_capture_tests` 50 checks, `driver_ctl_tests` 46 checks, `packets --strict-rtp` 0/32 selisih, dan `continuity` `>= 0,99992`; round-trip decoder independen `ldacdec_wav` pada `F32LE` dan resampler 44,1→48 / 48→96 kHz mencapai korelasi `1,000000`). Host service lokal [whbt_svc](tools/whbt_svc.cpp) (`WindowsHiResBtSvc`, SCM + `--console --sim`, dengan audio feed [WASAPI loopback / WAV + MMCSS Pro Audio + deteksi HFP](src/audio_capture.h)), IPC Named Pipe terproteksi DACL `SY/BA/IU` ([service_ipc.h](src/service_ipc.h)), penyimpanan preferensi per-device + `last_good` rollback & diagnostik teredaksi ([device_prefs.h](src/device_prefs.h)), CLI kontrol/fallback offline [whbt_ctl](tools/whbt_ctl.cpp), utilitas kontrol & pemulihan driver per-instance [whbt_driver_ctl](tools/whbt_driver_ctl.cpp), aplikasi tray & settings Windows 11 Fluent ([WindowsHiResBt.App](ui/WindowsHiResBt.App/App.xaml.cs), `.NET 10` WPF `ThemeMode="System"`, Win32 tray + Explorer restart recovery + multi-monitor DPI flyout, 75 checks [WindowsHiResBt.Tests](ui/WindowsHiResBt.Tests/Program.cs) lulus termasuk interop IPC C#↔C++ langsung), serta installer & uninstaller Fluent single-file [WindowsHiResBt.Setup](installer/WindowsHiResBt.Setup/MainWindow.xaml.cs) (dibangun offline lewat [scripts/build-installer.ps1](scripts/build-installer.ps1) ke `dist\WindowsHiResBtSetup-0.1.8-x64.exe` dengan verifikasi SHA-256, simpan baseline PnP read-only, mode service `Simulation`/`Live`, dan guard Secure Boot/Test Signing) siap dicoba dan diuji pada perangkat nyata. WDK `10.0.28000.2526` + VS WDK/Spectre lulus build offline & Code Analysis untuk [WhbtLab.sys](driver/WhbtLab.c) dan profil BthPort KMDF 1.31 [WhbtBth.sys](driver/WhbtBth.c) (`InfVerif /w` & `Inf2Cat` 0 error), dan `Oracle VirtualBox 7.2.24` (`D:\DevHome\vms`) + `WinDbg` sudah terpasang. [ServiceEngine](src/service_engine.h) menyatukan pipeline audio real-time, idle auto-suspend + wake 5 ms anti-click, fallback otomatis LDAC→SBC pada gangguan berulang, [transport L2CAP offline](src/l2cap_link.h), snapshot sesi, deduplikasi notifikasi codec, dan adapter Win32 IOCP. Uji runtime `WhbtLab.sys`, ACL service, transfer buffer asynchronous terintegrasi simulasi L2CAP (LDAC/SBC/ABR), cancellation, timeout, cleanup saat service keluar, serta orderly dan surprise device removal saat transfer pending lulus di [VM tanpa radio](P0_BASELINE.md#p22--runtime-kmdf-tanpa-radio). Driver tidak dimuat di host.
+> [!WARNING]
+> **This is a development preview, not a daily driver.** The kernel driver is not signed by Microsoft, so Windows blocks it while Secure Boot is on. Do not turn off Secure Boot or Memory Integrity to use it. Test it in a virtual machine or on a spare PC. LDAC has not been tested with real headphones yet.
 
-| Dokumen | Kapan digunakan |
+## Use cases
+
+| You want to | What the project does | Today |
+|---|---|---|
+| Listen to music on LDAC headphones | Encodes PC audio to LDAC at up to 990 kbps and shows the codec that is really active | Works with a simulated headset only |
+| Watch films or play games | Low latency profile with shorter buffers, selected from the tray | Works in Simulation. Real latency is not measured yet |
+| Keep the music playing when the signal is weak | Lowers the LDAC bitrate first, then raises it again when the link is stable | Works with a simulated headset only |
+| Use a better SBC on headphones without LDAC | SBC with higher bitpool and dual channel options | Standard SBC streamed to Galaxy Buds3 FE in a VM. SBC-XQ is tested offline only |
+| Change one headset and leave the others alone | The driver is opt-in for one device at a time. Settings are saved per device | Tested in a VM. Two headsets at the same time are not tested |
+| Go back to the Windows driver | Restore from the app, or from a command-line tool that works when the app and service are stopped | Tested in a VM |
+| Learn how A2DP works on Windows | Readable KMDF driver, AVDTP session and codec code, with tests that need no Bluetooth hardware | Ready to use |
+
+**Not included:** AAC and aptX encoding, LE Audio, equalizer, better microphone quality in calls, and any LDAC or Hi-Res Audio certification. Headphones that work best with AAC should stay on the Windows driver.
+
+## Status
+
+Version 0.1.8, 31 December 2026.
+
+| Part | State |
 |---|---|
-| [PRODUCT.md](PRODUCT.md) | Menentukan fitur, prioritas, perangkat dan batas versi pertama |
-| [DESIGN.md](DESIGN.md) | Merancang tray dan settings Windows 11 Fluent dalam bahasa Inggris |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Menilai jalur PCM, AVDTP, encoder, keamanan dan kelayakan driver |
-| [P0_BASELINE.md](P0_BASELINE.md) | Melihat baseline host Axioo, kesiapan WDK/lab dan matriks kolisi PnP `0x110B` |
-| [P1_AUDIT.md](P1_AUDIT.md) | Melihat hasil REA, keputusan adaptasi per komponen dan cara mengulang tes |
-| [ROADMAP.md](ROADMAP.md) | Menjalankan fase berikut, mencatat bukti dan menentukan kapan harus berhenti |
+| Tray app and settings | Works in Simulation mode. A new UI is in progress |
+| Windows service and command-line tool | Works in Simulation mode, also after a crash or a hang |
+| Installer | Install, upgrade, repair, uninstall and service recovery passed in a Windows 11 VM (195 checks) |
+| SBC on real headphones | Streamed to Galaxy Buds3 FE in the VM. Checked with packet counters, not by ear |
+| LDAC | Encoder, negotiation and adaptive bitrate pass offline tests. Not tested on real headphones |
+| Driver signing | Not signed by Microsoft |
+| Downloads | No binary release yet. Build it from source |
 
-**Checkpoint 30 Desember 2026.** Di [lab VirtualBox](P0_BASELINE.md#4-verifikasi-lab-virtualbox), restore snapshot `clean-os`, test-signing guest dan passthrough MediaTek berhasil. P2.2 lulus tiga siklus switch/restore pada dua software device dengan Hardware ID identik dan dua restart guest. Setelah satu BSOD manual, guest boot otomatis dan KD membaca `0xE2` dari kedua dump. Baseline A2DP host tetap cocok 9/9. Berikutnya, ambil baseline Microsoft dengan headset fisik. Jangan memuat driver eksperimen di laptop utama Axioo.
+## How it works
 
-**Syarat install.** Setup dan tray memerlukan [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0). Tanpa runtime itu, .NET menampilkan dialog dan Setup tidak berjalan. Dialog itu juga muncul dengan `/quiet`, karena kode Setup belum sempat jalan. Untuk install tanpa pengawasan, set environment variable `DOTNET_DISABLE_GUI_ERRORS=1` lebih dulu. Setup lalu langsung keluar dengan exit code bukan 0.
+```text
+Windows apps → Windows audio engine → loopback capture → resampler and clock pacer
+                                                                  ↓
+Tray app ⇄ named pipe ⇄ Windows service (whbt_svc) → LDAC / SBC encoder → AVDTP session
+                                                                  ↓
+                                          WhbtBth.sys (L2CAP) → Bluetooth radio → headphones
+```
 
-Penggunaan awal bersifat pribadi. Open-source merupakan opsi yang akan dievaluasi. Belum ada keputusan lisensi atau publikasi. Repository ini tidak menyertakan installer, source atau aset milik Bluetooth Goodies.
+| Folder | Content |
+|---|---|
+| [`driver/`](driver) | KMDF profile driver `WhbtBth` and an offline lab driver |
+| [`src/`](src) | Codec adapters, audio pipeline, A2DP session, service and device binding |
+| [`tools/`](tools) | `whbt_svc` (service), `whbt_ctl` (control), `whbt_driver_ctl` (driver switch and restore), `pnp_probe` (read-only device list) |
+| [`ui/`](ui) | .NET 10 WPF tray app and its tests |
+| [`installer/`](installer) | Setup and uninstaller |
+| [`tests/`](tests) | Offline tests, and lab scripts for a VM |
+
+## Build and test
+
+These steps do not install a driver and do not change your Bluetooth devices.
+
+You need:
+
+- Windows 11 x64
+- Visual Studio Build Tools 2026 with C++, CMake 3.28 or later, and Ninja
+- Python 3.9 or later
+- .NET 11 SDK and the .NET 10 Desktop Runtime
+- Windows Driver Kit 10.0.28000, only for the kernel driver
+
+Run these commands in an x64 Developer PowerShell. The first command downloads the pinned codec source and checks its SHA-256.
+
+```powershell
+cmake -S . -B build/cmake-x64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build/cmake-x64 --parallel 4
+ctest --test-dir build/cmake-x64 --output-on-failure
+```
+
+CTest reports two upstream suites (`avdtp_tests`, `service_tests`) as disabled. This is expected.
+
+Run the UI tests. With the path to the service, they also test the connection between the app and the service:
+
+```powershell
+dotnet run --project ui/WindowsHiResBt.Tests -- (Resolve-Path build/cmake-x64/whbt_svc.exe).Path
+```
+
+### Try it without Bluetooth
+
+Start the service with a simulated headset, then read its status from a second terminal:
+
+```powershell
+build/cmake-x64/whbt_svc.exe --console --sim --audio sim --no-persist
+```
+
+```powershell
+build/cmake-x64/whbt_ctl.exe status
+```
+
+### Build the installer
+
+```powershell
+.\scripts\build-installer.ps1 -SkipDriverBuild
+```
+
+The result is in `dist\`. Setup selects **Simulation** mode by default, which does not use your Bluetooth devices. For an unattended install, set `DOTNET_DISABLE_GUI_ERRORS=1` first. Without it, a PC that does not have the .NET 10 Desktop Runtime shows a dialog, also with `/quiet`.
+
+## Documentation
+
+These documents are in Indonesian.
+
+| Document | Content |
+|---|---|
+| [PRODUCT.md](PRODUCT.md) | Goals, features and limits |
+| [DESIGN.md](DESIGN.md) | Tray and settings design |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Audio path, driver, security and signing |
+| [ROADMAP.md](ROADMAP.md) | Phases, results and open work |
+| [P0_BASELINE.md](P0_BASELINE.md) | Lab setup and all VM test results |
+| [P1_AUDIT.md](P1_AUDIT.md) | Audit of the upstream codec source |
+
+## License
+
+The code in this repository is under the [MIT License](LICENSE). You can use, change and share it, also commercially, if you keep the copyright and license text. It comes without a warranty.
+
+The build downloads other code that keeps its own license:
+
+| Component | License | Use |
+|---|---|---|
+| [ldac-a2dp-windows](https://github.com/yariktop133/ldac-a2dp-windows) (commit `b616e01`) | Apache-2.0 | AVDTP core, build shims and test simulator |
+| libldac, from the Android Open Source Project | Apache-2.0, © Sony Corporation | LDAC encoder |
+| SBC encoder, from the Android Open Source Project | Apache-2.0, © Broadcom Corporation | SBC encoder |
+
+These components are not copied into this repository, but a program that you build contains them. If you share that program, include their license and notices. See [THIRD_PARTY_NOTICES.txt](installer/THIRD_PARTY_NOTICES.txt).
+
+The MIT License covers copyright only. It does not give you rights to codecs, patents or trademarks. Sony requires [certification](https://www.sony.net/Products/LDAC/aosp/) to use LDAC in products. LDAC is a trademark of Sony Corporation. Windows is a trademark of Microsoft Corporation. This project is independent and is not affiliated with or endorsed by Sony, Microsoft, Samsung or Bluetooth SIG.
