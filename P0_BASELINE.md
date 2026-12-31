@@ -242,7 +242,17 @@ Build lokal x64 dengan `scripts/build-installer.ps1` dan Visual Studio 18 BuildT
 - Di Win11-BT-Lab, `tests/p6_lab_service.ps1 -Phase app` lulus 46/46 checks. Wizard membiarkan add-on nonaktif. Instalasi dan repair membuat tiga shortcut tanpa service, tool, driver atau data codec. Tray berjalan dan uninstall membersihkan registrasi. Upgrade dari 0.1.8 mempertahankan mode Simulation, IPC dan empat shortcut dengan nama baru. Daftar paket driver dan binding Bluetooth sama sebelum dan sesudah tiap siklus. Suite 198 checks versi 0.1.9 tidak diulang untuk build ini.
 - Uji wizard terpisah tanpa shortcut membuka tray di desktop session 1 dengan `TokenElevation=0`. Home menampilkan Speakers. Saat Windows Audio dihentikan, Home menampilkan perangkat tidak tersedia. Setelah service aktif lagi, proses yang sama merespons dan menampilkan Speakers serta Microphone. Tidak ada banner service codec atau halaman Codec.
 - Sesudah reboot, dua pemeriksaan awal belum menemukan tray. Explorer mulai 21.23.07 dan satu proses tray mulai otomatis 21.24.39 di session 1. Proses merespons tanpa service codec. Selisih 92 detik itu hanya hasil guest 1 vCPU. Setelah shutdown, snapshot `m2-before-setup-01a2cb89` dipulihkan. VM kembali `poweroff`, 4 vCPU, audio backend `default`, kabel jaringan lepas, xHCI aktif tanpa USB filter.
-- Pemeriksaan laptop hanya membaca konfigurasi. Windows 11 x64 build 26300 dan .NET Desktop Runtime x64 10.0.10 serta 10.0.15 tersedia. Tidak ditemukan registrasi aplikasi lama atau service codec. Belum ada instalasi, perubahan default audio, uji headset fisik atau uji sleep/resume di laptop.
+- Pemeriksaan sebelum instalasi menemukan Windows 11 x64 build 26300 dan .NET Desktop Runtime x64 10.0.10 serta 10.0.15. Tidak ditemukan registrasi aplikasi lama atau service codec.
+
+### M1 dan M2 · Laptop utama, 0.1.10 (31 Desember 2026)
+
+Setup dengan SHA-256 di atas dijalankan melalui UAC dengan `/install /quiet /no-service /no-launch` dan keluar dengan kode 0. Lima file instalasi dan tiga shortcut terverifikasi. Autostart terdaftar. Manifest mencatat `codecAddon=false` dan `registerService=false`. Hash daftar binding Bluetooth dan media serta paket OEM sama sebelum dan sesudah instalasi. App dibuka dari Program Files di desktop session 1, Medium integrity. Home mengenali Speakers, Microphone Array dan Calls terpisah. Halaman Codec dan banner service tidak muncul.
+
+- `WindowsHiResBt.Tests.exe --live-audio` lulus 345/345 checks. Output, input, call output dan call input masing-masing berhasil 20 putaran pergi dan kembali. Tidak ada playback atau rekaman aktif saat uji dimulai.
+- `--live-playback msedge.exe` lulus 3/3 checks dalam satu putaran Edge dengan sinyal lokal 440 Hz. Peak pada sampel akhir tiap tahap 0,00100. Uji mengukur sinyal endpoint, bukan kualitas suara atau durasi jeda.
+- Perubahan default dari proses terpisah terbaca di Home dalam 114 ms ke CABLE Input dan 109 ms kembali ke Speakers. Calls tetap terpisah. Ini waktu respons UI dari proses uji, bukan klik Windows Settings.
+- Saat UI Automation memilih output melalui Home, perpindahan ke CABLE Input dan kembali ke Speakers terkonfirmasi dalam 198 ms dan 195 ms. Saat kembali, Calls ikut ke Speakers. `AudioViewModel.Select` menganggap kedua output yang sama sebagai pilihan untuk mengikuti output utama. Pengujian memulihkan call output ke CABLE Input secara terpisah. Keenam default, volume dan mute semua endpoint aktif cocok dengan keadaan awal.
+- Belum diuji di laptop ini: reboot untuk autostart, sleep/resume, headset Bluetooth fisik, ETW, game, Discord, Zoom dan OBS.
 
 ## 5. Item P0 yang masih terbuka
 
