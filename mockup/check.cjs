@@ -6,7 +6,7 @@ const open=async(width,height)=>{const p=await b.newPage({viewport:{width,height
 const flows=async()=>{const p=await open(1390,740),W=a=>p.click(`#win [data-a="${a}"]`),F=a=>p.click(`#fly [data-a="${a}"]`),M=a=>p.click(`#menu [data-a="${a}"]`);
  const hero=()=>p.locator('#fly .hero').innerText(),win=()=>p.locator('#win').innerText(),state=v=>p.selectOption('#scene',v);
  for(const [s,t] of [['aac','AAC'],['aptx','aptX'],['sbc','SBC'],['hfp','Hands-free'],['wait','Codec appears'],['unk','Codec unknown'],['ldac','990 kbps']]){await state(s);ok((await hero()).includes(t)&&(await win()).includes(t),'codec '+s)}
- ok(await p.locator('#fly img[alt=LDAC]').count()===1,'LDAC logo');
+ ok(await p.locator('#fly img[alt=LDAC]').count()===1,'LDAC logo');ok(await p.evaluate(()=>[...document.images].every(i=>i.complete&&i.naturalWidth>0)),'pictures load');
  await F('fly:out');await F('out:spk');await p.waitForTimeout(450);ok((await hero()).includes('Speakers')&&!/LDAC|kbps|AAC|Codec/.test(await hero()),'wired output has no codec');
  await state('unk');await F('ask');await p.click('#cover [data-a=yes]');ok((await hero()).includes('AAC'),'show codec');
  await F('preset:2');ok((await p.locator('#fly').innerText()).includes('Zoom applied'),'preset');ok((await hero()).includes('55'),'preset volume');await F('undo');ok((await hero()).includes('64'),'undo');
