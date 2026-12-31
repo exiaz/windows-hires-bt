@@ -6,15 +6,18 @@
 
 | Bagian | Keadaan |
 |---|---|
-| UI tray, flyout dan settings | Ada, bisa dipakai ulang. Isinya masih tentang codec |
+| UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan: Home, Presets, Apps, Equalizer, Codec, Diagnostics, Settings, flyout dan menu tray. Diperiksa di mode `--demo`, dan dibuka dengan data Windows asli tanpa mengubah audio |
 | Setup, upgrade, uninstall | Ada dan lulus di VM sampai 0.1.8. Versi 0.1.9 dengan nama baru baru lulus uji sandbox di host. Selalu meminta administrator. Masih memasang service codec secara default |
-| Baca daftar perangkat audio | Ada di [AudioDevices.cs](ui/WindowsHiResBt.Core/AudioDevices.cs) untuk output, input dan app yang bersuara. Belum tersambung ke UI |
-| Gambar perangkat dan ikon asli app | Pencarian di iFixit dan Commons serta pembacaan ikon ada dan sudah diuji. UI yang ada baru memakainya untuk headset Bluetooth |
-| Ganti output dan input | Belum ada kode. Antarmuka Windows yang dibutuhkan tersedia di laptop pemilik, tetapi perintah mengganti belum pernah dijalankan |
-| Preset, mixer, PEQ | Belum ada kode |
+| Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
+| Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
+| Ganti output, input, call dan perangkat per app | Code ada, dengan hasil yang dibaca ulang dari Windows. **Belum pernah dijalankan di Windows asli**, baru di audio tiruan. Uji M1 di VM masih wajib |
+| Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset belum bisa menyimpan aturan per app, volume mic dan input call |
+| Codec headset tanpa add-on | Belum ada. UI menampilkan `Codec unknown` |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
 
 ## Urutan
+
+UI dan code M2 sampai M5 ditulis sekaligus pada 31 Desember 2026 supaya seluruh mockup tersambung. Syarat **Lulus** tiap tahap tidak berubah dan belum ada yang terpenuhi.
 
 Tiap tahap menghasilkan versi yang bisa dipakai sendiri. Tahap berikutnya tidak dimulai sebelum syarat lulusnya terpenuhi.
 

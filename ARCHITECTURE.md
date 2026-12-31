@@ -78,9 +78,10 @@ Pemeriksaan read-only pada 31 Desember 2026, Windows 11 build 26300.10253:
       "name": "Zoom",
       "output": { "id": "{0.0.0.00000000}.{…}", "name": "Headphones (WH950NB)" },
       "input": { "id": "{0.0.1.00000000}.{…}", "name": "Microphone Array" },
-      "callOutput": "sameAsOutput",
-      "callInput": "sameAsInput",
-      "inputVolume": 80
+      "calls": { "id": "same", "name": "Same as output" },
+      "volume": 60,
+      "micMuted": false,
+      "equalizer": "Flat"
     }
   ]
 }
@@ -92,7 +93,7 @@ Urutan menerapkan preset:
 
 1. Periksa semua perangkat. Kalau ada yang tidak aktif, berhenti sebelum mengubah apa pun.
 2. Catat keadaan sekarang untuk `Undo` dan rollback.
-3. Ganti output, input dan call, lalu volume dan mute, lalu aturan per app, lalu profil EQ.
+3. Ganti output, input dan call, lalu volume dan mute, lalu profil EQ.
 4. Baca kembali. Kalau ada langkah yang gagal, kembalikan langkah sebelumnya dan laporkan langkah yang gagal.
 
 `Undo` menyimpan satu keadaan terakhir di memori. File ditulis ke file sementara lalu ditukar, supaya tidak rusak kalau laptop mati di tengah.

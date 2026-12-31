@@ -3,11 +3,11 @@
 A tray app for Windows 11 x64 that puts your audio settings in one place. The goal is to change the output and input quickly, save them as presets for games, Discord, Zoom, OBS and music, and give each output its own equalizer. Setup always needs administrator rights. After installation, the main app will run as a standard user and will need no driver and no service.
 
 > [!WARNING]
-> **The project changed direction on 31 December 2026.** It was a Bluetooth LDAC driver named Windows Hi-res BT. The new features in this document are planned and are not in the code yet. The code today contains the user interface, the installer and the Bluetooth codec add-on.
+> **The project changed direction on 31 December 2026.** It was a Bluetooth LDAC driver named Windows Hi-res BT. The code of the new features is ready, but it passed only tests with simulated audio. It has not changed an audio device on a real Windows computer yet.
 
-## Planned features
+## Features
 
-| You want to | What the app will do | Version |
+| You want to | What the app does | Planned release |
 |---|---|---|
 | Change the output or microphone quickly | Select the device in the tray. The app shows the result that it reads back from Windows | 0.2.0 |
 | Prevent calls on the wrong device | Show the separate Windows default for calls, and let you change it | 0.2.0 |
@@ -22,12 +22,13 @@ See [ROADMAP.md](ROADMAP.md) for the phases and their acceptance criteria.
 
 ## Status
 
-31 December 2026. The last test build is 0.1.9. It has the new name, but no new features.
+31 December 2026. The last test build is 0.1.9. There is no release with the new features yet.
 
 | Part | State |
 |---|---|
-| Output and input switching, presets, app volume, equalizer | Planned. No code yet |
-| Tray app and settings | Work with the codec add-on in Simulation mode. They will be adapted to the new features |
+| Output and input switching, presets, app volume, equalizer | In the code. Tested only with simulated audio. The equalizer was not tested with the real Equalizer APO |
+| Tray app and settings | Work in Simulation mode, and show the real devices of Windows |
+| Codec of a Bluetooth headset without the add-on | Planned. The app shows `Codec unknown` |
 | Installer | Install, upgrade, repair and uninstall passed in a Windows 11 VM with 0.1.8. The upgrade to 0.1.9, which has the new name, passed only the sandbox test |
 | Downloads | No binary release yet. Build it from source |
 

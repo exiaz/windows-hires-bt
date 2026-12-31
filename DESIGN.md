@@ -2,7 +2,7 @@
 
 **31 Desember 2026.** UI yang sudah dibuat tetap dipakai: tampilan glass, flyout, rail ikon, kartu, segment, gambar headset, light dan dark mode. Yang berubah adalah isinya, dari codec satu headset menjadi output, input dan preset seluruh Windows. Teks UI berbahasa Inggris. Nama perangkat di contoh hanya ilustrasi.
 
-Mockup interaktif: [mockup/audio-control.html](mockup/audio-control.html). Statusnya **menunggu persetujuan**. UI WPF belum diubah.
+Mockup interaktif: [mockup/audio-control.html](mockup/audio-control.html). Disetujui 31 Desember 2026 dan sudah diterapkan ke UI WPF.
 
 ## Prinsip
 
@@ -125,7 +125,7 @@ Berlaku di flyout, Home, daftar perangkat dan tooltip tray.
 | LDAC lewat add-on | Logo LDAC dan bitrate. Logo Hi-Res hanya pada 96 kHz dan 990 kbps |
 | Mic headset sedang dipakai | `Hands-free`, `Headset mic in use`, label `Call quality` |
 | Belum ada audio | `Codec appears when audio plays` |
-| Pembacaan codec dimatikan di Settings, atau gagal | `Codec unknown` dan tombol `Show codec` |
+| Codec tidak bisa dibaca. Tanpa add-on, ini berlaku untuk semua headset sampai pembaca ETW (ROADMAP M1) ada | `Codec unknown`, tanpa tombol |
 
 Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator. Setup sudah berjalan sebagai administrator, jadi pembaca codec didaftarkan satu kali saat instalasi dan app tidak meminta izin lagi. Cara membacanya **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
 
