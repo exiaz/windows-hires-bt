@@ -46,11 +46,11 @@ Ukuran 922×612, minimum lebar 430 px. Rail kiri 82 px berisi ikon dengan toolti
 |---|---|---|
 | Home | Kartu output aktif, lalu kartu Input dan Calls, lalu semua perangkat dengan status `Active`, `Available`, `Not connected` atau `Disabled` | 0.2.0 |
 | Presets | Daftar preset, editor, dan langkah sekali-saja untuk app terkait | 0.3.0 |
-| Apps | Tiap app yang bersuara: ikon, nama, volume, mute, pilihan perangkat | 0.4.0 |
+| Apps | Tiap app yang bersuara: ikon asli app itu, nama, volume, mute, pilihan perangkat | 0.4.0 |
 | Equalizer | Output yang diedit, grafik respons, band, preamp, bypass | 0.5.0 |
 | Codec | Halaman codec yang sekarang, hanya kalau add-on terpasang | Sudah ada |
 | Diagnostics | Perangkat dan role, hasil perintah terakhir, versi. `Copy diagnostics` tetap lewat preview yang disamarkan | 0.2.0 |
-| Settings | Gambar perangkat, buka saat login, tombol Windows Sound settings. Bagian driver hanya kalau add-on terpasang | 0.2.0 |
+| Settings | Buka saat login, tampilkan codec Bluetooth, pencarian gambar, gambar untuk output dan input, tombol Windows Sound settings. Bagian driver hanya kalau add-on terpasang | 0.2.0 |
 
 ### Pemakaian ulang UI yang ada
 
@@ -64,9 +64,23 @@ Ukuran 922×612, minimum lebar 430 px. Rail kiri 82 px berisi ikon dengan toolti
 | Kartu codec (`CodecCard`) | Tetap di halaman Codec. Bentuknya dipakai juga untuk kartu preset |
 | Banner service mati (`Offline`) | Hanya untuk add-on codec |
 | `Apply`, `Reconnect now`, `Restore last working` | Tetap di halaman Codec |
-| Pencarian gambar headset | Tetap, untuk semua perangkat yang modelnya dikenali. Perangkat lain memakai ikon speaker, headphone atau mic |
+| Pencarian gambar headset | Tetap, untuk output dan input yang modelnya dikenali. Perangkat lain memakai ikon speaker, headphone atau mic, atau gambar yang dipilih pengguna |
 
 Yang benar-benar baru hanya slider volume, editor preset dan editor EQ.
+
+### Jarak teks
+
+Jarak minimum, diukur dari teks yang terlihat dan diperiksa otomatis oleh `mockup/check.cjs`:
+
+| Tempat | Minimum |
+|---|---|
+| Dua baris teks yang bertumpuk | 4 px |
+| Teks ke garis pemisah | 8 px |
+| Teks ke sisi kiri dan kanan kotak atau tombol | 10 px |
+
+### Ikon app
+
+Preset dan halaman Apps memakai ikon asli dari app yang terpasang, bukan gambar buatan sendiri. App Store dan app biasa sama-sama didukung. App tanpa ikon yang bisa dibaca memakai simbol umum, dan `System sounds` memakai simbol lonceng.
 
 ### Presets
 
@@ -111,9 +125,9 @@ Berlaku di flyout, Home, daftar perangkat dan tooltip tray.
 | LDAC lewat add-on | Logo LDAC dan bitrate. Logo Hi-Res hanya pada 96 kHz dan 990 kbps |
 | Mic headset sedang dipakai | `Hands-free`, `Headset mic in use`, label `Call quality` |
 | Belum ada audio | `Codec appears when audio plays` |
-| Pembacaan codec belum diizinkan | `Codec unknown` dan tombol `Show codec` |
+| Pembacaan codec dimatikan di Settings, atau gagal | `Codec unknown` dan tombol `Show codec` |
 
-Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator, jadi pengguna diminta izin lebih dulu. Cara membacanya **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
+Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator. Setup sudah berjalan sebagai administrator, jadi pembaca codec didaftarkan satu kali saat instalasi dan app tidak meminta izin lagi. Cara membacanya **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
 
 ### Add-on codec
 

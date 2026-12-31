@@ -1,6 +1,6 @@
 # Windows Audio Control
 
-A tray app for Windows 11 x64 that puts your audio settings in one place. The goal is to change the output and input quickly, save them as presets for games, Discord, Zoom, OBS and music, and give each output its own equalizer. The main app will need no driver, no service and no administrator rights after installation.
+A tray app for Windows 11 x64 that puts your audio settings in one place. The goal is to change the output and input quickly, save them as presets for games, Discord, Zoom, OBS and music, and give each output its own equalizer. Setup always needs administrator rights. After installation, the main app will run as a standard user and will need no driver and no service.
 
 > [!WARNING]
 > **The project changed direction on 31 December 2026.** It was a Bluetooth LDAC driver named Windows Hi-res BT. The new features in this document are planned and are not in the code yet. The code today contains the user interface, the installer and the Bluetooth codec add-on.
@@ -126,7 +126,7 @@ build/cmake-x64/whbt_ctl.exe status
 .\scripts\build-installer.ps1 -SkipDriverBuild
 ```
 
-The result is in `dist\`. Setup selects **Simulation** mode by default, which does not use your Bluetooth devices. For an unattended install, set `DOTNET_DISABLE_GUI_ERRORS=1` first. Without it, a PC that does not have the .NET 10 Desktop Runtime shows a dialog, also with `/quiet`.
+The result is in `dist\`. Setup always needs administrator rights, so Windows shows a UAC prompt when it starts. Setup selects **Simulation** mode by default, which does not use your Bluetooth devices. For an unattended install, set `DOTNET_DISABLE_GUI_ERRORS=1` first. Without it, a PC that does not have the .NET 10 Desktop Runtime shows a dialog, also with `/quiet`.
 
 ## Documentation
 

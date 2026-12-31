@@ -8,7 +8,7 @@ Satu app kecil di tray untuk mengatur audio Windows. Pengguna mengganti output d
 
 Tiga janji yang tidak boleh dilanggar:
 
-1. **Jalan di Windows 11 biasa.** Fitur inti tidak memerlukan admin, driver, service, atau perubahan Secure Boot dan Memory Integrity.
+1. **Jalan di Windows 11 biasa.** Setup selalu meminta administrator, satu kali saat instalasi. Setelah itu app berjalan sebagai user biasa. Fitur inti tidak memerlukan driver, service, atau perubahan Secure Boot dan Memory Integrity.
 2. **Tidak mengubah audio tanpa tindakan pengguna.** Tiap perubahan dari app bisa dibatalkan dengan `Undo`.
 3. **Menampilkan keadaan yang sebenarnya.** Status dibaca kembali dari Windows setelah tiap perubahan, bukan ditebak dari tombol yang diklik.
 
@@ -31,10 +31,11 @@ Sejak update keamanan April 2026, [Windows Driver Policy](https://support.micros
 | Fitur | Versi | Cara kerja dan batas |
 |---|---|---|
 | Ganti output, input, dan perangkat call | 0.2.0 | Mengubah default Windows untuk semua app. Volume dan mute untuk perangkat aktif |
-| Codec yang dipakai headset Bluetooth | 0.2.0 | Tampil di samping nama headset, tanpa add-on. Perlu izin administrator. Cara membacanya belum diuji |
-| Setup tanpa service dan driver | 0.2.0 | Instalasi default hanya berisi app. Add-on codec dipilih terpisah |
+| Codec yang dipakai headset Bluetooth | 0.2.0 | Tampil di samping nama headset, tanpa add-on. Izinnya diberikan lewat Setup. Cara membacanya belum diuji |
+| Gambar output dan input | 0.2.0 | Dicari dari nama model di iFixit, lalu Wikimedia Commons. Tidak semua model ada, jadi gambar bisa dipilih sendiri |
+| Setup tanpa service dan driver | 0.2.0 | Wajib administrator. Instalasi default hanya berisi app. Add-on codec dipilih terpisah |
 | Preset | 0.3.0 | Diterapkan dengan satu klik, bisa di-`Undo`. Pengguna bisa mengubah, menambah dan menghapus preset |
-| Mixer per app | 0.4.0 | Volume dan mute tiap app yang sedang bersuara |
+| Mixer per app | 0.4.0 | Volume dan mute tiap app yang sedang bersuara, dengan ikon asli app itu |
 | Output dan input per app | 0.4.0 | Contoh: musik ke speaker, game ke headphone. Beberapa app baru pindah setelah dibuka ulang |
 | PEQ per output | 0.5.0 | Tiap output punya profil EQ sendiri, atau satu profil untuk semua output. Memerlukan Equalizer APO yang dipasang pengguna |
 | Codec Bluetooth hi-res (add-on) | Ditahan | LDAC dan SBC lewat driver sendiri. Hanya untuk lab sampai ada jalur signing |
@@ -97,7 +98,7 @@ Tanpa add-on, headset Bluetooth tetap memakai codec bawaan Windows. USB transmit
 - Windows 11 x64. Laptop uji utama Axioo Mybook Hype 5 AMD X6. UI berbahasa Inggris.
 - Windows tidak menyediakan API resmi untuk mengganti default device atau output per app. App memakai antarmuka internal Windows yang juga dipakai SoundSwitch dan sejenisnya. Update Windows bisa merusaknya, jadi app memeriksa hasil tiap perubahan dan menyediakan jalan ke Windows Settings.
 - FiiO BR13 dikecualikan atas permintaan pemilik, termasuk sebagai alat ukur.
-- Data app tersimpan lokal. Satu-satunya akses internet adalah pencarian gambar headset di Wikimedia Commons, yang mengirim nama model yang dikenali dan bisa dimatikan di Settings.
+- Data app tersimpan lokal. Satu-satunya akses internet adalah pencarian gambar perangkat di iFixit dan Wikimedia Commons. App hanya mengirim nama model: model Bluetooth yang dikenali, atau nama produk dari perangkat USB. Nama yang diketik pengguna tidak dikirim. Pencarian bisa dimatikan di Settings.
 
 ## Keputusan yang masih terbuka
 

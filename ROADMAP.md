@@ -7,8 +7,9 @@
 | Bagian | Keadaan |
 |---|---|
 | UI tray, flyout dan settings | Ada, bisa dipakai ulang. Isinya masih tentang codec |
-| Setup, upgrade, uninstall | Ada dan lulus di VM sampai 0.1.8. Versi 0.1.9 dengan nama baru baru lulus uji sandbox di host. Masih memasang service codec secara default |
-| Baca daftar perangkat audio | Ada di service C++ ([audio_capture.cpp](src/audio_capture.cpp)), belum ada di app |
+| Setup, upgrade, uninstall | Ada dan lulus di VM sampai 0.1.8. Versi 0.1.9 dengan nama baru baru lulus uji sandbox di host. Selalu meminta administrator. Masih memasang service codec secara default |
+| Baca daftar perangkat audio | Ada di [AudioDevices.cs](ui/WindowsHiResBt.Core/AudioDevices.cs) untuk output, input dan app yang bersuara. Belum tersambung ke UI |
+| Gambar perangkat dan ikon asli app | Pencarian di iFixit dan Commons serta pembacaan ikon ada dan sudah diuji. UI yang ada baru memakainya untuk headset Bluetooth |
 | Ganti output dan input | Belum ada kode. Antarmuka Windows yang dibutuhkan tersedia di laptop pemilik, tetapi perintah mengganti belum pernah dijalankan |
 | Preset, mixer, PEQ | Belum ada kode |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
@@ -31,11 +32,11 @@ Tiap tahap menghasilkan versi yang bisa dipakai sendiri. Tahap berikutnya tidak 
 
 Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko terbesar dan diuji paling awal. Detail teknis ada di [ARCHITECTURE.md](ARCHITECTURE.md).
 
-1. Tulis interop Core Audio di `WindowsHiResBt.Core`: baca perangkat, dengar notifikasi, ganti default untuk ketiga role, serta atur dan hapus perangkat per app.
+1. Lengkapi interop Core Audio di `WindowsHiResBt.Core`. Membaca perangkat dan app sudah ada. Tambahkan: dengar notifikasi, ganti default untuk ketiga role, serta atur dan hapus perangkat per app.
 2. Tambah mode uji `--live-audio` di project test. Mode ini mencatat keadaan awal, mengganti, membaca kembali, lalu mengembalikan keadaan awal, juga saat terjadi error.
 3. Jalankan di `Win11-BT-Lab`, lalu di Axioo. Uji di Axioo mengubah default device selama beberapa detik, jadi perlu izin pemilik lebih dulu.
 4. Catat perilaku app yang sedang berjalan saat default berubah: satu browser, satu game, Discord, Zoom, OBS.
-5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft-Windows-BthA2DP`, dengan hak administrator dan headset asli. Pilih cara meminta izinnya: satu kali lewat scheduled task, atau UAC tiap kali membaca.
+5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft-Windows-BthA2DP`, dengan hak administrator dan headset asli. Setup sudah administrator, jadi pembacanya didaftarkan satu kali saat instalasi. Rencananya scheduled task, bukan service.
 
 **Lulus** bila 20 kali ganti dan kembali berhasil untuk tiap role tanpa admin, hasil baca selalu cocok, keadaan akhir sama dengan awal, dan perubahan dari Windows Settings terbaca dalam satu detik.
 

@@ -1,6 +1,6 @@
 # Windows Audio Control · Arsitektur
 
-**31 Desember 2026 · Rencana untuk inti app, belum ada kodenya.** Arsitektur driver dan codec yang sudah dibangun ada di [CODEC_ARCHITECTURE.md](CODEC_ARCHITECTURE.md).
+**31 Desember 2026 · Rencana untuk inti app. Kode yang sudah ada: baca perangkat, app dan ikonnya, serta pencarian gambar.** Arsitektur driver dan codec yang sudah dibangun ada di [CODEC_ARCHITECTURE.md](CODEC_ARCHITECTURE.md).
 
 ## Gambaran
 
@@ -18,6 +18,8 @@ App inti hanya mengirim perintah ke Windows. App tidak menyentuh aliran audio, j
 
 Semua ini berjalan di proses app, bukan di service. Default device, volume dan aturan per app milik sesi pengguna yang login, sedangkan service berjalan di session 0. Karena itu inti app tidak memerlukan `WindowsHiResBtSvc`.
 
+**Hak akses.** Setup selalu berjalan sebagai administrator (`requireAdministrator`). App tetap `asInvoker`, karena app administrator memunculkan UAC tiap kali login, menurunkan hak admin ke app yang dibukanya, dan tidak menerima drag and drop dari Explorer. Pekerjaan yang butuh administrator didaftarkan oleh Setup, bukan dijalankan oleh app.
+
 ## API yang dipakai
 
 | Kebutuhan | Antarmuka | Status |
@@ -25,6 +27,8 @@ Semua ini berjalan di proses app, bukan di service. Default device, volume dan a
 | Daftar perangkat, default per role, notifikasi | [`IMMDeviceEnumerator`](https://learn.microsoft.com/en-us/windows/win32/api/mmdeviceapi/nn-mmdeviceapi-immdeviceenumerator) | Resmi |
 | Volume dan mute perangkat | [`IAudioEndpointVolume`](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudioendpointvolume) | Resmi |
 | Daftar app, volume dan mute per app | [`IAudioSessionManager2`](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nn-audiopolicy-iaudiosessionmanager2) | Resmi |
+| Ikon dan nama asli app | `IShellItemImageFactory`, dari file program atau `shell:AppsFolder` untuk app Store | Resmi. Kode: [AppIdentity.cs](ui/WindowsHiResBt.Core/AppIdentity.cs) |
+| Gambar perangkat | API pencarian iFixit, lalu Wikimedia Commons | Publik. Kode: [PictureSearch.cs](ui/WindowsHiResBt.Core/PictureSearch.cs) |
 | Ganti default device | `IPolicyConfig::SetDefaultEndpoint` | Tidak resmi. Dipakai SoundSwitch, EarTrumpet dan sejenisnya |
 | Perangkat per app | `Windows.Media.Internal.AudioPolicyConfig` | Tidak resmi. IID-nya pernah berubah antarversi Windows |
 | Buka pengaturan Windows | `ms-settings:sound` | Resmi, jalan cadangan kalau dua baris di atas gagal |
