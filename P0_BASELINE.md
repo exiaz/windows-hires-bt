@@ -254,6 +254,16 @@ Setup dengan SHA-256 di atas dijalankan melalui UAC dengan `/install /quiet /no-
 - Saat UI Automation memilih output melalui Home, perpindahan ke CABLE Input dan kembali ke Speakers terkonfirmasi dalam 198 ms dan 195 ms. Saat kembali, Calls ikut ke Speakers. `AudioViewModel.Select` menganggap kedua output yang sama sebagai pilihan untuk mengikuti output utama. Pengujian memulihkan call output ke CABLE Input secara terpisah. Keenam default, volume dan mute semua endpoint aktif cocok dengan keadaan awal.
 - Belum diuji di laptop ini: reboot untuk autostart, sleep/resume, headset Bluetooth fisik, ETW, game, Discord, Zoom dan OBS.
 
+### M1 dan M2 · Calls di laptop utama, 0.1.11 (31 Desember 2026)
+
+Pada 0.1.10, uji Home mengonfirmasi bug yang sama pada mic. Saat Input berpindah dari Microphone Array ke CABLE Output dan kembali, call input ikut kembali ke Microphone Array. Uji memulihkan CABLE Output. Versi 0.1.11 menyimpan pilihan terpisah untuk speaker dan mic di `call-devices.json` per user. Aplikasi membaca kembali keadaan Windows saat dibuka.
+
+- Setup x64 lokal, belum ditandatangani. SHA-256 `2f9e210ade990de72c2f96b9f3cb73d8247db8b4abef4227fdda4578c9218622`. SHA-256 app `72d737b861d2c1a480b402770d23661126832d469423b024921379f42656eae1`.
+- Offline 190/190 termasuk preset, Undo dan memuat ulang pilihan. `tests/p6_installer.ps1` dan upgrade app-only 0.1.10 ke 0.1.11 lalu uninstall lulus di sandbox.
+- Upgrade melalui UAC dengan `/install /quiet /no-service /no-launch` keluar dengan kode 0. Lima file, tiga shortcut dan autostart terverifikasi. Manifest mencatat `codecAddon=false` dan `registerService=false`. Service dan driver codec tidak ada. Hash 80 binding Bluetooth/media dan 117 paket OEM tetap sama.
+- Home dari Program Files lulus uji UI Automation. Output dan Input dipindah ke CABLE Input dan CABLE Output, lalu kembali ke Speakers dan Microphone Array. Speaker dan mic Calls tetap di CABLE. Memilih `Same as output` membuat keduanya mengikuti perangkat utama. Kedua kombinasi campuran juga lulus. Uji terpisah dengan Core Audio asli memuat ulang `AudioViewModel` saat perangkat berimpit dan mempertahankan kedua pilihan.
+- `--live-audio` lulus 356/356 termasuk pemeriksaan offline. Output, input, call output dan call input masing-masing lulus 20 putaran pergi dan kembali. Keenam default, volume dan mute sama dengan keadaan awal. Uji ini memeriksa routing. Kualitas rekaman mic, panggilan nyata, headset Bluetooth dan sleep/resume belum diuji. Uji Edge dan VM tidak diulang untuk 0.1.11.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

@@ -20,6 +20,7 @@ static class AudioTests
         try
         {
             await Devices(check, folder);
+            await SeparateCalls(check, Path.Combine(folder, "calls"));
             await Presets(check, folder);
             await Apps(check, folder);
             await Equalizer(check, folder);
@@ -81,6 +82,65 @@ static class AudioTests
         check(vm is { StripText: "Codec unknown", CodecText: "Unknown" }, "unknown codec without the add-on");
         string text = vm.GetDiagnostics("1.2.3");
         check(text.Contains("Output: Bluetooth") && !text.Contains("WH950NB") && !text.Contains("HyperX"), "no device names in diagnostics");
+    }
+
+    static async Task SeparateCalls(Action<bool, string> check, string folder)
+    {
+        var (audio, _, vm) = Create(folder);
+        audio.SetDefault(DemoAudio.Cable, true);
+        audio.SetDefault(DemoAudio.Microphone, true);
+        await vm.RefreshAsync();
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Cable));
+        await vm.Select(vm.Inputs.First(d => d.Id == DemoAudio.Microphone));
+        await vm.RefreshAsync();
+        check(vm.Calls.Id == DemoAudio.Cable, "overlap does not select Same as output");
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Headset));
+        await vm.Select(vm.Inputs.First(d => d.Id == DemoAudio.UsbMic));
+        check(vm.State.CallOutput == DemoAudio.Cable, "round trip keeps the separate call speaker");
+        check(vm.State.CallInput == DemoAudio.Microphone, "round trip keeps the separate call mic");
+
+        audio.SetDefault(DemoAudio.Cable, true);
+        audio.SetDefault(DemoAudio.Microphone, true);
+        await vm.RefreshAsync();
+        audio.SetDefault(DemoAudio.Cable, false);
+        audio.SetDefault(DemoAudio.Microphone, false);
+        await vm.RefreshAsync();
+        var (next, _, fresh) = Create(folder);
+        next.SetDefault(DemoAudio.Cable, false);
+        next.SetDefault(DemoAudio.Cable, true);
+        next.SetDefault(DemoAudio.Microphone, false);
+        next.SetDefault(DemoAudio.Microphone, true);
+        await fresh.RefreshAsync();
+        check(fresh.Calls.Id == DemoAudio.Cable, "restart during overlap keeps the separate call speaker");
+        var move = new PresetItem(new Preset("Move") { Output = new(DemoAudio.Speakers, "Speakers"), Input = new(DemoAudio.UsbMic, "USB") });
+        check(await fresh.Apply(move) && fresh.State is { CallOutput: DemoAudio.Cable, CallInput: DemoAudio.Microphone },
+            "preset without Calls preserves both separate devices");
+        fresh.MessageActions[0].Run();
+        await WaitFor(() => fresh.Message.StartsWith("Your"));
+        check(fresh.Calls.Id == DemoAudio.Cable, "Undo restores the separate choice during overlap");
+        var linked = new PresetItem(move.Preset with { Calls = DeviceRef.Same });
+        check(await fresh.Apply(linked) && fresh.Calls.Id == "" && fresh.State.CallInput == DemoAudio.UsbMic,
+            "preset can explicitly link both call devices");
+        fresh.MessageActions[0].Run();
+        await WaitFor(() => fresh.Message.StartsWith("Your"));
+        check(fresh.Calls.Id == DemoAudio.Cable && await fresh.Apply(move) && fresh.State.CallInput == DemoAudio.Microphone,
+            "Undo restores both separate choices after linking");
+        fresh.MessageActions[0].Run();
+        await WaitFor(() => fresh.Message.StartsWith("Your"));
+        await fresh.SelectCalls(fresh.CallOutputs[0]);
+        check(await fresh.Apply(move) && fresh.State is { CallOutput: DemoAudio.Speakers, CallInput: DemoAudio.UsbMic },
+            "explicit Same as output resumes following for both roles");
+        await fresh.SelectCalls(fresh.CallOutputs.First(d => d.Id == DemoAudio.Speakers));
+        await fresh.Select(fresh.Outputs.First(d => d.Id == DemoAudio.Monitor));
+        check(fresh.State.CallOutput == DemoAudio.Speakers, "choosing the current output explicitly keeps it for calls");
+
+        next.SetDefault(DemoAudio.Monitor, true);
+        next.SetDefault(DemoAudio.Microphone, true);
+        await fresh.RefreshAsync();
+        fresh.Edit(fresh.Presets[0]);
+        fresh.UseCurrentSetup();
+        check(fresh.Presets[0].Preset.Calls is null && await fresh.Apply(fresh.Presets[0]) && fresh.State.CallInput == DemoAudio.Microphone,
+            "capturing a linked speaker does not overwrite a separate call mic");
     }
 
     static async Task Presets(Action<bool, string> check, string folder)

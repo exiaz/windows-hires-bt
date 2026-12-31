@@ -6,11 +6,11 @@
 
 | Bagian | Keadaan |
 |---|---|
-| UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan. Home diuji di laptop utama. Ada masalah saat output sementara sama dengan perangkat Calls |
-| Setup, upgrade, uninstall | 0.1.10 terpasang di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall lulus 46/46 checks di VM |
+| UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan. Home mempertahankan speaker dan mic Calls yang dipilih terpisah saat perangkat utama sempat sama |
+| Setup, upgrade, uninstall | Upgrade 0.1.10 ke 0.1.11 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
-| Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Perilaku Calls di Home perlu diperbaiki |
+| Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Pilihan Calls di Home diuji di laptop utama |
 | Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset belum bisa menyimpan aturan per app, volume mic dan input call |
 | Codec headset tanpa add-on | Belum ada. UI menampilkan `Codec unknown` |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
@@ -51,7 +51,7 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 
 ## M2 · Switcher (0.2.0)
 
-**Temuan di laptop utama, 0.1.10.** Dengan Speakers sebagai output dan CABLE Input sebagai Calls, pilih CABLE Input di Home lalu kembali ke Speakers. Calls ikut pindah ke Speakers. Pertahankan pilihan Calls yang terpisah saat kedua output kebetulan sama. Uji juga perpindahan setelah pengguna sengaja memilih `Same as output`. Konfigurasi awal laptop sudah dipulihkan.
+**31 Desember 2026 · Setup 0.1.11, laptop utama.** Pada 0.1.10, speaker dan mic Calls ikut berpindah setelah perangkat utama sempat sama. Perbaikan di 0.1.11 lulus uji Home untuk pilihan terpisah, `Same as output` dan kedua kombinasi campuran. Konfigurasi awal laptop sudah dipulihkan. [Hasil uji](P0_BASELINE.md) mencakup upgrade tanpa add-on dan 20 putaran per role.
 
 **31 Desember 2026 · Setup 0.1.10, build uji lokal.** Instalasi baru dan repair tanpa add-on lulus di Win11-BT-Lab. Upgrade dari 0.1.8 mempertahankan service dan recovery tools. Setelah Windows Audio di-restart di guest, Home kembali menampilkan Speakers dan Microphone. [Catatan lab](P0_BASELINE.md) memuat hasil dan batas uji. Penyambungan ulang headset fisik, sleep/resume dan pembacaan codec masih terbuka. Setup belum memiliki tanda tangan Authenticode.
 

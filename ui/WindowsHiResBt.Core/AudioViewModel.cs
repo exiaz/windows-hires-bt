@@ -12,6 +12,9 @@ public sealed class AudioViewModel : Observable
     private const string SameId = "";
     private readonly IAudioControl _audio;
     private readonly JsonFile<PresetFile> _store;
+    private sealed record CallPins(string? Output = null, string? Input = null);
+    private readonly JsonFile<CallPins> _callStore;
+    private CallPins _pins;
     private readonly SemaphoreSlim _turn = new(1);
     private readonly Dictionary<string, DeviceItem> _items = [], _callItems = [];
     private readonly Dictionary<string, (string Rule, DateTime Since)> _wrongOutput = [];
@@ -33,6 +36,9 @@ public sealed class AudioViewModel : Observable
         Codec = codec;
         Equalizer = new(folder, apo);
         _store = PresetFile.In(folder);
+        _callStore = new(Path.Combine(folder, "call-devices.json"),
+            p => p.Output is null or { Length: > 0 and <= 512 } && p.Input is null or { Length: > 0 and <= 512 });
+        _pins = _callStore.Load() ?? new();
         var saved = _store.Load()?.Presets ?? [.. PresetFile.Names.Select(n => new Preset(n))];
         foreach (var preset in saved) Presets.Add(new PresetItem(preset));
         Sync(FirstPresets, [.. Presets.Take(5)]);
@@ -74,6 +80,8 @@ public sealed class AudioViewModel : Observable
     public bool HasInput => Input != _noInput;
     public bool NoOutput => _loaded && !HasOutput;
     public string CallMic => _state.CallInput.Length == 0 ? "" : $"Mic: {Title(_state.CallInput)}";
+    private bool CallsFollowOutput => _pins.Output is null && _state.CallOutput == _state.Output;
+    private bool CallsFollowInput => _pins.Input is null && _state.CallInput == _state.Input;
     public string OutputProfile => Equalizer.ProfileOf(_state.Output);
     public IReadOnlyList<EqBand> OutputBands => Equalizer.BandsOf(_state.Output);
     public bool HasApps => Apps.Count > 0;
@@ -147,7 +155,7 @@ public sealed class AudioViewModel : Observable
     }
 
     // Runs a change on another thread and shows the state that Windows reports after it.
-    private async Task<T?> Change<T>(Func<T> work, bool quiet = false)
+    private async Task<T?> Change<T>(Func<T> work, bool quiet = false, Func<T?, CallPins?>? calls = null)
     {
         if (!quiet) IsBusy = true;
         await _turn.WaitAsync();
@@ -160,7 +168,7 @@ public sealed class AudioViewModel : Observable
                 catch (Exception ex) when (IsAudioError(ex)) { }
                 return (value, TryRead());
             });
-            if (state is not null) Show(state, own: true);
+            if (state is not null) Show(state, own: true, calls?.Invoke(result));
             return result;
         }
         finally
@@ -172,14 +180,27 @@ public sealed class AudioViewModel : Observable
 
     private string Title(string id) => _items.TryGetValue(id, out var item) ? item.Title : "";
 
-    private void Show(AudioState state, bool own)
+    private void Show(AudioState state, bool own, CallPins? choice = null)
     {
         var old = _state;
         _state = state;
         ShowDevices();
         Output = _items.GetValueOrDefault(state.Output, _none);
         Input = _items.GetValueOrDefault(state.Input, _noInput);
-        bool same = state.CallOutput == state.Output || state.CallOutput.Length == 0;
+        // Windows reports endpoints, not whether two matching roles should stay linked.
+        static string? Pin(string main, string call, string? previous)
+        {
+            if (call.Length == 0 || main.Length == 0) return previous;
+            return call != main || call == previous ? call : null;
+        }
+        var prior = choice ?? _pins;
+        var pins = new CallPins(Pin(state.Output, state.CallOutput, prior.Output), Pin(state.Input, state.CallInput, prior.Input));
+        if (pins != _pins)
+        {
+            _pins = pins;
+            if (!_callStore.Save(pins)) Say("The call device choices could not be saved.");
+        }
+        bool same = _pins.Output is null || state.CallOutput.Length == 0;
         Calls = _callItems.GetValueOrDefault(same ? SameId : state.CallOutput, _callItems[SameId]);
         foreach (var item in Outputs) item.IsCurrent = item == Output;
         foreach (var item in Inputs) item.IsCurrent = item == Input;
@@ -187,7 +208,7 @@ public sealed class AudioViewModel : Observable
 
         if (_volumeTarget is null && DateTime.UtcNow > _volumeHold) Set(ref _volume, Math.Round(state.Volume), nameof(Volume));
         ShowApps();
-        if (_loaded && !own && (old.Output != state.Output || old.Input != state.Input || old.CallOutput != state.CallOutput))
+        if (_loaded && !own && (old.Output != state.Output || old.Input != state.Input || old.CallOutput != state.CallOutput || old.CallInput != state.CallInput))
         {
             // Another app or Windows changed a device. Undo would now change more than the last preset.
             Say("");
@@ -329,8 +350,7 @@ public sealed class AudioViewModel : Observable
             Say($"{item.Title} is not connected.", result: $"The {kind} is not connected");
             return;
         }
-        // Calls keep the same device as the output, unless the user chose another device for them.
-        bool follow = item.IsInput ? _state.CallInput == _state.Input : _state.CallOutput == _state.Output;
+        bool follow = item.IsInput ? CallsFollowInput : CallsFollowOutput;
         _switching = item;
         var (main, calls) = await Change(() =>
         {
@@ -360,16 +380,17 @@ public sealed class AudioViewModel : Observable
     // "Same as output" also puts the call microphone back to the input.
     public async Task SelectCalls(DeviceItem item)
     {
-        if (item == Calls && (item.Id != SameId || _state.CallInput == _state.Input) || IsBusy) return;
+        if (item == Calls && (item.Id != SameId || CallsFollowInput) || IsBusy) return;
         if (!item.Connected)
         {
             Say($"{item.Title} is not connected.", result: "The device for calls is not connected");
             return;
         }
         string output = _state.Output, input = _state.Input;
+        var choice = item.Id == SameId ? new CallPins() : _pins with { Output = item.Id };
         bool ok = await Change(() => item.Id == SameId
             ? _audio.SetDefault(output, true) & (input.Length == 0 || _audio.SetDefault(input, true))
-            : _audio.SetDefault(item.Id, true));
+            : _audio.SetDefault(item.Id, true), calls: success => success ? choice : null);
         MarkApplied(null);
         Say(ok ? $"Calls: {item.Title}" : $"Windows did not switch the device for calls. Still using {(Calls.Id == SameId ? Output : Calls).Title}.",
             ok ? null : [new("Try again", () => _ = SelectCalls(item)), new("Open Windows sound settings", () => OpenRequested?.Invoke("sound"))],
@@ -541,7 +562,7 @@ public sealed class AudioViewModel : Observable
         {
             Output = new(Output.Id, Output.Title),
             Input = HasInput ? new(Input.Id, Input.Title) : null,
-            Calls = Calls.Id == SameId ? DeviceRef.Same : new(Calls.Id, Calls.Title),
+            Calls = Calls.Id != SameId ? new(Calls.Id, Calls.Title) : _pins.Input is null ? DeviceRef.Same : null,
             Volume = (int)Volume,
             MicMuted = HasInput ? InputMuted : null,
             Equalizer = Equalizer.On ? OutputProfile : null,
@@ -553,7 +574,7 @@ public sealed class AudioViewModel : Observable
         foreach (var preset in Presets) preset.IsApplied = preset == item;
     }
 
-    private sealed record Setup(string Output, string Input, string CallOutput, string CallInput, List<(string Device, double? Volume, bool? Muted)> Levels, string EqOutput, string EqProfile);
+    private sealed record Setup(string Output, string Input, string CallOutput, string CallInput, CallPins Pins, List<(string Device, double? Volume, bool? Muted)> Levels, string EqOutput, string EqProfile);
 
     public async Task<bool> Apply(PresetItem item)
     {
@@ -585,15 +606,17 @@ public sealed class AudioViewModel : Observable
 
         string output = p.Output?.Id ?? _state.Output, input = p.Input?.Id ?? _state.Input;
         bool same = p.Calls?.Id == DeviceRef.Same.Id;
-        string callOutput = same || (p.Calls is null && _state.CallOutput == _state.Output) ? output : p.Calls?.Id ?? _state.CallOutput;
-        string callInput = same || _state.CallInput == _state.Input ? input : _state.CallInput;
+        var pins = _pins;
+        var choice = same ? new CallPins() : p.Calls is null ? pins : pins with { Output = p.Calls.Id };
+        string callOutput = same || (p.Calls is null && CallsFollowOutput) ? output : p.Calls?.Id ?? _state.CallOutput;
+        string callInput = same || CallsFollowInput ? input : _state.CallInput;
         var start = _state;
         string eqBefore = Equalizer.ProfileOf(output);
 
         var result = await Change(() =>
         {
             var levels = new[] { output, input }.Where(id => id.Length > 0).Select(id => (id, _audio.GetVolume(id), _audio.GetMuted(id))).ToList();
-            var setup = new Setup(start.Output, start.Input, start.CallOutput, start.CallInput, levels, output, eqBefore);
+            var setup = new Setup(start.Output, start.Input, start.CallOutput, start.CallInput, pins, levels, output, eqBefore);
             foreach (var (name, step) in new (string, Func<bool>)[]
             {
                 ("output", () => output.Length == 0 || _audio.SetDefault(output, false)),
@@ -605,7 +628,7 @@ public sealed class AudioViewModel : Observable
             })
                 if (!Try(step)) return (Setup: setup, Failed: name, Restored: Restore(setup));
             return (Setup: setup, Failed: "", Restored: true);
-        });
+        }, calls: result => result.Failed == "" ? choice : null);
 
         var (before, failed, restored) = result;
         if (before is null) (failed, restored) = ("audio", true);
@@ -633,7 +656,7 @@ public sealed class AudioViewModel : Observable
 
     private async Task<bool> Undo(Setup setup)
     {
-        bool ok = await Change(() => Restore(setup));
+        bool ok = await Change(() => Restore(setup), calls: restored => restored ? setup.Pins : null);
         return !Equalizer.Installed || Equalizer.ProfileOf(setup.EqOutput) == setup.EqProfile || Equalizer.Choose(setup.EqOutput, setup.EqProfile) ? ok : false;
     }
 
@@ -668,7 +691,7 @@ public sealed class AudioViewModel : Observable
             $"Windows Audio Control {version}", $"Windows {Environment.OSVersion.Version}",
             $"Output: {Kind(_state.Output)}, {Status}, volume {Volume}%{(Muted ? ", muted" : "")}",
             $"Input: {Kind(_state.Input)}{(InputMuted ? ", muted" : "")}",
-            $"Calls: {(Calls.Id == SameId ? "Same as output" : Kind(_state.CallOutput))}, microphone {(_state.CallInput == _state.Input ? "same as input" : Kind(_state.CallInput))}",
+            $"Calls: {(Calls.Id == SameId ? "Same as output" : Kind(_state.CallOutput))}, microphone {(CallsFollowInput ? "same as input" : Kind(_state.CallInput))}",
             $"Bluetooth codec: {CodecText}",
             $"Devices: {_state.Devices.Count(d => d is { Active: true, IsInput: false })} outputs, {_state.Devices.Count(d => d is { Active: true, IsInput: true })} inputs",
             $"Apps: {Apps.Count}, with their own output: {Apps.Count(a => !string.IsNullOrEmpty(a.Rule))}",
