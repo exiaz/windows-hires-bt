@@ -7,10 +7,10 @@
 | Bagian | Keadaan |
 |---|---|
 | UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan: Home, Presets, Apps, Equalizer, Codec, Diagnostics, Settings, flyout dan menu tray. Diperiksa di mode `--demo`, dan dibuka dengan data Windows asli tanpa mengubah audio |
-| Setup, upgrade, uninstall | Ada dan lulus di VM sampai 0.1.8. Versi 0.1.9 dengan nama baru baru lulus uji sandbox di host. Selalu meminta administrator. Masih memasang service codec secara default |
+| Setup, upgrade, uninstall | Setup 0.1.9 lulus 198/198 checks di VM, termasuk upgrade dari 0.1.0 dan dua restart. Selalu meminta administrator. Masih memasang service codec secara default |
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
-| Ganti output, input, call dan perangkat per app | Code ada, dengan hasil yang dibaca ulang dari Windows. **Belum pernah dijalankan di Windows asli**, baru di audio tiruan. Uji M1 di VM masih wajib |
+| Ganti output, input, call dan perangkat per app | Switching M1 lulus di Win11-BT-Lab. Routing Windows PowerShell dan Reset all diuji di Apps. Uji di laptop pemilik masih perlu izin |
 | Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset belum bisa menyimpan aturan per app, volume mic dan input call |
 | Codec headset tanpa add-on | Belum ada. UI menampilkan `Codec unknown` |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
@@ -32,6 +32,8 @@ Tiap tahap menghasilkan versi yang bisa dipakai sendiri. Tahap berikutnya tidak 
 | Codec | Add-on LDAC/SBC, ditahan | – |
 
 ## M1 · Uji kelayakan switching
+
+**31 Desember 2026 · Lulus di VM.** Dengan VB-CABLE dan High Definition Audio, `--live-audio` lulus 345/345 checks di desktop non-admin. Output, input, call output dan call input masing-masing berhasil 20 kali ganti dan kembali. Keenam default Windows cocok setelah tiap langkah dan kembali ke keadaan awal. Dari klik di Windows Settings sampai nama output di Home berubah perlu 509 ms ke CABLE Input dan 300 ms kembali ke Speakers. Ini waktu respons UI di guest. Lihat [catatan lab](P0_BASELINE.md). Uji Axioo, perilaku lima app dan ETW headset masih terbuka.
 
 Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko terbesar dan diuji paling awal. Detail teknis ada di [ARCHITECTURE.md](ARCHITECTURE.md).
 

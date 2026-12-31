@@ -210,6 +210,20 @@ Batas uji: Narrator berjalan dan kotak fokusnya mengikuti flyout dan settings, t
 
 Build final 0.1.8 (SHA256 `dc599bd0…`) lulus kelima fase service (195 checks, 0 gagal), 17/17 CTest, 75 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host tetap cocok 9/9. Log ada di `logs\0.1.8`.
 
+### M1 · Switching di Win11-BT-Lab (31 Desember 2026)
+
+Guest offline, 1 vCPU, semua controller USB nonaktif. Sebelum instalasi ada 1 output dan 1 input aktif. Setelah instalasi sementara VB-CABLE Pack 46 x64 dan reboot, Core Audio melaporkan 3 output dan 2 input aktif. Audio fisik host tidak diubah.
+
+Di desktop guest (session 1, Medium integrity), `WindowsHiResBt.Tests.exe --live-audio` lulus 345/345 checks. Tiap jalur (output, input, call output, call input) berhasil 20 putaran pergi dan kembali. Semua 160 hasil baca cocok, notifikasi diterima dan enam default akhir sama dengan awal. Saat memakai `dotnet.exe` dari shared folder, switching juga berhasil tetapi check path proses gagal. Jalankan executable lokal guest dengan `DOTNET_ROOT` menunjuk runtime lab.
+
+App tanpa `--demo` mengikuti klik di Windows Settings (System > Sound). Stopwatch guest sampai nama OutputPicker berubah lewat UI Automation mencatat 509 ms dari Speakers ke CABLE Input dan 300 ms untuk arah balik. Ini mengukur respons UI, bukan latency audio. Home dan tray flyout berhasil mengganti output. Volume, mute, menu klik kanan tray, preset Game dan Undo diuji. Apps membaca kembali CABLE Input untuk sesi Windows PowerShell dengan WAV senyap. Reset all mengembalikan Default output dan volume app 100%. Pengujian ini tidak membuktikan perpindahan stream yang sedang berbunyi atau perilaku headset fisik.
+
+### Setup 0.1.9 · Win11-BT-Lab (31 Desember 2026)
+
+Setelah M1, `tests/p6_lab_service.ps1` menguji upgrade 0.1.0 ke 0.1.9 (SHA256 Setup baru `9e95274c45e0524797de3d835d69660a8f23a959ff56bfce0f98f01378cbeb86`). Percobaan awal berhenti karena folder runtime tidak ada di samping script. Setelah menyalin subfolder `dotnet` lab (Desktop Runtime 10.0.10), pengujian diulang dari awal. Hasilnya 198 checks tanpa kegagalan, terdiri dari `install` 108, `stuck` 17, `frozen` 9, restart, `afterboot` 46, restart, dan `final` 18. Tray saat sign-in, pemulihan service, uninstall dan reinstall lulus. Paket driver dan binding Bluetooth tetap sama dengan awal uji Setup, saat VB-CABLE sudah terpasang.
+
+Setelah shutdown, snapshot `p6-before-installer` dipulihkan. Kondisi akhir sesuai awal, yaitu `poweroff`, 4 vCPU, kabel jaringan lepas, OHCI dan EHCI nonaktif, xHCI aktif tanpa USB filter. Instalasi sementara VB-CABLE tidak dipertahankan.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

@@ -69,16 +69,27 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
         lock (_gate) return Open<IAudioMeterInformation>(input) is { } meter && meter.GetPeakValue(out float peak) == 0 ? peak : 0;
     }
 
-    public bool SetDefault(string device, bool calls)
+    public bool SetDefault(string device, bool calls) => SetDefault(device, calls, out _);
+
+    public bool SetDefault(string device, bool calls, out string error)
     {
         lock (_gate)
         {
+            error = "Device is not active";
             if (AudioDevices.List().FirstOrDefault(d => d.Id == device) is not { } target) return false;
             int flow = target.IsInput ? Capture : Render;
             int[] roles = calls ? [2] : [0, 1];
             foreach (int role in roles)
-                if (Default(flow, role) != device && !UnofficialAudio.SetDefaultDevice(device, role)) return false;
-            return Eventually(() => roles.All(role => Default(flow, role) == device));
+            {
+                if (Default(flow, role) == device) continue;
+                int hr = UnofficialAudio.SetDefaultDevice(device, role);
+                if (hr == 0) continue;
+                error = $"SetDefaultEndpoint role {role} HRESULT 0x{hr:X8}";
+                return false;
+            }
+            bool ok = Eventually(() => roles.All(role => Default(flow, role) == device));
+            error = ok ? "" : "Default endpoint read-back mismatch";
+            return ok;
         }
     }
 
@@ -129,6 +140,11 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
             var targets = Sessions().Where(s => s.App.Key == app).ToList();
             return targets.Count > 0 && targets.Count(s => s.Volume is not null && change(s.Volume)) == targets.Count;
         }
+    }
+
+    public bool ConsoleMatches(AudioState state)
+    {
+        lock (_gate) return Default(Render, 0) == state.Output && Default(Capture, 0) == state.Input;
     }
 
     private string Default(int flow, int role) =>

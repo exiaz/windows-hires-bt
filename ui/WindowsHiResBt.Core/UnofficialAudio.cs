@@ -8,10 +8,10 @@ namespace WindowsHiResBt.Core;
 /// </summary>
 internal static class UnofficialAudio
 {
-    public static bool SetDefaultDevice(string id, int role)
+    public static int SetDefaultDevice(string id, int role)
     {
-        try { return ((IPolicyConfig)new PolicyConfigClient()).SetDefaultEndpoint(id, role) == 0; }
-        catch (Exception ex) when (ex is COMException or InvalidCastException) { return false; }
+        try { return ((IPolicyConfig)new PolicyConfigClient()).SetDefaultEndpoint(id, role); }
+        catch (Exception ex) when (ex is COMException or InvalidCastException) { return ex.HResult; }
     }
 
     // Empty: the app uses the default output. Null: Windows does not support the setting.

@@ -223,28 +223,70 @@ static class AudioTests
     {
         using var audio = new WindowsAudio();
         var start = audio.Read();
+        static string[] Defaults(AudioState state) => [state.Output, state.Input, state.CallOutput, state.CallInput];
+        string[] initial = Defaults(start);
+        string[] names = ["output", "input", "call output", "call input"];
+        string[] alternate = new string[4];
+        for (int i = 0; i < initial.Length; i++)
+        {
+            var ids = start.Devices.Where(d => d.Active && d.IsInput == (i % 2 == 1)).Select(d => d.Id).Distinct().ToArray();
+            if (ids.Length < 2 || !ids.Contains(initial[i]))
+            {
+                check(false, $"live {names[i]} needs two active endpoints and an active default (found {ids.Length})");
+                return;
+            }
+            alternate[i] = ids.First(id => id != initial[i]);
+        }
+        if (!audio.ConsoleMatches(start))
+        {
+            check(false, "Console and multimedia defaults differ. Switching would overwrite the console setting.");
+            return;
+        }
+
         int changes = 0;
         audio.Changed += () => Interlocked.Increment(ref changes);
-        bool restored = true;
         try
         {
-            foreach (var device in start.Devices.Where(d => d.Active))
+            for (int i = 0; i < initial.Length; i++)
             {
-                string kind = $"{(device.IsInput ? "input" : "output")} {device.Kind}";
-                bool ok = audio.SetDefault(device.Id, false);
-                var now = audio.Read();
-                check(ok && (device.IsInput ? now.Input : now.Output) == device.Id, $"live switch to {kind}");
-                check((device.IsInput ? now.CallInput : now.CallOutput) == (device.IsInput ? start.CallInput : start.CallOutput), $"calls did not change with {kind}");
-                check(audio.SetDefault(device.Id, true), $"live switch of calls to {kind}");
+                for (int round = 1; round <= 20; round++)
+                {
+                    foreach (string id in new[] { alternate[i], initial[i] })
+                    {
+                        string step = $"{names[i]} round {round} {(id == initial[i] ? "return" : "switch")}";
+                        if (!audio.SetDefault(id, i >= 2, out string error))
+                        {
+                            check(false, $"{step}: {error}");
+                            return;
+                        }
+                        var now = audio.Read();
+                        string[] expected = [.. initial];
+                        expected[i] = id;
+                        bool match = Defaults(now).SequenceEqual(expected) && audio.ConsoleMatches(now);
+                        check(match, $"{step}: default role mismatch");
+                        if (!match) return;
+                    }
+                }
+                Console.WriteLine($"{names[i]}: 20 round trips verified");
             }
         }
         finally
         {
-            foreach (var (id, calls) in new[] { (start.Output, false), (start.Input, false), (start.CallOutput, true), (start.CallInput, true) })
-                if (id.Length > 0) restored &= audio.SetDefault(id, calls);
+            for (int i = 0; i < initial.Length; i++)
+            {
+                try
+                {
+                    bool ok = audio.SetDefault(initial[i], i >= 2, out string error);
+                    check(ok, $"restore {names[i]}: {error}");
+                }
+                catch (Exception ex)
+                {
+                    check(false, $"restore {names[i]}: HRESULT 0x{ex.HResult:X8}");
+                }
+            }
+            var end = audio.Read();
+            check(Defaults(end).SequenceEqual(initial) && audio.ConsoleMatches(end), "live switch: first setup is back");
         }
-        var end = audio.Read();
-        check(restored && (end.Output, end.Input, end.CallOutput, end.CallInput) == (start.Output, start.Input, start.CallOutput, start.CallInput), "live switch: first setup is back");
         check(changes > 0, "live switch: Windows sent notifications");
     }
 
