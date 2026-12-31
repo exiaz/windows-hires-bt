@@ -1,6 +1,6 @@
 # Windows Audio Control · Grand plan
 
-**31 Desember 2026.** Rencana untuk arah baru di [PRODUCT.md](PRODUCT.md). Rencana lama untuk driver LDAC (P0–P6) dan semua hasil ujinya pindah ke [CODEC_ROADMAP.md](CODEC_ROADMAP.md).
+**1 Januari 2027.** Rencana untuk arah baru di [PRODUCT.md](PRODUCT.md). Rencana lama untuk driver LDAC (P0–P6) dan semua hasil ujinya pindah ke [CODEC_ROADMAP.md](CODEC_ROADMAP.md).
 
 ## Posisi sekarang
 
@@ -35,7 +35,9 @@ Tiap tahap menghasilkan versi yang bisa dipakai sendiri. Tahap berikutnya tidak 
 
 **31 Desember 2026 · Lulus di VM.** Dengan VB-CABLE dan High Definition Audio, `--live-audio` lulus 345/345 checks di desktop non-admin. Output, input, call output dan call input masing-masing berhasil 20 kali ganti dan kembali. Keenam default Windows cocok setelah tiap langkah dan kembali ke keadaan awal. Dari klik di Windows Settings sampai nama output di Home berubah perlu 509 ms ke CABLE Input dan 300 ms kembali ke Speakers. Ini waktu respons UI di guest.
 
-**Playback aktif.** Di VM, sesi Microsoft Edge dan sinyal pada output mengikuti perubahan default dan kembali dalam 20/20 putaran tanpa menjalankan ulang browser. Di laptop utama, `--live-audio` lulus 345/345 checks dan satu putaran Edge lulus 3/3 checks. Lihat [catatan uji](P0_BASELINE.md). Game, Discord, Zoom, OBS dan ETW headset masih terbuka.
+**1 Januari 2027 · Switching lulus di laptop utama, 0.1.11.** Setelah 20 putaran per role pada uji sebelumnya, uji dari Windows Settings mengonfirmasi Home mengikuti output dalam 220 dan 208 ms serta input dalam 213 dan 181 ms. Calls tetap terpisah. Keenam default dan level kembali sama dengan awal.
+
+**Playback dan aplikasi.** Di VM, Edge mengikuti default dalam 20/20 putaran. Di laptop utama, Edge lulus 3/3 checks, OBS Desktop Audio mengikuti 3/3 putaran, Zoom mengikuti output utama dengan mic tetap, dan Discord mengikuti kedua perangkat Calls. Uji XAudio2 lulus 3/3 checks. Game nyata dan ETW headset masih terbuka. Lihat [catatan uji](P0_BASELINE.md) untuk mode setiap aplikasi dan batas pengukuran.
 
 Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko terbesar dan diuji paling awal. Detail teknis ada di [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -50,6 +52,8 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 **Kalau gagal:** kalau codec tidak terbaca, UI menampilkan `Codec unknown` dan tahap lain tetap jalan. Untuk default device, berhenti dan bahas ulang produknya, karena app hanya bisa membuka Windows Settings. Kalau hanya perangkat per app yang gagal, M2 dan M3 tetap jalan dan M4 hanya berisi mixer.
 
 ## M2 · Switcher (0.2.0)
+
+**1 Januari 2027 · Target dua klik belum tercapai.** Dari ikon tray perlu tiga tindakan untuk mengganti output, yaitu membuka flyout, menekan nama output, lalu memilih perangkat. Output, input, Calls, volume dan kedua mute sesuai hasil baca Windows. Uji headset Bluetooth, sleep/resume dan restart Windows Audio di laptop utama masih terbuka.
 
 **31 Desember 2026 · Setup 0.1.11, laptop utama.** Pada 0.1.10, speaker dan mic Calls ikut berpindah setelah perangkat utama sempat sama. Perbaikan di 0.1.11 lulus uji Home untuk pilihan terpisah, `Same as output` dan kedua kombinasi campuran. Konfigurasi awal laptop sudah dipulihkan. [Hasil uji](P0_BASELINE.md) mencakup upgrade tanpa add-on dan 20 putaran per role.
 

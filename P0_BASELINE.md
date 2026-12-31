@@ -264,6 +264,22 @@ Pada 0.1.10, uji Home mengonfirmasi bug yang sama pada mic. Saat Input berpindah
 - Home dari Program Files lulus uji UI Automation. Output dan Input dipindah ke CABLE Input dan CABLE Output, lalu kembali ke Speakers dan Microphone Array. Speaker dan mic Calls tetap di CABLE. Memilih `Same as output` membuat keduanya mengikuti perangkat utama. Kedua kombinasi campuran juga lulus. Uji terpisah dengan Core Audio asli memuat ulang `AudioViewModel` saat perangkat berimpit dan mempertahankan kedua pilihan.
 - `--live-audio` lulus 356/356 termasuk pemeriksaan offline. Output, input, call output dan call input masing-masing lulus 20 putaran pergi dan kembali. Keenam default, volume dan mute sama dengan keadaan awal. Uji ini memeriksa routing. Kualitas rekaman mic, panggilan nyata, headset Bluetooth dan sleep/resume belum diuji. Uji Edge dan VM tidak diulang untuk 0.1.11.
 
+### M1 dan M2 · Uji lanjutan 0.1.11 di laptop utama (31 Desember 2026–1 Januari 2027)
+
+Instalasi sebelumnya tetap dipakai tanpa add-on. App berjalan sebagai user biasa. Tidak ada perubahan pada installer atau driver. Uji dimulai dan berakhir dengan Speakers, Microphone Array, CABLE Input untuk call output dan CABLE Output untuk call input.
+
+| Uji | Hasil dan batas pemeriksaan |
+|---|---|
+| Windows Settings → Home | Dari permintaan klik radio button sampai UI Automation membaca label baru di Home, output ke CABLE Input 220 ms dan kembali 208 ms. Input ke CABLE Output 213 ms dan kembali 181 ms. Satu sampel per arah, polling tiap 15 ms. Default console dan multimedia cocok, Calls tetap terpisah. Ini waktu respons UI, bukan latency audio. |
+| Flyout | Enam perubahan terkonfirmasi di UI dan Core Audio. Output, input dan call output masing-masing pergi dan kembali. Mute output dan mic aktif lalu nonaktif. Volume 60% → 55% → 60%. Target dua klik gagal bila dihitung mulai dari ikon tray. Perlu tiga tindakan, di luar membuka area ikon tersembunyi. |
+| Edge | `--live-playback msedge.exe` lulus 3/3 dengan sinyal lokal 440 Hz. Peak akhir 0,00100 pada ketiga tahap. |
+| OBS Studio 33.0.1 | Mode portable dengan scene uji dan Desktop Audio default. Log WASAPI mengonfirmasi 3/3 putaran Speakers → CABLE Input → Speakers, tanpa restart, streaming atau perekaman. Tidak mengukur jeda atau isi rekaman. |
+| Zoom Workplace 7.1.9 | Di panel Audio, speaker `Same as system` dan sesi render ikut ke CABLE Input dan kembali. Mic yang dipilih tetap Microphone Array saat input Windows berganti. Level mic berubah dari 65,88% ke 64,31% selama panel terbuka dan dipulihkan sesudahnya. |
+| Discord 1.0.9275 | Dengan `Windows Default`, sesi render Mic Test mengikuti call output dari CABLE Input ke Speakers dan kembali. Setelah Mic Test dihentikan, capture di Voice & Video mengikuti call input dari CABLE Output ke Microphone Array dan kembali. Output dan input utama tetap. Tidak ada panggilan atau meeting untuk uji Zoom dan Discord. |
+| XAudio2 | Probe lokal `AudioCategory_GameEffects` dengan sinyal 440 Hz lulus 3/3 checks playback, peak akhir 0,00098. Uji game nyata tetap terbuka. |
+
+Setelah uji, tidak ada playback atau capture aktif. Keenam default, volume, mute, 80 binding Bluetooth/media dan 117 paket OEM sesuai baseline. Tray tetap responsif. Tidak ada headset aktif. Query `logman` untuk `Microsoft-Windows-BthA2DP` tidak menemukan provider pada sesi ini. Pembacaan codec belum terbukti. Reconnect, peringatan mic headset, sleep/resume dan restart Windows Audio pada host belum diuji.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.
