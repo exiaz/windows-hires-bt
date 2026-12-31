@@ -155,9 +155,25 @@ Batas uji: nada tidak dikonfirmasi lewat telinga, jadi bukti audio hanya counter
 
 Build final 0.1.5 (SHA256 `a4c5de1b…`) lulus kelima fase service di VM: `install` 105, `stuck` 17, `frozen` 9, `afterboot` 46 dan `final` 18 (195 checks, 0 gagal), 17/17 CTest dan uji sandbox di host. Setelah uji, snapshot `p6-before-installer` dipulihkan, adapter MediaTek host `OK`, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host cocok 9/9. Log uji ada di `D:\DevHome\deps\windows-hires-bt\p6-lab\logs\0.1.5` dan `0.1.5-buds-output`. Folder `0.1.5-buds` hanya berisi script uji.
 
-Build 0.1.6 (SHA256 `8f0c3bde…`) lulus kelima fase yang sama (195 checks, 0 gagal), 17/17 CTest, 62 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan dan baseline A2DP host tetap cocok 9/9. Build ini belum diuji dengan headset asli.
+Build 0.1.6 (SHA256 `8f0c3bde…`) lulus kelima fase yang sama (195 checks, 0 gagal), 17/17 CTest, 62 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan dan baseline A2DP host tetap cocok 9/9.
 
 Di VM yang sama, service lama (0.1.5) dan baru membaca loopback asli bersamaan dengan sink LDAC simulasi (tiga putaran, nada 7 detik lalu diam 7 detik). Versi 0.1.5 membuang 1.061 frame PCM, build baru 0. `stall_clamps` turun dari ribuan menjadi 0–1, terutama karena counter itu kini hanya berjalan saat ada audio. Log ada di `logs\0.1.6` dan `logs\0.1.6-loopback`.
+
+**0.1.6 dengan Galaxy Buds3 FE asli (31 Desember 2026).** Cara ujinya sama dengan uji 0.1.5 di atas, memakai paket final `8f0c3bde…`:
+
+| Skenario | Hasil |
+|---|---|
+| `switch` saat Buds tersambung | Exit 0 tanpa restart, 3 dari 3 (sekali tanpa audio 4,2 detik, dua kali saat nada diputar 3,4 dan 5,3 detik). Service tersambung lagi paling lama 1,2 detik setelahnya. Dengan 0.1.5 hasilnya exit 6 |
+| Pemutar yang sedang jalan saat `switch` | Pemutar uji (`SoundPlayer`) tidak pindah ke output baru, jadi tidak ada packet yang dikirim. Setelah Play ditekan lagi, audio mengalir. Aplikasi lain belum diuji |
+| 5 × putar lalu berhenti | 1.242 packet selesai, 0 gagal, 0 underrun, 0 overrun, `stall_clamps=0` |
+| Mic Hands-Free dibuka 6 detik saat nada diputar | Streaming A2DP tidak berhenti. Satu underrun saat mic dibuka |
+| 10 × putus lalu `whbt_ctl reconnect` | 10/10 kembali ke SBC dalam 0,7–1,7 detik. Satu packet gagal per putus. Handle service tetap 218 |
+| Restart service dan radio off/on saat nada diputar | Streaming pulih otomatis, 0 packet gagal setelahnya |
+| `restore-all` (2 kali) dan uninstall saat streaming (6 detik) | `BthA2dp` kembali, 0 perbedaan baseline guest. Setelah uninstall tidak ada service, driver atau package tersisa |
+| Deteksi endpoint | A2DP Buds `bt=1 hfp=0`, Hands-Free Buds `bt=1 hfp=1`, speaker `bt=0` |
+| Crash dump | 0 |
+
+Batas uji: bukti audio tetap hanya counter packet. Buds tidak pernah menghentikan stream sendiri selama uji, jadi Start ulang setelah Suspend dari headset masih hanya terbukti dengan sink simulasi. Setelah uji, snapshot dipulihkan, adapter MediaTek host `OK`, dan baseline A2DP host cocok 9/9. Log ada di `logs\0.1.6-buds`.
 
 ## 5. Item P0 yang masih terbuka
 

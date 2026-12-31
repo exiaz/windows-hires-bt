@@ -114,20 +114,20 @@ Versi 0.1.3 menerapkan hal yang sama pada shortcut Start Menu. `/shortcuts=0` ki
 
 Versi 0.1.4 menyimpan pilihan `/no-service` di `install-manifest.json`, jadi upgrade tidak memasang service lagi. `/service=1` memasangnya kembali. Service yang hilang karena rusak tetap dipulihkan oleh Setup ulang. Versi sebelum 0.1.4 belum menyimpan pilihan ini, jadi upgrade pertama dari versi itu masih perlu `/no-service`.
 
-**Mode `Live` dengan Galaxy Buds3 FE di `Win11-BT-Lab` (31 Desember 2026) — SBC LULUS DENGAN 0.1.5.** Rincian ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket sebelum 0.1.5 untuk mode `Live`. Empat masalah pertama diperbaiki di 0.1.5. Perbaikan untuk yang kelima ada di 0.1.6, tetapi belum diuji dengan headset asli:
+**Mode `Live` dengan Galaxy Buds3 FE di `Win11-BT-Lab` (31 Desember 2026) — SBC LULUS DENGAN 0.1.5 DAN 0.1.6.** Rincian ada di [P0_BASELINE.md](P0_BASELINE.md). Jangan pakai paket sebelum 0.1.5 untuk mode `Live`. Empat masalah pertama diperbaiki di 0.1.5 dan yang kelima di 0.1.6:
 
 1. **`switch` selalu gagal dengan error 259.** [WhbtBth.inf](driver/WhbtBth.inf) kini memakai class `MEDIA`, sama dengan driver Microsoft.
 2. **`restore-all --remove-package` dan uninstall** kini juga menghapus package lama dengan class `Bluetooth`.
 3. **Headset tidak pernah tersambung lagi setelah link putus.** Service kini membuka A2DP saat Windows melihat headset tersambung, dan `reconnect` menyambungkan headset yang terputus. Percobaan otomatis dibatasi tiga kali. Headset yang pergi tidak dipanggil kembali karena bisa sedang dipakai perangkat lain.
 4. **Negosiasi macet setelah reconnect.** Driver tidak menutup channel yang ditutup oleh headset, jadi pembacaan signal yang lama tidak pernah selesai. [WhbtBth.c](driver/WhbtBth.c) kini menutupnya.
-5. **`switch` meminta restart jika headset tersambung.** Penyebab pastinya belum ditemukan, dan menghentikan service tidak membantu. Sejak 0.1.6, `whbt_driver_ctl switch` memutus link headset itu sendiri sebelum memasang driver. Pairing tetap. Exit 6 tetap ada jika Windows masih meminta restart.
+5. **`switch` meminta restart jika headset tersambung.** Penyebab pastinya belum ditemukan, dan menghentikan service tidak membantu. Sejak 0.1.6, `whbt_driver_ctl switch` memutus link headset itu sendiri sebelum memasang driver. Dengan Buds asli hasilnya exit 0 tanpa restart, 3 dari 3. Pairing tetap. Audio yang sedang diputar mungkin perlu di-Play ulang. Exit 6 tetap ada jika Windows masih meminta restart.
 
-Versi 0.1.6 juga memperbaiki audio dan status. Semua ini baru diuji dengan CTest dan sink simulasi, belum dengan headset asli:
+Versi 0.1.6 juga memperbaiki audio dan status. Semuanya lulus dengan Buds asli, kecuali yang ditandai:
 
 - **Audio terpotong 25–30 ms di awal stream.** Service kini selalu mengosongkan buffer loopback, hanya menyimpan audio terbaru sebelum headset menjawab Start, dan memberi ring ruang cadangan untuk wake yang terlambat.
-- **Audio tidak pernah kembali setelah headset menghentikan stream** (misalnya saat telepon) atau menolak Start. Service kini mengirim Start lagi saat ada audio, paling cepat satu detik kemudian.
+- **Audio tidak pernah kembali setelah headset menghentikan stream** (misalnya saat telepon) atau menolak Start. Service kini mengirim Start lagi saat ada audio, paling cepat satu detik kemudian. Ini baru diuji dengan sink simulasi, karena Buds tidak pernah menghentikan stream selama uji.
 - **Counter `underruns` tidak pernah naik.** Counter itu kini menghitung jeda audio 40–500 ms. Hasil "0 underrun" dari versi sebelum 0.1.6 bukan bukti.
-- **Status yang salah.** Endpoint Bluetooth kini dikenali dari bus-nya (`bt=1`), dan aplikasi tidak lagi menampilkan `Disconnected` saat tersambung tanpa audio.
+- **Status yang salah.** Endpoint Bluetooth kini dikenali dari bus-nya (`bt=1`), dan aplikasi tidak lagi menampilkan `Disconnected` saat tersambung tanpa audio. Dengan Buds asli, yang dicek hanya `whbt_ctl`, bukan tampilan aplikasi.
 
 Target recovery di bawah terpenuhi untuk 10 reconnect dan 3 siklus install/restore. Sleep/resume, LDAC dan perangkat kontrol kedua belum diuji.
 
