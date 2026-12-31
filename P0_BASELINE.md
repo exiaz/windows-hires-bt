@@ -311,7 +311,7 @@ Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi
 - Nama file Setup berubah dari `WindowsHiResBtSetup-*` ke `WindowsAudioControlSetup-*`. Dua teks di Setup tidak lagi memakai nama service internal.
 - Klik mouse asli di 0.1.13: tidak ada outline yang memotong teks di Home dan flyout, dan tidak ada yang tertinggal di Home setelah daftar ditutup. Uji ini menemukan dua cacat lain, dan keduanya diperbaiki di 0.1.14: scrollbar menimpa baris terpilih, dan daftar perangkat menutup teks tombolnya.
 - Render dengan data demo: scrollbar terpisah dari konten, dan 9 daftar (masing-masing dua tinggi) berada sekitar 6 px di bawah tombolnya. Test dengan IPC service C++ 209/209.
-- SHA-256 `04250b1542c7b81f5cf1be96fdd3354681058ae0fe9f78cf64da7e467ee0839d`. SHA-256 app `210b4c1682c95ebac3b970b0e5e42939e716d3e8b8f857c0ba43c9331eaedbc0`. `tests/p6_installer.ps1` lulus. Belum dipasang di laptop utama.
+- SHA-256 `04250b1542c7b81f5cf1be96fdd3354681058ae0fe9f78cf64da7e467ee0839d`. SHA-256 app `210b4c1682c95ebac3b970b0e5e42939e716d3e8b8f857c0ba43c9331eaedbc0`. `tests/p6_installer.ps1` lulus. Dipasang di laptop utama sebagai app-only dari 0.1.13: exit 0, hash app cocok, tanpa service. Klik mouse asli di Home dan flyout memastikan kedua perbaikan.
 
 ## 5. Item P0 yang masih terbuka
 

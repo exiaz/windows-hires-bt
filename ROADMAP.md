@@ -7,7 +7,7 @@
 | Bagian | Keadaan |
 |---|---|
 | UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan. Home mempertahankan speaker dan mic Calls yang dipilih terpisah saat perangkat utama sempat sama |
-| Setup, upgrade, uninstall | Upgrade sampai 0.1.12 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
+| Setup, upgrade, uninstall | Upgrade sampai 0.1.14 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
 | Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Pilihan Calls di Home diuji di laptop utama |
