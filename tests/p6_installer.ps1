@@ -1,4 +1,4 @@
-param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.12-x64.exe")
+param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.13-x64.exe")
 
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path -LiteralPath $Setup).Path

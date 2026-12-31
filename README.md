@@ -22,7 +22,7 @@ See [ROADMAP.md](ROADMAP.md) for the phases and their acceptance criteria.
 
 ## Status
 
-1 January 2027. Setup 0.1.12 is a local test build. The 0.2.0 release criteria are still open.
+1 January 2027. Setup 0.1.13 is a local test build. The 0.2.0 release criteria are still open.
 
 | Part | State |
 |---|---|

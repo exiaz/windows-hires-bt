@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.12'
+$NewVersion = '0.1.13'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
 # 0.1.9 changed the product name. An upgrade keeps the program folder but replaces the shortcuts.

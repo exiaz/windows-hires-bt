@@ -299,6 +299,13 @@ Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi
 - Default, volume dan mute semua endpoint aktif sama dengan awal, begitu juga 80 binding Bluetooth/media dan 117 paket OEM. Tidak ada playback atau rekaman aktif saat uji dimulai.
 - Belum diuji: notifikasi saat Windows menolak perpindahan, dan headset Bluetooth fisik. `--live-audio` tidak diulang karena kode Core Audio tidak berubah sejak 0.1.11.
 
+### UI · Setup 0.1.13, outline dan focus ring (1 Januari 2027)
+
+- Setup x64 lokal, belum ditandatangani dan belum dipasang di laptop utama. SHA-256 `384abae33e574d106419078d19d98356ea0f364322106a44e5424988c38e4938`. SHA-256 app `2f50aa17377c45d75c28f521d48363992b0b94d5c82fe05e6fb59163f8eaf8f1`.
+- Outline Output, Input dan Calls tidak lagi memotong teks. Focus ring hanya untuk keyboard. Semua halaman dirender dengan data demo di state hover dan focus, mode gelap.
+- `tests/p6_installer.ps1` lulus. Upgrade app-only 0.1.12 ke 0.1.13 lalu uninstall lulus di sandbox. Test dengan IPC service C++ 209/209.
+- Belum diuji: klik mouse asli, Light mode dan high contrast.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.
