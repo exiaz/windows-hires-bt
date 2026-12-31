@@ -15,7 +15,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ServiceStatusSnapshot? _status;
     private bool _serviceAvailable = true;
     private string _selectedDeviceKey = string.Empty;
-    private ulong _lastSnapshotSeq;
+    private int _refreshGeneration;
+    private bool _pollInFlight;
 
     // Editable draft fields in SettingsWindow (cancelled automatically if target device changes).
     private CodecChoice _draftCodec = CodecChoice.Ldac;
@@ -38,6 +39,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool ServiceAvailable => _serviceAvailable;
     public bool HasDevices => _serviceAvailable && Devices.Count > 0;
     public bool ShowEmptyState => _serviceAvailable && Devices.Count == 0;
+    public bool ShowSimulationBanner => _serviceAvailable && (_status?.IsSimulated ?? false);
+    // Without a device or a service, the header already shows the same text.
+    public bool ShowPrimaryStatus => HeaderDeviceName != PrimaryStatusLine;
     public bool ShowHfpBanner => _serviceAvailable && (_status?.IsHfpActive ?? false);
     public bool IsCustomDriverBound => _serviceAvailable && _status?.BindingKind == DriverBindingKind.CustomDriver;
     public bool IsWindowsDefaultBound => _serviceAvailable && _status?.BindingKind == DriverBindingKind.MicrosoftInbox;
@@ -268,10 +272,59 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    private sealed record PollResult(
+        ServiceStatusSnapshot? Status,
+        IReadOnlyList<DeviceEntry> Devices,
+        List<CodecSwitchNotification> Notifications);
+
     public bool Refresh()
+    {
+        _refreshGeneration++;
+        return Apply(Poll());
+    }
+
+    // Periodic path: a stopped or stuck service must not block the UI thread.
+    public async Task RefreshAsync()
+    {
+        if (_pollInFlight) return;
+        _pollInFlight = true;
+        try
+        {
+            int generation = _refreshGeneration;
+            var result = await Task.Run(Poll);
+            if (generation == _refreshGeneration)
+            {
+                Apply(result);
+            }
+            else
+            {
+                // A user action refreshed the state during this poll. Its result is newer.
+                RaiseNotifications(result.Notifications);
+            }
+        }
+        finally
+        {
+            _pollInFlight = false;
+        }
+    }
+
+    private PollResult Poll()
     {
         if (!_backend.TryGetStatus(out var snapshot, out _) || snapshot is null ||
             !_backend.TryListDevices(out var devices, out _, out _))
+        {
+            return new PollResult(null, [], []);
+        }
+
+        // Drain deduplicated codec-switch notifications from service.
+        var notifications = new List<CodecSwitchNotification>();
+        while (_backend.TryPollNotification(out var notif, out _) && notif is not null) notifications.Add(notif);
+        return new PollResult(snapshot, devices, notifications);
+    }
+
+    private bool Apply(PollResult result)
+    {
+        if (result.Status is not { } snapshot)
         {
             bool changed = _serviceAvailable || _status is not null;
             _serviceAvailable = false;
@@ -283,22 +336,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
-        // Ignore out-of-order stale snapshots for the same session.
-        if (_status is not null &&
-            snapshot.SessionId == _status.SessionId &&
-            snapshot.DeviceKey == _status.DeviceKey &&
-            snapshot.SnapshotSeq < _lastSnapshotSeq)
-        {
-            return true;
-        }
-
         bool deviceChanged = !string.Equals(_selectedDeviceKey, snapshot.DeviceKey, StringComparison.Ordinal);
         _serviceAvailable = true;
         _status = snapshot;
-        _lastSnapshotSeq = snapshot.SnapshotSeq;
         _selectedDeviceKey = snapshot.DeviceKey;
 
-        SyncDeviceList(devices);
+        SyncDeviceList(result.Devices);
 
         // Cancel pending edits if target device changed while Settings was open (DESIGN.md).
         if (deviceChanged || !_hasUnsavedChanges)
@@ -307,8 +350,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         if (deviceChanged || snapshot.ActiveCodec == A2dpCodec.None) _lastNotification = null;
-        // Drain deduplicated codec-switch notifications from service.
-        while (_backend.TryPollNotification(out var notif, out _) && notif is not null)
+        RaiseNotifications(result.Notifications);
+
+        NotifyAll();
+        return true;
+    }
+
+    private void RaiseNotifications(List<CodecSwitchNotification> notifications)
+    {
+        foreach (var notif in notifications)
         {
             var dedupKey = (notif.SessionId, notif.PreviousCodec, notif.NewCodec);
             if (notif.PreviousCodec != A2dpCodec.None &&
@@ -324,9 +374,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 ToastRequested?.Invoke(new UiToastEvent(title, body));
             }
         }
-
-        NotifyAll();
-        return true;
     }
 
     public bool SelectDevice(string deviceKey)

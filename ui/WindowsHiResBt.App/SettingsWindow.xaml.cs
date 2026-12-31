@@ -22,6 +22,7 @@ public partial class SettingsWindow : Window
         _vm = vm;
         _demoBackend = demoBackend;
         DataContext = _vm;
+        VersionText.Text = $"Windows Hi-res BT {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         _vm.PropertyChanged += OnViewModelChanged;
 
         if (_demoBackend is not null)
@@ -164,7 +165,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OnRetryClick(object sender, RoutedEventArgs e) => _vm.Refresh();
+    private void OnRetryClick(object sender, RoutedEventArgs e) => _ = _vm.RefreshAsync();
     private void OnProfileHighQualityClick(object sender, RoutedEventArgs e) => _vm.SetProfileImmediate(ListeningProfile.HighQuality);
     private void OnProfileLowLatencyClick(object sender, RoutedEventArgs e) => _vm.SetProfileImmediate(ListeningProfile.LowLatency);
 
@@ -228,12 +229,7 @@ public partial class SettingsWindow : Window
         var key = _vm.SelectedDeviceKey;
         if (_demoBackend is not null || _vm.CurrentSnapshot?.IsSimulated != false || string.IsNullOrWhiteSpace(key))
         {
-            MessageBox.Show(
-                this,
-                $"Switching '{_vm.HeaderDeviceName}' to Windows Hi-res BT requires administrator elevation, applies only to this single Bluetooth audio sink instance, and briefly interrupts playback.\n\nBefore switching on hardware, save a PnP baseline with pnp_probe --save-baseline and verify target isolation.",
-                "Switch driver (elevation required)",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            ShowSimulatedDriverInfo("Switch driver");
             return;
         }
 
@@ -272,24 +268,14 @@ public partial class SettingsWindow : Window
         var key = _vm.SelectedDeviceKey;
         if (_demoBackend is not null || _vm.CurrentSnapshot?.IsSimulated != false || string.IsNullOrWhiteSpace(key))
         {
-            MessageBox.Show(
-                this,
-                $"Restoring '{_vm.HeaderDeviceName}' to the Microsoft inbox BthA2dp driver requires administrator elevation and briefly interrupts playback.\n\nStandalone recovery remains available even if this app or service is stopped via whbt_driver_ctl restore-all.",
-                "Restore Windows driver (elevation required)",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            ShowSimulatedDriverInfo("Restore Windows driver");
             return;
         }
 
-        string ctlPath = Path.Combine(AppContext.BaseDirectory, "whbt_driver_ctl.exe");
+        string ctlPath = DriverCtlPath;
         if (!File.Exists(ctlPath) || !IsSafeDeviceKey(key))
         {
-            MessageBox.Show(
-                this,
-                "Standalone driver control tool (whbt_driver_ctl.exe) was not found next to this application.",
-                "Recovery tool unavailable",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            ShowRecoveryToolMissing();
             return;
         }
 
@@ -305,6 +291,49 @@ public partial class SettingsWindow : Window
 
         RunElevatedDriverCtl(ctlPath, $"restore --device-key {key}", "Restore Windows driver");
     }
+
+    // Recovery path that needs neither the service nor a selected device (PRODUCT.md).
+    private void OnRestoreAllClick(object sender, RoutedEventArgs e)
+    {
+        if (_demoBackend is not null)
+        {
+            ShowSimulatedDriverInfo("Restore Windows driver");
+            return;
+        }
+        if (!File.Exists(DriverCtlPath))
+        {
+            ShowRecoveryToolMissing();
+            return;
+        }
+        var confirm = MessageBox.Show(
+            this,
+            "Restore the Microsoft Bluetooth audio driver on every headset that uses Windows Hi-res BT?\n\n" +
+            "• Audio on these headsets will briefly pause.\n" +
+            "• Other headsets do not change.\n" +
+            "• Administrator elevation (UAC) is required.",
+            "Restore Windows driver (elevation required)",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm == MessageBoxResult.Yes) RunElevatedDriverCtl(DriverCtlPath, "restore-all", "Restore Windows driver");
+    }
+
+    private static string DriverCtlPath => Path.Combine(AppContext.BaseDirectory, "whbt_driver_ctl.exe");
+
+    private void ShowSimulatedDriverInfo(string title) =>
+        MessageBox.Show(
+            this,
+            "This headset is simulated, so its driver cannot change. Driver changes are available for real headsets in Live hardware mode.",
+            title,
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+
+    private void ShowRecoveryToolMissing() =>
+        MessageBox.Show(
+            this,
+            "Standalone driver control tool (whbt_driver_ctl.exe) was not found next to this application.",
+            "Recovery tool unavailable",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
 
     private static bool IsSafeDeviceKey(string key) =>
         key.Length is >= 8 and <= 64 &&
@@ -332,6 +361,7 @@ public partial class SettingsWindow : Window
 
             string msg = proc.ExitCode switch
             {
+                0 when arguments == "restore-all" => "Windows verified that every headset uses the Microsoft driver.",
                 0 => "Windows verified the device binding. The audio service checks for changes every two seconds.",
                 2 => "Target Bluetooth A2DP sink could not be uniquely resolved or is already in the requested state.",
                 3 => "Blocked by Windows safety guard: UEFI Secure Boot is enabled or Test Signing is disabled, and WhbtBth.sys is not Microsoft WHQL-signed yet. Your Bluetooth driver was not modified.",

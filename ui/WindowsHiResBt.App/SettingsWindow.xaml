@@ -21,7 +21,7 @@
                 Grid.Column="0"
                 Padding="16"
                 BorderThickness="0,0,1,0"
-                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -45,6 +45,7 @@
                          ItemsSource="{Binding Devices}"
                          BorderThickness="0"
                          Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          SelectionChanged="OnDeviceSelectionChanged"
                          AutomationProperties.Name="Bluetooth audio device list">
                     <ListBox.ItemTemplate>
@@ -112,7 +113,8 @@
                         Padding="12"
                         CornerRadius="6"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <DockPanel>
                         <TextBlock Text="Demo preview scenario:"
                                    VerticalAlignment="Center"
@@ -129,7 +131,8 @@
                         Padding="14"
                         CornerRadius="6"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -147,11 +150,35 @@
                         <TextBlock Margin="0,4,0,10"
                                    TextWrapping="Wrap"
                                    Opacity="0.82"
-                                   Text="Windows Hi-res BT service is not running. Live session metrics are stopped. Start whbt_svc or retry connection; Microsoft driver recovery remains available via standalone pnp_probe / whbt_ctl."/>
-                        <Button Content="Retry"
-                                HorizontalAlignment="Left"
-                                MinWidth="92"
-                                Click="OnRetryClick"/>
+                                   Text="Windows Hi-res BT cannot reach its audio service. If this continues, restart Windows or run Setup again to repair it. To use your headsets without Windows Hi-res BT, restore the Windows driver."/>
+                        <WrapPanel>
+                            <Button Content="Retry"
+                                    MinWidth="92"
+                                    Margin="0,0,8,0"
+                                    Click="OnRetryClick"/>
+                            <Button Content="Restore Windows driver"
+                                    MinWidth="166"
+                                    Click="OnRestoreAllClick"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Simulation Banner: the installer default shows devices that are not real -->
+                <Border Margin="0,0,0,16"
+                        Padding="14"
+                        CornerRadius="6"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        Visibility="{Binding ShowSimulationBanner, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="Simulation mode"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Margin="0,4,0,0"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.82"
+                                   Text="These headsets and their status are simulated. To use your own headset, run Setup again and select Live hardware mode."/>
                     </StackPanel>
                 </Border>
 
@@ -160,31 +187,38 @@
                         Padding="16"
                         CornerRadius="8"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel>
                         <TextBlock Text="Current status"
                                    FontSize="15"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,8"/>
                         <TextBlock Text="{Binding HeaderDeviceName}"
+                                   TextWrapping="Wrap"
                                    FontSize="20"
                                    FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding PrimaryStatusLine}"
+                                   TextWrapping="Wrap"
                                    FontSize="14"
                                    FontWeight="SemiBold"
                                    Margin="0,6,0,0"
+                                   Visibility="{Binding ShowPrimaryStatus, Converter={StaticResource BoolToVis}}"
                                    AutomationProperties.LiveSetting="Off"/>
                         <TextBlock Text="{Binding SecondaryMetricsLine}"
+                                   TextWrapping="Wrap"
                                    FontSize="13"
                                    Opacity="0.85"
                                    Margin="0,3,0,0"
                                    Typography.NumeralAlignment="Tabular"
                                    AutomationProperties.LiveSetting="Off"/>
                         <TextBlock Text="{Binding BoundDriverLabel, StringFormat=Driver: {0}}"
+                                   TextWrapping="Wrap"
                                    FontSize="12.5"
                                    Opacity="0.78"
                                    Margin="0,8,0,0"/>
                         <TextBlock Text="{Binding MonitoredEndpointLine}"
+                                   TextWrapping="Wrap"
                                    FontSize="12.5"
                                    Opacity="0.78"
                                    Margin="0,3,0,0"/>
@@ -207,7 +241,8 @@
                         Padding="16"
                         CornerRadius="8"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel>
                         <TextBlock Text="Listening profile"
                                    FontSize="15"
@@ -218,7 +253,7 @@
                                    Opacity="0.78"
                                    Margin="0,0,0,10"
                                    Text="Applies immediately without restarting playback. High quality uses a 40 ms buffer for radio stability; Low latency uses a 20 ms buffer and tighter ABR thresholds for video and interactive audio. Disabled while using Windows default driver."/>
-                        <StackPanel Orientation="Horizontal">
+                        <WrapPanel>
                             <RadioButton GroupName="ListeningProfile"
                                          Content="High quality (40 ms buffer)"
                                          Margin="0,0,18,0"
@@ -230,7 +265,7 @@
                                          IsEnabled="{Binding CanControlProfile}"
                                          IsChecked="{Binding IsLowLatencySelected, Mode=OneWay}"
                                          Click="OnProfileLowLatencyClick"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
@@ -239,7 +274,8 @@
                         Padding="16"
                         CornerRadius="8"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel>
                         <TextBlock Text="Codec preferences"
                                    FontSize="15"
@@ -251,87 +287,79 @@
                                    Margin="0,0,0,12"
                                    Text="Preferences are stored per device identity. Sample rate changes and codec switches require A2DP renegotiation (brief audio pause)."/>
 
-                        <Grid IsEnabled="{Binding CanEditCodecPrefs}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="170"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                        <StackPanel IsEnabled="{Binding CanEditCodecPrefs}">
+                            <WrapPanel>
+                                <TextBlock Width="170" Text="Preferred codec" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                                <ComboBox x:Name="CodecCombo"
+                                          Margin="0,0,0,10"
+                                          MinWidth="220"
+                                          HorizontalAlignment="Left"
+                                          SelectionChanged="OnCodecComboChanged"
+                                          AutomationProperties.Name="Preferred A2DP codec">
+                                    <ComboBoxItem Tag="Ldac" Content="LDAC (High-resolution, SBC fallback)"/>
+                                    <ComboBoxItem Tag="Sbc" Content="SBC (Standard Joint Stereo)"/>
+                                    <ComboBoxItem Tag="SbcDualChannel" Content="SBC Dual Channel (XQ 452-492 kbps)"/>
+                                </ComboBox>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <TextBlock Width="170" Text="Sample rate" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                                <ComboBox x:Name="SampleRateCombo"
+                                          Margin="0,0,0,10"
+                                          MinWidth="220"
+                                          HorizontalAlignment="Left"
+                                          SelectionChanged="OnSampleRateComboChanged"
+                                          AutomationProperties.Name="Preferred sample rate">
+                                    <ComboBoxItem Tag="44100" Content="44.1 kHz"/>
+                                    <ComboBoxItem Tag="48000" Content="48 kHz (Recommended)"/>
+                                    <ComboBoxItem Tag="88200" Content="88.2 kHz (LDAC only)"/>
+                                    <ComboBoxItem Tag="96000" Content="96 kHz (LDAC only)"/>
+                                </ComboBox>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <TextBlock Width="170" Text="LDAC bitrate mode" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                                <CheckBox Margin="0,0,0,10"
+                                          Content="Auto bitrate (ABR: starts SQ, adapts up to HQ)"
+                                          IsEnabled="{Binding IsDraftLdac}"
+                                          IsChecked="{Binding DraftAbrEnabled, Mode=TwoWay}"/>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <TextBlock Width="170" Text="Fixed LDAC quality" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                                <ComboBox x:Name="LdacQualityCombo"
+                                          Margin="0,0,0,10"
+                                          MinWidth="220"
+                                          HorizontalAlignment="Left"
+                                          IsEnabled="{Binding CanChooseManualLdacQuality}"
+                                          SelectionChanged="OnLdacQualityComboChanged"
+                                          AutomationProperties.Name="Fixed LDAC quality mode">
+                                    <ComboBoxItem Tag="Hq" Content="High quality (990 / 909 kbps)"/>
+                                    <ComboBoxItem Tag="Sq" Content="Standard quality (660 / 606 kbps)"/>
+                                    <ComboBoxItem Tag="Mq" Content="Connection priority (330 / 303 kbps)"/>
+                                </ComboBox>
+                            </WrapPanel>
+                        </StackPanel>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Preferred codec" VerticalAlignment="Center" Margin="0,0,0,10"/>
-                            <ComboBox x:Name="CodecCombo"
-                                      Grid.Row="0" Grid.Column="1"
-                                      Margin="0,0,0,10"
-                                      MinWidth="220"
-                                      HorizontalAlignment="Left"
-                                      SelectionChanged="OnCodecComboChanged"
-                                      AutomationProperties.Name="Preferred A2DP codec">
-                                <ComboBoxItem Tag="Ldac" Content="LDAC (High-resolution, SBC fallback)"/>
-                                <ComboBoxItem Tag="Sbc" Content="SBC (Standard Joint Stereo)"/>
-                                <ComboBoxItem Tag="SbcDualChannel" Content="SBC Dual Channel (XQ 452-492 kbps)"/>
-                            </ComboBox>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Sample rate" VerticalAlignment="Center" Margin="0,0,0,10"/>
-                            <ComboBox x:Name="SampleRateCombo"
-                                      Grid.Row="1" Grid.Column="1"
-                                      Margin="0,0,0,10"
-                                      MinWidth="220"
-                                      HorizontalAlignment="Left"
-                                      SelectionChanged="OnSampleRateComboChanged"
-                                      AutomationProperties.Name="Preferred sample rate">
-                                <ComboBoxItem Tag="44100" Content="44.1 kHz"/>
-                                <ComboBoxItem Tag="48000" Content="48 kHz (Recommended)"/>
-                                <ComboBoxItem Tag="88200" Content="88.2 kHz (LDAC only)"/>
-                                <ComboBoxItem Tag="96000" Content="96 kHz (LDAC only)"/>
-                            </ComboBox>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="LDAC bitrate mode" VerticalAlignment="Center" Margin="0,0,0,10"/>
-                            <CheckBox Grid.Row="2" Grid.Column="1"
-                                      Margin="0,0,0,10"
-                                      Content="Auto bitrate (ABR: starts SQ, adapts up to HQ)"
-                                      IsEnabled="{Binding IsDraftLdac}"
-                                      IsChecked="{Binding DraftAbrEnabled, Mode=TwoWay}"/>
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Fixed LDAC quality" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="LdacQualityCombo"
-                                      Grid.Row="3" Grid.Column="1"
-                                      MinWidth="220"
-                                      HorizontalAlignment="Left"
-                                      IsEnabled="{Binding CanChooseManualLdacQuality}"
-                                      SelectionChanged="OnLdacQualityComboChanged"
-                                      AutomationProperties.Name="Fixed LDAC quality mode">
-                                <ComboBoxItem Tag="Hq" Content="High quality (990 / 909 kbps)"/>
-                                <ComboBoxItem Tag="Sq" Content="Standard quality (660 / 606 kbps)"/>
-                                <ComboBoxItem Tag="Mq" Content="Connection priority (330 / 303 kbps)"/>
-                            </ComboBox>
-                        </Grid>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <WrapPanel Margin="0,4,0,0">
                             <Button Content="Apply"
                                     MinWidth="92"
-                                    Margin="0,0,8,0"
+                                    Margin="0,0,8,8"
                                     IsEnabled="{Binding HasUnsavedChanges}"
                                     Click="OnApplyCodecClick"/>
                             <Button Content="Reconnect now"
                                     MinWidth="124"
-                                    Margin="0,0,8,0"
+                                    Margin="0,0,8,8"
                                     IsEnabled="{Binding CanReconnectNow}"
                                     Click="OnReconnectNowClick"/>
                             <Button Content="Restore last working"
                                     MinWidth="144"
+                                    Margin="0,0,0,8"
                                     IsEnabled="{Binding CanRollbackLastGood}"
                                     Click="OnRollbackLastGoodClick"/>
-                        </StackPanel>
+                        </WrapPanel>
 
                         <TextBlock Text="{Binding ActionFeedback}"
+                                   TextWrapping="Wrap"
                                    FontSize="12"
-                                   Opacity="0.82"
-                                   Margin="0,8,0,0"/>
+                                   Opacity="0.82"/>
                     </StackPanel>
                 </Border>
 
@@ -340,13 +368,15 @@
                         Padding="16"
                         CornerRadius="8"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel>
                         <TextBlock Text="Driver"
                                    FontSize="15"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,6"/>
                         <TextBlock Text="{Binding BoundDriverLabel, StringFormat=Active binding: {0}}"
+                                   TextWrapping="Wrap"
                                    FontSize="13"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,6"/>
@@ -355,17 +385,18 @@
                                    Opacity="0.78"
                                    Margin="0,0,0,12"
                                    Text="Driver changes apply to a single Bluetooth audio sink instance only, require administrator elevation, and briefly interrupt audio. Control headsets remain on the Microsoft inbox driver."/>
-                        <StackPanel Orientation="Horizontal">
+                        <WrapPanel>
                             <Button Content="Switch driver"
                                     MinWidth="118"
-                                    Margin="0,0,8,0"
+                                    Margin="0,0,8,8"
                                     IsEnabled="{Binding IsWindowsDefaultBound}"
                                     Click="OnSwitchDriverClick"/>
                             <Button Content="Restore Windows driver"
                                     MinWidth="166"
+                                    Margin="0,0,0,8"
                                     IsEnabled="{Binding IsCustomDriverBound}"
                                     Click="OnRestoreDriverClick"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
@@ -373,7 +404,8 @@
                 <Border Padding="16"
                         CornerRadius="8"
                         BorderThickness="1"
-                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel>
                         <TextBlock Text="Diagnostics"
                                    FontSize="15"
@@ -385,6 +417,10 @@
                                    TextWrapping="Wrap"
                                    Typography.NumeralAlignment="Tabular"
                                    AutomationProperties.LiveSetting="Off"
+                                   Margin="0,0,0,4"/>
+                        <TextBlock x:Name="VersionText"
+                                   FontSize="12.5"
+                                   Opacity="0.82"
                                    Margin="0,0,0,10"/>
                         <Button Content="Copy diagnostics"
                                 HorizontalAlignment="Left"

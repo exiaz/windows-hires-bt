@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using WindowsHiResBt.App.Win32;
@@ -17,6 +18,8 @@ public partial class App : Application
     private SettingsWindow? _settings;
     private DispatcherTimer? _pollTimer;
     private IntPtr _priorForeground = IntPtr.Zero;
+    private EventWaitHandle? _openSettingsSignal;
+    private long _flyoutToggledAt;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -48,6 +51,24 @@ public partial class App : Application
             }
         }
 
+        // One tray icon per session. A second normal start only asks the first one to open Settings.
+        if (!demoMode && pipeName == NamedPipeServiceBackend.DefaultPipeShortName)
+        {
+            _openSettingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\WindowsHiResBt.OpenSettings", out bool firstInstance);
+            if (!firstInstance)
+            {
+                if (openSettings)
+                {
+                    FluentWindowHelper.AllowOtherProcessToTakeForeground();
+                    _openSettingsSignal.Set();
+                }
+                Shutdown();
+                return;
+            }
+            ThreadPool.RegisterWaitForSingleObject(
+                _openSettingsSignal, (_, _) => Dispatcher.BeginInvoke(ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
+        }
+
         IServiceBackend backend;
         if (demoMode)
         {
@@ -71,9 +92,11 @@ public partial class App : Application
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        _pollTimer.Tick += (_, _) =>
+        _pollTimer.Tick += async (_, _) =>
         {
-            _vm?.Refresh();
+            if (_vm is null) return;
+            if (_demoBackend is not null) _vm.Refresh();
+            else await _vm.RefreshAsync();
             SyncTrayIcon();
         };
         _pollTimer.Start();
@@ -125,6 +148,8 @@ public partial class App : Application
     {
         Dispatcher.Invoke(() =>
         {
+            // The click takes focus first, which already hides an open flyout. Enter can arrive twice.
+            if (Environment.TickCount64 - _flyoutToggledAt < 300) return;
             if (_flyout is { IsVisible: true })
             {
                 DismissFlyout(restoreFocus: true);
@@ -167,6 +192,9 @@ public partial class App : Application
             exitItem.Click += (_, _) => Shutdown();
             menu.Items.Add(exitItem);
             menu.IsOpen = true;
+            // Without a foreground window of this app, the menu stays open after a click outside it.
+            if (PresentationSource.FromVisual(menu) is HwndSource source) FluentWindowHelper.RestoreForegroundWindow(source.Handle);
+            menu.Focus(); // Arrow keys work at once.
         });
     }
 
@@ -174,12 +202,11 @@ public partial class App : Application
     {
         if (_vm is null || _tray is null) return;
         _priorForeground = FluentWindowHelper.CaptureForegroundWindow();
-        _vm.Refresh();
-        SyncTrayIcon();
 
         if (_flyout is null)
         {
             _flyout = new TrayFlyoutWindow(_vm, ShowSettings, () => DismissFlyout(restoreFocus: true));
+            _flyout.IsVisibleChanged += (_, _) => _flyoutToggledAt = Environment.TickCount64;
         }
 
         _flyout.UpdateLayout();
@@ -211,7 +238,6 @@ public partial class App : Application
     {
         if (_vm is null) return;
         DismissFlyout(restoreFocus: false);
-        _vm.Refresh();
 
         if (_settings is null)
         {
@@ -224,8 +250,8 @@ public partial class App : Application
         {
             if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
             _settings.Show();
-            _settings.Activate();
         }
+        _settings.Activate();
     }
 
     public static void LaunchSettingsUri(string uri)

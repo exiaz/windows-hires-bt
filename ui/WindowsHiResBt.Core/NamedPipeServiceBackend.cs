@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace WindowsHiResBt.Core;
@@ -259,13 +260,20 @@ public sealed class NamedPipeServiceBackend : IServiceBackend
             return false;
         }
 
+        // Connect() spins until its timeout if the pipe does not exist. This call returns at once.
+        if (!WaitNamedPipeW(@"\\.\pipe\" + _pipeShortName, (uint)_timeoutMs))
+        {
+            return false;
+        }
+
         try
         {
+            using var timeout = new CancellationTokenSource(_timeoutMs);
             using var pipe = new NamedPipeClientStream(
                 ".",
                 _pipeShortName,
                 PipeDirection.InOut,
-                PipeOptions.None,
+                PipeOptions.Asynchronous, // Needed to stop waiting for a stuck service.
                 System.Security.Principal.TokenImpersonationLevel.Identification);
             pipe.Connect(_timeoutMs);
             pipe.ReadMode = PipeTransmissionMode.Message;
@@ -281,14 +289,14 @@ public sealed class NamedPipeServiceBackend : IServiceBackend
                 payload.CopyTo(wireIn.AsSpan(HeaderSize));
             }
 
-            pipe.Write(wireIn, 0, wireIn.Length);
+            pipe.WriteAsync(wireIn, timeout.Token).AsTask().GetAwaiter().GetResult();
             pipe.Flush();
 
             using var ms = new MemoryStream();
             byte[] buf = new byte[4096];
             do
             {
-                int read = pipe.Read(buf, 0, buf.Length);
+                int read = pipe.ReadAsync(buf, timeout.Token).AsTask().GetAwaiter().GetResult();
                 if (read <= 0) break;
                 ms.Write(buf, 0, read);
             } while (!pipe.IsMessageComplete);
@@ -315,7 +323,7 @@ public sealed class NamedPipeServiceBackend : IServiceBackend
             responseBody = bodyLen == 0 ? Array.Empty<byte>() : wireOut[HeaderSize..];
             return true;
         }
-        catch (TimeoutException)
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
             ipcStatus = IpcStatus.NotReady;
             return false;
@@ -331,6 +339,10 @@ public sealed class NamedPipeServiceBackend : IServiceBackend
             return false;
         }
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WaitNamedPipeW(string lpNamedPipeName, uint nTimeOut);
 
     private static ushort ReadU16(ReadOnlySpan<byte> s, ref int o)
     {

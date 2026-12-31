@@ -10,8 +10,6 @@ internal sealed class TrayIconHost : IDisposable
 {
     private const uint TrayIconId = 1u;
     private const int WmTrayCallback = 0x8000 + 0x100; // WM_APP + 0x100
-    private const int WmLButtonUp = 0x0202;
-    private const int WmRButtonUp = 0x0205;
     private const int WmContextMenu = 0x007B;
     private const int NinSelect = 0x0400;
     private const int NinKeySelect = 0x0401;
@@ -36,6 +34,7 @@ internal sealed class TrayIconHost : IDisposable
     private readonly uint _taskbarCreatedMsg;
     private IntPtr _iconHandle;
     private string _tooltip = "Windows Hi-res BT";
+    private (string Tooltip, bool Streaming, bool Dark)? _shown;
     private bool _disposed;
 
     public event Action? LeftClick;
@@ -62,6 +61,10 @@ internal sealed class TrayIconHost : IDisposable
         if (_disposed) return;
         _tooltip = string.IsNullOrWhiteSpace(tooltip) ? "Windows Hi-res BT" : tooltip;
         if (_tooltip.Length > 127) _tooltip = _tooltip[..127];
+
+        var next = (_tooltip, streaming, FluentWindowHelper.IsTaskbarDark());
+        if (_shown == next) return;
+        _shown = next;
 
         IntPtr nextIcon = CreateHeadphoneIcon(streaming);
         if (nextIcon != IntPtr.Zero)
@@ -185,12 +188,13 @@ internal sealed class TrayIconHost : IDisposable
         if (msg == WmTrayCallback)
         {
             int evt = unchecked((int)(lParam.ToInt64() & 0xFFFF));
-            if (evt == WmLButtonUp || evt == NinSelect || evt == NinKeySelect)
+            // Version 4 sends these in addition to the raw button messages. Handle only one of each pair.
+            if (evt == NinSelect || evt == NinKeySelect)
             {
                 LeftClick?.Invoke();
                 handled = true;
             }
-            else if (evt == WmRButtonUp || evt == WmContextMenu)
+            else if (evt == WmContextMenu)
             {
                 RightClick?.Invoke();
                 handled = true;
@@ -228,7 +232,7 @@ internal sealed class TrayIconHost : IDisposable
     {
         const int size = 32;
         uint[] pixels = new uint[size * size];
-        bool darkTaskbar = FluentWindowHelper.IsDarkModeEnabled();
+        bool darkTaskbar = FluentWindowHelper.IsTaskbarDark();
         uint fg = darkTaskbar ? 0xFFFFFFFFu : 0xFF1A1A1Au;
         uint badge = streaming ? 0xFF0078D4u : 0xFF6B7280u; // Accent cue paired with glyph weight
 

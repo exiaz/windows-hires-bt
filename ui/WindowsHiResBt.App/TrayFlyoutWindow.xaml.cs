@@ -69,7 +69,7 @@ public partial class TrayFlyoutWindow : Window
 
     private void OnRetryService(object sender, RoutedEventArgs e)
     {
-        _vm.Refresh();
+        _ = _vm.RefreshAsync();
     }
 
     private void OnOpenBluetoothSettings(object sender, RoutedEventArgs e)

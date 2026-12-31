@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using WindowsHiResBt.Core;
 
 int checks = 0;
@@ -90,6 +91,7 @@ void TestDesignStatesAndNotifications()
     Check(!vm.Refresh(), "service offline returns false");
     Check(!vm.ServiceAvailable && vm.CurrentSnapshot is null, "stale snapshot cleared on offline");
     Check(vm.PrimaryStatusLine == "Audio service unavailable", "service unavailable label");
+    Check(!vm.ShowPrimaryStatus && !vm.ShowSimulationBanner, "offline text is not repeated");
 
     // Fast device switching cancels dirty edits and preserves per-device preferences!
     demo.ApplyScenario(DemoScenario.StreamingLdac);
@@ -111,7 +113,54 @@ void TestDesignStatesAndNotifications()
     Check(diag.Contains("Redacted", StringComparison.OrdinalIgnoreCase), "redacted diagnostics preview");
 }
 
-// 2. Live cross-language C# NamedPipeServiceBackend <-> C++ whbt_svc.exe interop test!
+// 2. Background polling: it must not block the caller, lose a toast, or undo a newer user action.
+async Task TestBackgroundRefresh()
+{
+    var demo = new DemoServiceBackend();
+    var gated = new GatedBackend(demo);
+    var vm = new MainViewModel(gated);
+    var toasts = new List<UiToastEvent>();
+    vm.ToastRequested += t => toasts.Add(t);
+    demo.ApplyScenario(DemoScenario.StreamingLdac);
+    vm.Refresh();
+    Check(vm.ShowSimulationBanner && vm.ShowPrimaryStatus, "simulated session is labelled");
+
+    demo.ApplyScenario(DemoScenario.FallbackLdacToSbc);
+    gated.HoldNextPoll();
+    var clock = Stopwatch.StartNew();
+    var pending = vm.RefreshAsync();
+    Check(clock.ElapsedMilliseconds < 200 && !pending.IsCompleted, "a slow service does not block the caller");
+    Check(gated.PollRead.Wait(5000), "background poll read the old state");
+    Check(vm.SetProfileImmediate(ListeningProfile.LowLatency), "user action during a slow poll");
+    gated.Release.Set();
+    await pending;
+    Check(vm.IsLowLatencySelected, "older poll result does not undo the user action");
+    Check(toasts.Count == 1, "toast from the discarded poll is kept");
+
+    // A restarted service counts session and sequence numbers from the start again.
+    demo.ApplyScenario(DemoScenario.ConnectedIdle);
+    gated.RestartedService = true;
+    await vm.RefreshAsync();
+    Check(vm.PrimaryStatusLine == "Connected · Idle", "status after a service restart is not ignored");
+}
+
+// 3. A missing or stuck service must fail fast.
+void TestUnreachableService()
+{
+    string name = $"WhbtUiStuck_{Environment.ProcessId}";
+    var clock = Stopwatch.StartNew();
+    Check(!new NamedPipeServiceBackend(name).TryGetStatus(out _, out var status) && status == IpcStatus.NotReady, "missing service is not ready");
+    Check(clock.ElapsedMilliseconds < 500, "missing service is reported at once");
+
+    using var stuck = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Message, PipeOptions.Asynchronous);
+    _ = stuck.WaitForConnectionAsync();
+    clock.Restart();
+    var call = Task.Run(() => new NamedPipeServiceBackend(name, timeoutMs: 300).TryGetStatus(out _, out _));
+    Check(call.Wait(5000) && !call.Result, "stuck service ends in a timeout");
+    Check(clock.ElapsedMilliseconds >= 250, "stuck service got its full timeout");
+}
+
+// 4. Live cross-language C# NamedPipeServiceBackend <-> C++ whbt_svc.exe interop test!
 void TestLiveCppIpcInterop(string svcExePath)
 {
     string pipeShort = $"WhbtUiInterop_{Environment.ProcessId}";
@@ -213,6 +262,8 @@ void TestLiveCppIpcInterop(string svcExePath)
 }
 
 TestDesignStatesAndNotifications();
+await TestBackgroundRefresh();
+TestUnreachableService();
 
 if (args.Length >= 1 && File.Exists(args[0]))
 {
@@ -221,3 +272,35 @@ if (args.Length >= 1 && File.Exists(args[0]))
 
 Console.WriteLine($"WindowsHiResBt.Tests: {checks} checks, {failures} failures");
 return failures != 0 ? 1 : 0;
+
+// Demo backend with one slow status read and optional restarted-service counters.
+sealed class GatedBackend(DemoServiceBackend inner) : IServiceBackend
+{
+    private int _hold;
+    public ManualResetEventSlim PollRead { get; } = new();
+    public ManualResetEventSlim Release { get; } = new();
+    public bool RestartedService { get; set; }
+    public void HoldNextPoll() => _hold = 1;
+
+    public bool TryGetStatus(out ServiceStatusSnapshot? status, out IpcStatus ipcStatus)
+    {
+        bool ok = inner.TryGetStatus(out status, out ipcStatus);
+        if (Interlocked.Exchange(ref _hold, 0) == 1)
+        {
+            PollRead.Set();
+            Release.Wait(5000);
+        }
+        if (RestartedService && status is not null) status = status with { SnapshotSeq = 0, UptimeMs = 0 };
+        return ok;
+    }
+
+    public bool TryListDevices(out IReadOnlyList<DeviceEntry> devices, out int activeIndex, out IpcStatus ipcStatus) => inner.TryListDevices(out devices, out activeIndex, out ipcStatus);
+    public bool SelectDevice(string deviceKey, out IpcStatus ipcStatus) => inner.SelectDevice(deviceKey, out ipcStatus);
+    public bool SetProfile(string deviceKey, ListeningProfile profile, out IpcStatus ipcStatus) => inner.SetProfile(deviceKey, profile, out ipcStatus);
+    public bool SetPreferences(PreferencesUpdateRequest request, out IpcStatus ipcStatus) => inner.SetPreferences(request, out ipcStatus);
+    public bool SetLdacQuality(string deviceKey, LdacQualityMode quality, out IpcStatus ipcStatus) => inner.SetLdacQuality(deviceKey, quality, out ipcStatus);
+    public bool Reconnect(string deviceKey, out IpcStatus ipcStatus) => inner.Reconnect(deviceKey, out ipcStatus);
+    public bool RollbackLastGood(string deviceKey, out IpcStatus ipcStatus) => inner.RollbackLastGood(deviceKey, out ipcStatus);
+    public bool TryPollNotification(out CodecSwitchNotification? notification, out IpcStatus ipcStatus) => inner.TryPollNotification(out notification, out ipcStatus);
+    public bool TryGetDiagnostics(out string diagnosticsText, out IpcStatus ipcStatus) => inner.TryGetDiagnostics(out diagnosticsText, out ipcStatus);
+}

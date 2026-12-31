@@ -175,8 +175,26 @@ Di VM yang sama, service lama (0.1.5) dan baru membaca loopback asli bersamaan d
 
 Batas uji: bukti audio tetap hanya counter packet. Buds tidak pernah menghentikan stream sendiri selama uji, jadi Start ulang setelah Suspend dari headset masih hanya terbukti dengan sink simulasi. Setelah uji, snapshot dipulihkan, adapter MediaTek host `OK`, dan baseline A2DP host cocok 9/9. Log ada di `logs\0.1.6-buds`.
 
+**Tray dan settings 0.1.7 (31 Desember 2026).** Paket Setup dipasang di `Win11-BT-Lab` dalam mode `Simulation`, tanpa radio. Klik dan tombol keyboard dikirim lewat input Windows, lalu jendela dibaca dengan UI Automation dan screenshot:
+
+| Skenario | 0.1.6 | 0.1.7 |
+|---|---|---|
+| Klik kiri tray | Flyout tidak pernah terlihat | Klik membuka, klik lagi menutup. Esc dan klik di luar juga menutup |
+| Klik kanan tray | Menu tetap terbuka setelah klik di luar | Menu tertutup. Panah dan Enter membuka settings di depan jendela lain |
+| Start kedua dari Start Menu | 2 proses, 2 ikon | 1 proses, settings tampil di depan |
+| Jeda UI saat service mati | Sampai 1.516 ms, 7 dari 50 sampel di atas 200 ms | Paling lama 69 ms dari 125 sampel, CPU 0,8% |
+| Jeda UI saat service dibekukan | Tidak diukur | Paling lama 24 ms dari 166 sampel |
+| Service mati, `Restore Windows driver` | Tombol tidak ada | Konfirmasi, UAC, `restore-all` selesai, pesan sukses |
+| Explorer di-restart | Tidak diukur | Ikon kembali, flyout terbuka |
+| Dark mode dan jendela 430 px | Card tanpa garis, tombol terpotong | Card terlihat, semua tombol dan pilihan utuh |
+| High contrast, DPI 150% | Tidak diukur | Settings, flyout dan ikon tray terbaca. Flyout tetap di dekat tray |
+
+Batas uji: tampilan aplikasi belum dilihat dengan headset asli. Explorer restart dan dark mode dicek pada build 0.1.7 sebelum build final, yang setelah itu hanya mengubah text wrapping dan satu teks pesan. Narrator, DPI 200%, text scaling dan dua monitor belum diuji. Tombol restore diuji tanpa headset yang dialihkan, jadi tidak ada driver yang benar-benar berganti.
+
+Build final 0.1.7 (SHA256 `75e3594c…`) lulus kelima fase service (195 checks, 0 gagal), 17/17 CTest, 74 checks UI dan uji sandbox di host. Setelah uji, snapshot dipulihkan, tidak ada `WindowsHiResBtSvc` di host, dan baseline A2DP host tetap cocok 9/9. Log ada di `logs\0.1.7`.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.
-2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.). Pairing guest, install/restore driver dan streaming SBC sudah diuji dengan Galaxy Buds3 FE. LDAC, isolasi dua sink dan baseline playback driver Microsoft belum.
+2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.). Pairing guest, install/restore driver dan streaming SBC sudah diuji dengan Galaxy Buds3 FE. LDAC, isolasi dua sink dan baseline playback driver Microsoft belum. Uji LDAC ditunda atas keputusan pemilik (31 Desember 2026). Aplikasi dimatangkan lebih dulu.
 3. USB UGREEN diskip atas keputusan pemilik (30 Desember 2026).

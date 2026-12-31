@@ -26,6 +26,12 @@ internal static class FluentWindowHelper
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
+    public static void AllowOtherProcessToTakeForeground() => _ = AllowSetForegroundWindow(-1); // ASFW_ANY
+
     public static IntPtr CaptureForegroundWindow() => GetForegroundWindow();
 
     public static void RestoreForegroundWindow(IntPtr hwnd)
@@ -52,14 +58,18 @@ internal static class FluentWindowHelper
         return false;
     }
 
-    public static bool IsDarkModeEnabled()
+    // Windows has one color mode for the taskbar and another for apps.
+    public static bool IsTaskbarDark() =>
+        SystemParameters.HighContrast ? SystemColors.WindowColor.R < 128 : IsDarkModeEnabled("SystemUsesLightTheme");
+
+    public static bool IsDarkModeEnabled(string modeValue = "AppsUseLightTheme")
     {
         if (SystemParameters.HighContrast) return false;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(
                 @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", writable: false);
-            if (key?.GetValue("AppsUseLightTheme") is int v) return v == 0;
+            if (key?.GetValue(modeValue) is int v) return v == 0;
         }
         catch
         {
