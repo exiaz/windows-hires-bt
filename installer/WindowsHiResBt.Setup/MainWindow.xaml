@@ -1,7 +1,7 @@
 <Window x:Class="WindowsHiResBt.Setup.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Windows Hi-res BT Setup"
+        Title="Windows Audio Control Setup"
         Width="660"
         Height="560"
         MinWidth="600"
@@ -31,7 +31,7 @@
                    HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-        <TextBlock x:Name="HeaderTitleText" Text="Windows Hi-res BT Setup"
+        <TextBlock x:Name="HeaderTitleText" Text="Windows Audio Control Setup"
                    FontSize="20" FontWeight="SemiBold" />
         <TextBlock x:Name="HeaderSubtitleText" Text="Independent Windows 11 LDAC &amp; SBC A2DP audio suite · v0.1.0 (x64)"
                    FontSize="12" Opacity="0.72" Margin="0,2,0,0" />
@@ -52,7 +52,7 @@
           <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
             <StackPanel>
               <TextBlock x:Name="WelcomeHeadingText"
-                         Text="Install Windows Hi-res BT on this PC"
+                         Text="Install Windows Audio Control on this PC"
                          FontSize="15" FontWeight="SemiBold" />
               <TextBlock x:Name="WelcomeBodyText" TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.84"
                          Text="Installs the Windows 11 Fluent tray &amp; Device Settings app, the WindowsHiResBtSvc local audio service, CLI control tools, and standalone recovery utilities. Your existing Bluetooth headsets stay on the Microsoft Windows default driver until you opt in per device." />
@@ -137,7 +137,7 @@
             <StackPanel>
               <TextBlock Text="Shortcuts &amp; driver staging" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
               <CheckBox x:Name="ShortcutsCheck" Content="Create Start Menu shortcuts (App, Settings, Recovery, Uninstall)" IsChecked="True" Margin="0,0,0,6" />
-              <CheckBox x:Name="AutoStartCheck" Content="Launch Windows Hi-res BT tray app when signing in to Windows" IsChecked="True" Margin="0,0,0,8" />
+              <CheckBox x:Name="AutoStartCheck" Content="Launch Windows Audio Control tray app when signing in to Windows" IsChecked="True" Margin="0,0,0,8" />
               <CheckBox x:Name="StageDriverCheck" Content="Stage WhbtBth.inf in Windows Driver Store (Lab / Test-Signing only — no auto-bind)" IsChecked="False" />
               <TextBlock x:Name="StageDriverHintText" FontSize="11.5" Opacity="0.68" TextWrapping="Wrap" Margin="24,3,0,0"
                          Text="Driver files are always copied to the install folder's driver\ subdirectory for manual lab use." />
@@ -151,9 +151,9 @@
         <StackPanel>
           <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
             <StackPanel>
-              <TextBlock Text="Uninstall Windows Hi-res BT" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock Text="Uninstall Windows Audio Control" FontSize="15" FontWeight="SemiBold" />
               <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.84"
-                         Text="This will stop the tray application, stop and remove the WindowsHiResBtSvc service, restore any headset switched to Windows Hi-res BT back to the Microsoft inbox BthA2dp driver, and remove shortcuts and installed binaries." />
+                         Text="This will stop the tray application, stop and remove the WindowsHiResBtSvc service, restore any headset switched to the Windows Audio Control driver back to the Microsoft inbox BthA2dp driver, and remove shortcuts and installed binaries." />
               <TextBlock x:Name="UninstallPathText" FontSize="12" Opacity="0.72" Margin="0,10,0,0" />
             </StackPanel>
           </Border>
@@ -203,7 +203,7 @@
         </Border>
 
         <Border x:Name="LaunchCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-          <CheckBox x:Name="LaunchAppCheck" Content="Launch Windows Hi-res BT now (opens Device Settings and tray icon)" IsChecked="True" />
+          <CheckBox x:Name="LaunchAppCheck" Content="Launch Windows Audio Control now (opens Device Settings and tray icon)" IsChecked="True" />
         </Border>
 
         <Expander Header="View installation log" IsExpanded="False">

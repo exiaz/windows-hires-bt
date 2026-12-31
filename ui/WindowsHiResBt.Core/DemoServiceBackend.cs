@@ -427,7 +427,7 @@ public sealed class DemoServiceBackend : IServiceBackend
         }
         ipcStatus = IpcStatus.Ok;
         diagnosticsText =
-            $"Windows Hi-res BT Diagnostics (Redacted)\n" +
+            $"Windows Audio Control Diagnostics (Redacted)\n" +
             $"Device: Sink #{(_activeIndex >= 0 ? _activeIndex + 1 : 0)}\n" +
             $"Transport: DemoSimulation\n" +
             $"SessionId: {_sessionId} (seq {_seq})\n" +

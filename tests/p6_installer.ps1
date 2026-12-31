@@ -1,4 +1,4 @@
-param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.8-x64.exe")
+param([string]$Setup = "$PSScriptRoot\..\dist\WindowsHiResBtSetup-0.1.9-x64.exe")
 
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path -LiteralPath $Setup).Path
@@ -24,6 +24,10 @@ Set-Content -LiteralPath $baseline -Value 'original'
 Set-Content -LiteralPath "$root\personal.txt" -Value 'keep'
 Set-Content -LiteralPath "$root\driver\note.txt" -Value 'keep'
 Set-Content -LiteralPath "$root\README.md" -Value 'previous version'
+$manifest = Join-Path $root 'install-manifest.json'
+$previous = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+$previous.product = 'Windows Hi-res BT' # The product name before 0.1.9.
+[IO.File]::WriteAllText($manifest, ($previous | ConvertTo-Json))
 $lock = [IO.File]::Open("$root\Uninstall.exe", 'Open', 'Read', 'None')
 try {
     Invoke-SandboxSetup '/install' 1
@@ -38,11 +42,10 @@ Invoke-SandboxSetup '/install'
 if ((Get-Content -LiteralPath "$root\README.md" -First 1) -eq 'previous version') {
     throw 'Upgrade did not replace the previous files.'
 }
-if ((Get-Content -LiteralPath "$root\install-manifest.json" -Raw | ConvertFrom-Json).serviceMode -ne 'Live') {
-    throw 'Upgrade without /mode did not keep Live mode.'
-}
+$installed = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+if ($installed.serviceMode -ne 'Live') { throw 'Upgrade without /mode did not keep Live mode.' }
+if ($installed.product -ne 'Windows Audio Control') { throw 'Upgrade did not write the new product name.' }
 $preserved = (Get-Content -LiteralPath $baseline -First 1) -eq 'original'
-$manifest = Join-Path $root 'install-manifest.json'
 $original = [IO.File]::ReadAllText($manifest)
 $modified = $original | ConvertFrom-Json
 $modified.files += 'personal.txt'
@@ -68,4 +71,4 @@ Remove-Item -LiteralPath "$root\personal.txt", "$root\driver\note.txt", $baselin
 Invoke-SandboxSetup '/install'
 Invoke-SandboxSetup '/uninstall /remove-data'
 if (Test-Path -LiteralPath $root) { throw 'Quiet uninstall recreated the sandbox or left files behind.' }
-Write-Output 'PASS: sandbox install, tray startup, locked-file rollback, upgrade, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'
+Write-Output 'PASS: sandbox install, tray startup, locked-file rollback, upgrade from the old product name, service mode, data retention, invalid/missing manifest, occupied folder, clean uninstall.'

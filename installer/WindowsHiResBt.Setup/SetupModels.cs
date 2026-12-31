@@ -34,8 +34,10 @@ public sealed class SetupOptions
     public bool LaunchAfterInstall { get; set; } = true;
     public string? ExternalPayloadZip { get; set; }
 
-    public static string DefaultInstallDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Hi-res BT");
+    // An upgrade must use the folder of the existing installation, which can have the earlier product name.
+    public static string DefaultInstallDir => WindowsIntegration.ReadExistingInstall() is (true, { } existing, _)
+        ? existing
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Audio Control");
 
     public static SetupOptions ParseArgs(string[] args)
     {
@@ -142,7 +144,7 @@ public sealed class SetupOptions
 public sealed class PayloadManifest
 {
     [JsonPropertyName("product")]
-    public string Product { get; set; } = "Windows Hi-res BT";
+    public string Product { get; set; } = "Windows Audio Control";
 
     [JsonPropertyName("version")]
     public string Version { get; set; } = "0.1.0";

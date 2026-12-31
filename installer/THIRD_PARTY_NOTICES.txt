@@ -1,9 +1,9 @@
-Windows Hi-res BT — Third-Party Licenses & Safety Notices
+Windows Audio Control — Third-Party Licenses & Safety Notices
 =========================================================
 
 1. Safety & Driver Isolation Notice
 -----------------------------------
-- Installing Windows Hi-res BT does NOT modify existing Microsoft Windows
+- Installing Windows Audio Control does NOT modify existing Microsoft Windows
   Bluetooth A2DP (BthA2dp) device bindings.
 - Per-device switching to WhbtBth.sys is strictly opt-in for one Bluetooth
   Audio Sink (0x110B) instance at a time and preserves AVRCP and control
@@ -37,9 +37,9 @@ of driver/LdacA2dp/l2cap.c from the same upstream project (Copyright 2026
 yariktop133 and contributors, Apache License 2.0) and of the Microsoft WDK
 bthecho sample.
 
-3. License of Windows Hi-res BT
+3. License of Windows Audio Control
 -------------------------------
-Windows Hi-res BT is available under the MIT License.
+Windows Audio Control is available under the MIT License.
 Copyright (c) 2026 exiaz. The full text is in the LICENSE file of the source
 repository.
 

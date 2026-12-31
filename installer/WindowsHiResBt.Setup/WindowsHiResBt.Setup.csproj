@@ -11,9 +11,9 @@
     <AssemblyName>WindowsHiResBtSetup</AssemblyName>
     <RootNamespace>WindowsHiResBt.Setup</RootNamespace>
     <Version>0.1.0</Version>
-    <Product>Windows Hi-res BT</Product>
-    <Company>Windows Hi-res BT</Company>
-    <FileDescription>Windows Hi-res BT Setup and Uninstaller</FileDescription>
+    <Product>Windows Audio Control</Product>
+    <Company>Windows Audio Control</Company>
+    <AssemblyTitle>Windows Audio Control Setup</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup Condition="Exists('Payload\payload.zip')">

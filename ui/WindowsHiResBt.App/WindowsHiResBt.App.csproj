@@ -10,6 +10,8 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>WindowsHiResBt</AssemblyName>
     <RootNamespace>WindowsHiResBt.App</RootNamespace>
+    <Product>Windows Audio Control</Product>
+    <AssemblyTitle>Windows Audio Control</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>

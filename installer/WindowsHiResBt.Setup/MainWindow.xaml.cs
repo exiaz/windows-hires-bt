@@ -90,7 +90,7 @@ public partial class MainWindow : Window
         if (report.AlreadyInstalled && !string.IsNullOrWhiteSpace(report.ExistingInstallDir))
         {
             ExistingStatusText.Text = $"v{report.ExistingVersion ?? "0.1.0"} at {report.ExistingInstallDir}";
-            WelcomeHeadingText.Text = "Upgrade, repair, or uninstall Windows Hi-res BT";
+            WelcomeHeadingText.Text = "Upgrade, repair, or uninstall Windows Audio Control";
             InstallDirBox.Text = report.ExistingInstallDir;
             UninstallPathText.Text = $"Install folder: {report.ExistingInstallDir}";
         }
@@ -231,7 +231,7 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFolderDialog
         {
-            Title = "Choose Windows Hi-res BT installation folder",
+            Title = "Choose Windows Audio Control installation folder",
             InitialDirectory = Directory.Exists(InstallDirBox.Text)
                 ? InstallDirBox.Text
                 : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -323,7 +323,7 @@ public partial class MainWindow : Window
 
         _busy = false;
         _succeeded = result.Success;
-        CompleteHeadingText.Text = result.Success ? "Windows Hi-res BT is ready" : "Installation did not complete";
+        CompleteHeadingText.Text = result.Success ? "Windows Audio Control is ready" : "Installation did not complete";
         CompleteSummaryText.Text = result.Summary;
 
         var details = new StringBuilder();

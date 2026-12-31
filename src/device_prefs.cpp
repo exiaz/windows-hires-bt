@@ -438,7 +438,7 @@ std::string format_redacted_diagnostics(
     bool simulated_transport,
     uint64_t uptime_ms) {
     std::ostringstream out;
-    out << "Windows Hi-res BT Diagnostics (Redacted)\n";
+    out << "Windows Audio Control Diagnostics (Redacted)\n";
     out << "Device: Sink #" << device_alias_index << '\n';
     out << "Transport: " << (simulated_transport ? "OfflineSimulation" : "BthPortDriver") << '\n';
     out << "DriverBinding: " << binding_name(binding_kind) << '\n';

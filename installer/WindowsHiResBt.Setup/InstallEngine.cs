@@ -163,7 +163,7 @@ public sealed class InstallEngine
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(installDir, "install-manifest.json")));
         var root = document.RootElement;
-        if (root.GetProperty("product").GetString() != WindowsIntegration.ProductName ||
+        if (root.GetProperty("product").GetString() is not (WindowsIntegration.ProductName or WindowsIntegration.LegacyProductName) ||
             root.GetProperty("sandbox").GetBoolean() != sandbox ||
             !string.Equals(Path.TrimEndingDirectorySeparator(root.GetProperty("installDir").GetString()!),
                 Path.TrimEndingDirectorySeparator(installDir), StringComparison.OrdinalIgnoreCase))
@@ -249,7 +249,7 @@ public sealed class InstallEngine
             else if (Directory.Exists(installDir) && Directory.EnumerateFileSystemEntries(installDir)
                          .Any(path => !options.Sandbox || !string.Equals(path, programData, StringComparison.OrdinalIgnoreCase)))
             {
-                throw new IOException("Choose an empty folder or an existing Windows Hi-res BT installation.");
+                throw new IOException("Choose an empty folder or an existing Windows Audio Control installation.");
             }
             ServiceStartupMode serviceMode = options.ServiceMode ?? previousMode;
             log($"Service mode: {serviceMode}.");
@@ -390,7 +390,7 @@ public sealed class InstallEngine
 
                 progress(90, "Registering in Windows Installed Apps...");
                 WindowsIntegration.WriteUninstallRegistration(installDir, manifest.Version, totalBytes);
-                log("Registered Windows Hi-res BT in Installed Apps (Add/Remove Programs).");
+                log("Registered Windows Audio Control in Installed Apps (Add/Remove Programs).");
                 if (!registerService)
                 {
                     if (previousService.HasValue) WindowsIntegration.StopWindowsService(log, delete: true);
@@ -419,13 +419,13 @@ public sealed class InstallEngine
             }
 
             progress(100, "Installation complete.");
-            log("Windows Hi-res BT installed cleanly. Existing Bluetooth drivers were NOT modified.");
+            log("Windows Audio Control installed cleanly. Existing Bluetooth drivers were NOT modified.");
             return new InstallResult
             {
                 Success = true,
                 Summary = options.Sandbox
                     ? $"Sandbox installation verified in {installDir} ({manifest.Files.Count} SHA-256 verified files)."
-                    : $"Windows Hi-res BT v{manifest.Version} installed cleanly to {installDir}.",
+                    : $"Windows Audio Control v{manifest.Version} installed cleanly to {installDir}.",
                 BaselinePath = savedBaseline,
                 ServiceRunning = serviceRunning,
             };
@@ -469,7 +469,7 @@ public sealed class InstallEngine
             return new InstallResult
             {
                 Success = false,
-                Summary = "Administrator privileges are required to uninstall Windows Hi-res BT.",
+                Summary = "Administrator privileges are required to uninstall Windows Audio Control.",
             };
         }
 
@@ -490,7 +490,7 @@ public sealed class InstallEngine
         bool rebootRecommended = false;
         try
         {
-            log($"Uninstalling Windows Hi-res BT from: {installDir}");
+            log($"Uninstalling Windows Audio Control from: {installDir}");
             CheckDirectories(installDir, programData);
             var files = ReadInstalledFiles(installDir, options.Sandbox);
 
@@ -588,11 +588,11 @@ public sealed class InstallEngine
                 WindowsIntegration.ScheduleDeleteOnReboot(installDir);
 
             progress(100, "Uninstall complete.");
-            log("Windows Hi-res BT has been removed cleanly.");
+            log("Windows Audio Control has been removed cleanly.");
             return new InstallResult
             {
                 Success = true,
-                Summary = "Windows Hi-res BT was uninstalled cleanly.",
+                Summary = "Windows Audio Control was uninstalled cleanly.",
                 RebootRecommended = rebootRecommended,
             };
         }

@@ -288,7 +288,7 @@ bool verified_restore(const std::vector<binding::PnpDeviceRecord>& before,
 void print_usage() {
     std::fprintf(
         stderr,
-        "Windows Hi-res BT — Standalone Per-Instance Driver & Recovery Tool\n"
+        "Windows Audio Control — Standalone Per-Instance Driver & Recovery Tool\n"
         "Usage: whbt_driver_ctl <command> [options]\n"
         "Commands:\n"
         "  status [--manifest PATH]\n"

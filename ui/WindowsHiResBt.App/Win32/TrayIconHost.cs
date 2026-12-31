@@ -34,7 +34,7 @@ internal sealed class TrayIconHost : IDisposable
     private readonly HwndSource _messageWindow;
     private readonly uint _taskbarCreatedMsg;
     private IntPtr _iconHandle;
-    private string _tooltip = "Windows Hi-res BT";
+    private string _tooltip = "Windows Audio Control";
     private (string Tooltip, bool Streaming, bool Dark)? _shown;
     private bool _disposed;
 
@@ -60,7 +60,7 @@ internal sealed class TrayIconHost : IDisposable
     public void UpdateStatus(string tooltip, bool streaming)
     {
         if (_disposed) return;
-        _tooltip = string.IsNullOrWhiteSpace(tooltip) ? "Windows Hi-res BT" : tooltip;
+        _tooltip = string.IsNullOrWhiteSpace(tooltip) ? "Windows Audio Control" : tooltip;
         if (_tooltip.Length > 127) _tooltip = _tooltip[..127];
 
         var next = (_tooltip, streaming, FluentWindowHelper.IsTaskbarDark());

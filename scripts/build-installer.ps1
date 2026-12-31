@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds Windows Hi-res BT C++ binaries, optional WDK x64 driver package,
+    Builds Windows Audio Control C++ binaries, optional WDK x64 driver package,
     Windows 11 Fluent UI, and packages a single-file WindowsHiResBtSetup-x64.exe installer.
 .DESCRIPTION
     Safe on daily Windows 11 hosts: builds and packages artifacts only; performs ZERO
@@ -8,7 +8,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.8",
+    [string]$Version = "0.1.9",
     [string]$BuildDir = "",
     [string]$LdacArchive = "",
     [string]$OutDir = "",
@@ -199,7 +199,7 @@ Get-ChildItem $StageRoot -Recurse -File | Sort-Object FullName | ForEach-Object 
 }
 
 $manifestObj = [ordered]@{
-    product               = "Windows Hi-res BT"
+    product               = "Windows Audio Control"
     version               = $Version
     architecture          = "x64"
     builtUtc              = (Get-Date).ToUniversalTime().ToString("o")

@@ -90,7 +90,7 @@
                         <Setter Property="Text" Value="Unknown driver" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding BindingKind}" Value="CustomDriver">
-                                <Setter Property="Text" Value="Windows Hi-res BT" />
+                                <Setter Property="Text" Value="Windows Audio Control" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding BindingKind}" Value="MicrosoftInbox">
                                 <Setter Property="Text" Value="Windows default" />

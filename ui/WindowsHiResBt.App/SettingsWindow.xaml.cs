@@ -28,7 +28,7 @@ public partial class SettingsWindow : Window
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         AutoPictures.IsChecked = Pictures.Enabled;
         Height = Math.Min(Height, SystemParameters.WorkArea.Height); // 1920x1080 at 150% has 672 DIP.
-        VersionText.Text = $"Windows Hi-res BT {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+        VersionText.Text = $"Windows Audio Control {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         _vm.PropertyChanged += OnViewModelChanged;
 
         if (_demoBackend is not null)
@@ -297,7 +297,7 @@ public partial class SettingsWindow : Window
 
         var confirm = MessageBox.Show(
             this,
-            $"Switch ONLY '{_vm.HeaderDeviceName}' to the Windows Hi-res BT driver?\n\n" +
+            $"Switch ONLY '{_vm.HeaderDeviceName}' to the Windows Audio Control driver?\n\n" +
             "• The headset disconnects for a few seconds. End any call on it first.\n" +
             "• If the headset does not reconnect by itself, connect it again in Windows Bluetooth settings.\n" +
             "• Other Bluetooth headsets remain on the Microsoft Windows default driver.\n" +
@@ -340,7 +340,7 @@ public partial class SettingsWindow : Window
         RunElevatedDriverCtl(ctlPath, $"restore --device-key {key}", "Restore Windows driver");
     }
 
-    // Recovery path that needs neither the service nor a selected device (PRODUCT.md).
+    // Recovery path that needs neither the service nor a selected device (DESIGN.md).
     private void OnRestoreAllClick(object sender, RoutedEventArgs e)
     {
         if (_demoBackend is not null)
@@ -355,7 +355,7 @@ public partial class SettingsWindow : Window
         }
         var confirm = MessageBox.Show(
             this,
-            "Restore the Microsoft Bluetooth audio driver on every headset that uses Windows Hi-res BT?\n\n" +
+            "Restore the Microsoft Bluetooth audio driver on every headset that uses the Windows Audio Control driver?\n\n" +
             "• Audio on these headsets will briefly pause.\n" +
             "• Other headsets do not change.\n" +
             "• Administrator elevation (UAC) is required.",

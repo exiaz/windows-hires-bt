@@ -10,12 +10,14 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.8'
+$NewVersion = '0.1.9'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsHiResBtSetup-$NewVersion-x64.exe"
-$dir = "$env:ProgramFiles\Windows Hi-res BT"
+# 0.1.9 changed the product name. An upgrade keeps the program folder but replaces the shortcuts.
+$dir = "$env:ProgramFiles\$(if ($Phase -eq 'final') { 'Windows Audio Control' } else { 'Windows Hi-res BT' })"
 $data = "$env:ProgramData\WindowsHiResBT"
-$menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Windows Hi-res BT"
+$programs = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs"
+$menu = "$programs\$(if ($Phase -eq 'install') { 'Windows Hi-res BT' } else { 'Windows Audio Control' })"
 $reg = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WindowsHiResBT'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $service = 'WindowsHiResBtSvc'
@@ -191,6 +193,11 @@ function Invoke-InstallPhase {
     Check 'Upgrade: service process is new' ((Get-Svc).ProcessId -ne $old)
     $ui = (Get-Item -LiteralPath "$dir\WindowsHiResBt.exe").VersionInfo.FileVersion
     Check 'Upgrade: application file is new' ($ui -like "$NewVersion*") $ui
+    Check 'Upgrade: Start Menu folder with the old name is gone' (-not (Test-Path -LiteralPath $menu))
+    $script:menu = "$programs\Windows Audio Control"
+    Check 'Upgrade: four shortcuts with the new name' ((Get-ShortcutCount) -eq 4)
+    $shown = (Get-ItemProperty $reg).DisplayName
+    Check 'Upgrade: Installed Apps shows the new name' ($shown -eq 'Windows Audio Control') $shown
     Check 'Upgrade: preferences are unchanged' ((Get-FileHash -LiteralPath "$data\prefs.cfg").Hash -eq $prefs)
 
     $autoStart = { [bool](Get-ItemProperty $run).WindowsHiResBT }
@@ -365,6 +372,7 @@ function Invoke-AfterBootPhase {
     $moved = @(Get-ChildItem -LiteralPath $env:ProgramFiles -Force -Filter '.whbt-*.removed')
     Check 'Uninstall: only its moved program waits for restart' ($moved.Count -eq 1) "$($moved.Name)"
 
+    $script:dir = "$env:ProgramFiles\Windows Audio Control"
     Invoke-Setup $NewSetup '/install' 0
     Test-Healthy 'Reinstall before restart' $NewVersion
     Check 'Reinstall before restart: tray starts at sign-in' ([bool](Get-ItemProperty $run).WindowsHiResBT)
@@ -385,7 +393,7 @@ function Invoke-FinalPhase {
 
     $since = (Get-Item "$PSScriptRoot\drivers-before.txt").CreationTime
     Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = $since } -ErrorAction SilentlyContinue |
-        Where-Object { $_.Message -match 'Hi-res BT|WindowsHiResBtSvc' } | Sort-Object TimeCreated |
+        Where-Object { $_.Message -match 'Hi-res BT|Windows Audio Control|WindowsHiResBtSvc' } | Sort-Object TimeCreated |
         ForEach-Object { Log "INFO SCM $($_.Id) $($_.TimeCreated.ToString('HH:mm:ss')) $($_.Message -replace '\s+', ' ')" }
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = $since } -ErrorAction SilentlyContinue |
         Where-Object { $_.Message -match 'whbt|HiResBt' } |

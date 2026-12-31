@@ -158,8 +158,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         get
         {
-            if (!_serviceAvailable) return "Windows Hi-res BT — Audio service unavailable";
-            if (Devices.Count == 0) return "Windows Hi-res BT — No Bluetooth audio device connected";
+            if (!_serviceAvailable) return "Windows Audio Control — Audio service unavailable";
+            if (Devices.Count == 0) return "Windows Audio Control — No Bluetooth audio device connected";
             string title = $"{HeaderDeviceName} — {PrimaryStatusLine}";
             return HasLiveMetrics ? $"{title}\n{SecondaryMetricsLine}" : title;
         }
@@ -167,7 +167,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string BoundDriverLabel => _status?.BindingKind switch
     {
-        DriverBindingKind.CustomDriver => "Windows Hi-res BT (per-instance opt-in)",
+        DriverBindingKind.CustomDriver => "Windows Audio Control (per-instance opt-in)",
         DriverBindingKind.MicrosoftInbox => "Windows default (Microsoft BthA2dp)",
         _ => "Unknown driver",
     };
@@ -503,7 +503,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             return text;
         }
-        return "Windows Hi-res BT Diagnostics (Redacted)\nServiceStatus: Audio service unavailable\n";
+        return "Windows Audio Control Diagnostics (Redacted)\nServiceStatus: Audio service unavailable\n";
     }
 
     private void SyncDeviceList(IReadOnlyList<DeviceEntry> incoming)

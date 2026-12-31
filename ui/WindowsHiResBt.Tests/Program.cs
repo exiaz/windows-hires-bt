@@ -214,7 +214,7 @@ void TestLiveCppIpcInterop(string svcExePath)
         }
         Check(connectedStreaming, "C# client received live Streaming LDAC snapshot from C++ whbt_svc");
         Check(vm.Devices.Count == 2, "C# parsed 2 DeviceEntry records from C++ ListDevices");
-        Check(vm.Devices[0].ToString() == "WH950NB (Simulated), Windows Hi-res BT driver", "Screen readers get the device name and driver, not raw record data");
+        Check(vm.Devices[0].ToString() == "WH950NB (Simulated), Windows Audio Control driver", "Screen readers get the device name and driver, not raw record data");
         Check(vm.CurrentSnapshot?.PeerSupportsAac == true && vm.CurrentSnapshot?.PeerDelay100Us == 1500, "C# parsed PeerCapabilities and 150ms delay report");
         Check(toasts.Count == 0, "0 notifications on live connect");
 

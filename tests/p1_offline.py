@@ -112,7 +112,7 @@ def audit(exe, folder, project):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ldacenc", type=Path)
-    parser.add_argument("--project", action="store_true", help="Test the Windows Hi-res BT encoder.")
+    parser.add_argument("--project", action="store_true", help="Test the Windows Audio Control encoder.")
     parser.add_argument("--strict-rtp", action="store_true", help="Fail on any sample-clock difference.")
     args = parser.parse_args()
     if not __debug__:

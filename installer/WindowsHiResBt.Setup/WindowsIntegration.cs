@@ -11,12 +11,14 @@ namespace WindowsHiResBt.Setup;
 
 internal static class WindowsIntegration
 {
-    public const string ProductName = "Windows Hi-res BT";
-    public const string PublisherName = "Windows Hi-res BT";
+    public const string ProductName = "Windows Audio Control";
+    // Versions before 0.1.9 used this name in the installation manifest and the Start Menu.
+    public const string LegacyProductName = "Windows Hi-res BT";
+    public const string PublisherName = "Windows Audio Control";
     public const string ServiceName = "WindowsHiResBtSvc";
-    public const string ServiceDisplayName = "Windows Hi-res BT Audio Service";
+    public const string ServiceDisplayName = "Windows Audio Control Codec Service";
     public const string ServiceDescription =
-        "Manages local Bluetooth A2DP LDAC/SBC streaming, per-device codec preferences, and Named Pipe IPC for Windows Hi-res BT.";
+        "Manages local Bluetooth A2DP LDAC/SBC streaming, per-device codec preferences, and Named Pipe IPC for Windows Audio Control.";
     public const string UninstallRegistrySubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WindowsHiResBT";
     public const string RunRegistrySubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     public const string RunValueName = "WindowsHiResBT";
@@ -118,11 +120,14 @@ internal static class WindowsIntegration
         }
     }
 
-    public static string StartMenuFolderPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), ProductName);
+    private static string StartMenuFolder(string product) =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), product);
+
+    public static string StartMenuFolderPath => StartMenuFolder(ProductName);
 
     public static void CreateStartMenuShortcuts(string installDir)
     {
+        RemoveStartMenuShortcuts();
         string folder = StartMenuFolderPath;
         Directory.CreateDirectory(folder);
 
@@ -131,25 +136,25 @@ internal static class WindowsIntegration
         string driverCtl = Path.Combine(installDir, "whbt_driver_ctl.exe");
 
         CreateShortcut(
-            Path.Combine(folder, "Windows Hi-res BT.lnk"),
+            Path.Combine(folder, "Windows Audio Control.lnk"),
             appExe,
             "--open-settings",
             installDir,
-            "Open Windows Hi-res BT Device Settings and system tray");
+            "Open Windows Audio Control Device Settings and system tray");
 
         CreateShortcut(
-            Path.Combine(folder, "Windows Hi-res BT Tray.lnk"),
+            Path.Combine(folder, "Windows Audio Control Tray.lnk"),
             appExe,
             string.Empty,
             installDir,
-            "Start Windows Hi-res BT in the notification area");
+            "Start Windows Audio Control in the notification area");
 
         CreateShortcut(
-            Path.Combine(folder, "Uninstall Windows Hi-res BT.lnk"),
+            Path.Combine(folder, "Uninstall Windows Audio Control.lnk"),
             uninstallExe,
             "/uninstall",
             installDir,
-            "Uninstall Windows Hi-res BT and restore default Bluetooth drivers");
+            "Uninstall Windows Audio Control and restore default Bluetooth drivers");
 
         if (File.Exists(driverCtl))
         {
@@ -162,11 +167,14 @@ internal static class WindowsIntegration
         }
     }
 
-    private static readonly string[] ShortcutNames =
-        ["Windows Hi-res BT", "Windows Hi-res BT Tray", "Uninstall Windows Hi-res BT", "Bluetooth Driver Status"];
+    private static readonly string[] ShortcutPaths =
+    [
+        .. new[] { ProductName, LegacyProductName }.SelectMany(product =>
+            new[] { product, $"{product} Tray", $"Uninstall {product}", "Bluetooth Driver Status" }
+                .Select(name => Path.Combine(StartMenuFolder(product), name + ".lnk"))),
+    ];
 
-    public static bool HasStartMenuShortcuts() =>
-        ShortcutNames.Any(name => File.Exists(Path.Combine(StartMenuFolderPath, name + ".lnk")));
+    public static bool HasStartMenuShortcuts() => ShortcutPaths.Any(File.Exists);
 
     public static Action CaptureShellRegistration()
     {
@@ -175,8 +183,7 @@ internal static class WindowsIntegration
             (name, value: registration.GetValue(name)!, kind: registration.GetValueKind(name))).ToArray();
         using var run = Registry.CurrentUser.OpenSubKey(RunRegistrySubKey);
         string? autoStart = run?.GetValue(RunValueName) as string;
-        var shortcuts = ShortcutNames.Select(name => Path.Combine(StartMenuFolderPath, name + ".lnk"))
-            .Where(File.Exists).ToDictionary(path => path, File.ReadAllBytes);
+        var shortcuts = ShortcutPaths.Where(File.Exists).ToDictionary(path => path, File.ReadAllBytes);
         return () =>
         {
             if (values is null) RemoveUninstallRegistration();
@@ -189,19 +196,20 @@ internal static class WindowsIntegration
             if (autoStart is null) startup.DeleteValue(RunValueName, false);
             else startup.SetValue(RunValueName, autoStart);
             RemoveStartMenuShortcuts();
-            if (shortcuts.Count > 0) Directory.CreateDirectory(StartMenuFolderPath);
-            foreach (var (path, bytes) in shortcuts) File.WriteAllBytes(path, bytes);
+            foreach (var (path, bytes) in shortcuts)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, bytes);
+            }
         };
     }
 
     public static void RemoveStartMenuShortcuts()
     {
-        string folder = StartMenuFolderPath;
-        if (Directory.Exists(folder))
+        foreach (string path in ShortcutPaths.Where(File.Exists)) File.Delete(path);
+        foreach (string folder in new[] { StartMenuFolderPath, StartMenuFolder(LegacyProductName) })
         {
-            foreach (string name in ShortcutNames)
-                File.Delete(Path.Combine(folder, name + ".lnk"));
-            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
         }
     }
 
@@ -217,7 +225,7 @@ internal static class WindowsIntegration
             return;
         }
 
-        string shortcut = Path.Combine(StartMenuFolderPath, "Windows Hi-res BT.lnk");
+        string shortcut = Path.Combine(StartMenuFolderPath, "Windows Audio Control.lnk");
         if (File.Exists(shortcut))
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{shortcut}\"")
