@@ -148,7 +148,7 @@ Preset otomatis saat app dibuka, hotkey global, kontrol OBS lewat obs-websocket,
 
 Nama produk berubah dari Windows Hi-res BT ke Windows Audio Control pada 31 Desember 2026, mulai versi 0.1.9.
 
-- **Sudah diganti:** semua nama di app, tray, Setup, Installed Apps, Start Menu dan service. Upgrade dari 0.1.x menghapus shortcut lama dan tetap memakai folder instalasi lama. Instalasi baru memakai `Program Files\Windows Audio Control`.
+- **Sudah diganti:** semua nama di app, tray, Setup, Installed Apps, Start Menu dan service. Nama file Setup diganti mulai 0.1.14. Upgrade dari 0.1.x menghapus shortcut lama dan tetap memakai folder instalasi lama. Instalasi baru memakai `Program Files\Windows Audio Control`.
 - **Tetap:** nama internal `WindowsHiResBt*` (folder source, namespace, `WindowsHiResBt.exe`, `WindowsHiResBtSvc`, pipe, registry key). Mengubahnya memerlukan migrasi dan tidak terlihat pengguna. Nama service juga terikat ke hak akses driver.
 - **Ditunda:** nama di INF driver, karena perlu katalog baru dan uji ulang di lab. Selama add-on ditahan, Device Manager di lab masih menampilkan nama lama.
 - **Belum disentuh:** repo GitHub dan folder lokal.

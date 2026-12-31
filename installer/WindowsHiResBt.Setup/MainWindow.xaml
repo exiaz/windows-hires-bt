@@ -121,7 +121,7 @@
                   <StackPanel>
                     <TextBlock Text="Simulation mode" FontWeight="SemiBold" />
                     <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.74" Margin="0,2,0,0"
-                               Text="Run WindowsHiResBtSvc with simulated audio devices." />
+                               Text="Run the audio service with simulated audio devices." />
                   </StackPanel>
                 </RadioButton>
                 <RadioButton x:Name="ModeLiveRadio" GroupName="ServiceMode">

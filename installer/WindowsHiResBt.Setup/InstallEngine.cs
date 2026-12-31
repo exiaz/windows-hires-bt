@@ -367,7 +367,7 @@ public sealed class InstallEngine
             {
                 if (registerService)
                 {
-                    progress(72, "Registering and starting WindowsHiResBtSvc...");
+                    progress(72, "Registering and starting the audio service...");
                     undo.Push(() => WindowsIntegration.StopWindowsService(log, delete: previousService is null));
                     WindowsIntegration.InstallAndStartWindowsService(svcExe, serviceMode, log);
 

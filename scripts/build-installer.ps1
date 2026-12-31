@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
     Builds Windows Audio Control C++ binaries, optional WDK x64 driver package,
-    Windows 11 Fluent UI, and packages a single-file WindowsHiResBtSetup-x64.exe installer.
+    Windows 11 Fluent UI, and packages a single-file WindowsAudioControlSetup-x64.exe installer.
 .DESCRIPTION
     Safe on daily Windows 11 hosts: builds and packages artifacts only; performs ZERO
     host driver installation, ZERO PnP changes, and ZERO certificate modifications.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.13",
+    [string]$Version = "0.1.14",
     [string]$BuildDir = "",
     [string]$LdacArchive = "",
     [string]$OutDir = "",
@@ -235,14 +235,14 @@ try {
     $zipStream.Dispose()
 }
 
-Write-Host "==> [5/5] Building single-file WindowsHiResBtSetup-${Version}-x64.exe..." -ForegroundColor Cyan
+Write-Host "==> [5/5] Building single-file WindowsAudioControlSetup-${Version}-x64.exe..." -ForegroundColor Cyan
 $SetupProj = Join-Path $RepoRoot "installer\WindowsHiResBt.Setup\WindowsHiResBt.Setup.csproj"
 $SetupPublish = Join-Path $RepoRoot "build\installer-stage\setup-out"
-Publish-SingleFileOffline -ProjectPath $SetupProj -HostExeName "WindowsHiResBtSetup.exe" -DestDir $SetupPublish
+Publish-SingleFileOffline -ProjectPath $SetupProj -HostExeName "WindowsAudioControlSetup.exe" -DestDir $SetupPublish
 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-$FinalExe = Join-Path $OutDir "WindowsHiResBtSetup-${Version}-x64.exe"
-Copy-Item (Join-Path $SetupPublish "WindowsHiResBtSetup.exe") $FinalExe -Force
+$FinalExe = Join-Path $OutDir "WindowsAudioControlSetup-${Version}-x64.exe"
+Copy-Item (Join-Path $SetupPublish "WindowsAudioControlSetup.exe") $FinalExe -Force
 
 $finalInfo = Get-Item $FinalExe
 $finalHash = (Get-FileHash -Path $FinalExe -Algorithm SHA256).Hash.ToLowerInvariant()

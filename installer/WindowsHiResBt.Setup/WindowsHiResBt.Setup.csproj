@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\ui\WindowsHiResBt.App\app.ico</ApplicationIcon>
-    <AssemblyName>WindowsHiResBtSetup</AssemblyName>
+    <AssemblyName>WindowsAudioControlSetup</AssemblyName>
     <RootNamespace>WindowsHiResBt.Setup</RootNamespace>
     <Version>0.1.0</Version>
     <Product>Windows Audio Control</Product>

@@ -301,10 +301,15 @@ Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi
 
 ### UI · Setup 0.1.13, outline dan focus ring (1 Januari 2027)
 
-- Setup x64 lokal, belum ditandatangani dan belum dipasang di laptop utama. SHA-256 `384abae33e574d106419078d19d98356ea0f364322106a44e5424988c38e4938`. SHA-256 app `2f50aa17377c45d75c28f521d48363992b0b94d5c82fe05e6fb59163f8eaf8f1`.
+- Setup x64 lokal, belum ditandatangani. Dipasang di laptop utama sebagai app-only dari 0.1.12: exit 0, hash app cocok, tray berjalan, tanpa service. SHA-256 `384abae33e574d106419078d19d98356ea0f364322106a44e5424988c38e4938`. SHA-256 app `2f50aa17377c45d75c28f521d48363992b0b94d5c82fe05e6fb59163f8eaf8f1`.
 - Outline Output, Input dan Calls tidak lagi memotong teks. Focus ring hanya untuk keyboard. Semua halaman dirender dengan data demo di state hover dan focus, mode gelap.
 - `tests/p6_installer.ps1` lulus. Upgrade app-only 0.1.12 ke 0.1.13 lalu uninstall lulus di sandbox. Test dengan IPC service C++ 209/209.
 - Belum diuji: klik mouse asli, Light mode dan high contrast.
+
+### Installer · Setup 0.1.14, nama file baru (1 Januari 2027)
+
+- Nama file Setup berubah dari `WindowsHiResBtSetup-*` ke `WindowsAudioControlSetup-*`. Dua teks di Setup tidak lagi memakai nama service internal. Fungsi app sama dengan 0.1.13.
+- SHA-256 `c6781b39b917870759191130e289789d86026d027b482602d7bea6b3202e50ed`. `tests/p6_installer.ps1` lulus. Belum dipasang di laptop utama.
 
 ## 5. Item P0 yang masih terbuka
 
