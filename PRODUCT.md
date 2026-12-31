@@ -1,56 +1,107 @@
-# Windows Hi-res BT
+# Windows Audio Control
 
-Keputusan produk dari pemilik, 29 Desember 2026. Dokumen ini menetapkan arah produk. Kriteria angka di [roadmap](ROADMAP.md) adalah usulan engineering yang perlu dikalibrasi.
+Keputusan produk dari pemilik, 31 Desember 2026. Dokumen ini menggantikan arah 29 Desember 2026, saat driver Bluetooth LDAC masih menjadi produk utama dan namanya masih Windows Hi-res BT.
 
 ## Tujuan
 
-Pengguna memilih headphone di Windows, lalu mendengar musik, video, game dan audio aplikasi lain melalui satu jalur stereo. Pengguna dapat melihat codec yang benar-benar berjalan, memilih antara kualitas dan respons, serta kembali ke driver bawaan bila perlu. Tidak perlu plugin khusus untuk setiap aplikasi.
+Satu app kecil di tray untuk mengatur audio Windows. Pengguna mengganti output dan input dengan cepat, menyimpan kombinasinya sebagai preset per kegiatan (game, Discord, Zoom, OBS, musik), dan memberi tiap output EQ sendiri. Codec Bluetooth hi-res menjadi fitur tambahan.
 
-Prioritas utama adalah audio HQ dan latency rendah. Keduanya diukur per perangkat karena bitrate tinggi, buffering, DSP headset dan kondisi radio bisa saling memengaruhi. Video conference dan Discord bersifat tambahan. Penggunaan pertama bersifat pribadi dengan kemungkinan open-source.
+Tiga janji yang tidak boleh dilanggar:
 
-## Pengalaman yang harus berhasil
+1. **Jalan di Windows 11 biasa.** Fitur inti tidak memerlukan admin, driver, service, atau perubahan Secure Boot dan Memory Integrity.
+2. **Tidak mengubah audio tanpa tindakan pengguna.** Tiap perubahan dari app bisa dibatalkan dengan `Undo`.
+3. **Menampilkan keadaan yang sebenarnya.** Status dibaca kembali dari Windows setelah tiap perubahan, bukan ditebak dari tombol yang diklik.
 
-1. **Mendengarkan musik.** Pilih WH950NB atau ROSE CAMBRIAN, cek dukungan yang dilaporkan saat terhubung, lalu aktifkan LDAC. Mode otomatis mengutamakan kualitas tertinggi yang stabil. Setelah reconnect, preferensi perangkat tetap tersedia.
-2. **Menonton atau bermain.** Pilih profil Low latency dari tray. Aplikasi menyesuaikan buffering yang sudah diuji. Pengguna dapat melihat jika perubahan menunggu reconnect. Profil ini tidak menjanjikan angka latency tertentu atau dukungan aptX LL.
-3. **Sinyal memburuk.** Turunkan bitrate LDAC lebih dahulu. Pulihkan bertahap setelah stabil. Tampilkan perubahan bitrate di tray tanpa notifikasi berulang. Jika codec aktif berubah, kirim satu notifikasi yang menyebut perangkat, codec lama, codec baru dan alasan jika diketahui.
-4. **Berpindah ke Galaxy Buds.** Gunakan driver Windows untuk AAC bila tersedia. Jangan menerapkan pengaturan LDAC headset lain. Jika codec aktif tidak dapat dibaca, tampilkan ketidakpastian tersebut.
-5. **Masuk panggilan.** Prioritaskan mic laptop untuk eksperimen stereo. Jika Windows beralih ke HFP, jelaskan penurunan kualitas dan periksa pemulihan A2DP setelah panggilan. Jangan mengganti input default tanpa tindakan pengguna.
-6. **Pemulihan.** Jika pengaturan gagal, kembalikan konfigurasi terakhir yang berhasil. Pemulihan driver Microsoft tersedia terpisah, termasuk ketika UI atau service gagal.
+## Kenapa arah berubah
 
-## Cakupan dibandingkan referensi
+Sejak update keamanan April 2026, [Windows Driver Policy](https://support.microsoft.com/en-us/windows/hardware/drivers/the-windows-driver-policy) hanya memuat kernel driver yang ditandatangani lewat program WHCP Microsoft, ditambah daftar driver lama yang diizinkan. Tidak ada pengecualian per driver. `WhbtBth.sys` belum memenuhi syarat itu, jadi tidak bisa dipakai di laptop utama maupun dibagikan. Mengganti output, preset dan EQ tidak memerlukan kernel driver.
 
-Referensi perilaku adalah [Alternative A2DP Driver](https://www.bluetoothgoodies.com/a2dp/) dan [FAQ](https://www.bluetoothgoodies.com/a2dp/faq/). Desain, kode dan protokol implementasi dikembangkan secara independen.
+## Skenario yang harus berhasil
 
-| Fitur | Target versi pribadi pertama | Tahap lanjut atau batas |
+1. **Ganti output.** Klik ikon tray, pilih `WH950NB`. Audio pindah dan flyout menunjukkan output yang benar-benar aktif.
+2. **Main game sambil Discord.** Pilih preset `Game`. Game dan suara teman masuk ke headphone, mic laptop tetap dipakai supaya headset Bluetooth tidak turun ke mode Hands-Free.
+3. **Meeting Zoom.** Pilih preset `Zoom`. Output, input dan volume mic berubah sekaligus. Setelah meeting, `Undo` mengembalikan keadaan sebelumnya.
+4. **Rekam atau stream dengan OBS.** Pilih preset `OBS`. Output yang direkam dan mic sudah benar sebelum rekaman dimulai.
+5. **Dengar musik.** Pilih preset `Music`. Output pindah ke headphone dan EQ headphone itu ikut aktif.
+6. **Perangkat preset tidak tersambung.** App menyebut perangkat yang hilang dan tidak mengubah apa pun.
+7. **Call memakai perangkat yang salah.** Windows menyimpan default khusus panggilan secara terpisah. App menampilkannya, jadi pengguna bisa melihat dan memperbaikinya.
+
+## Fitur dan versi
+
+| Fitur | Versi | Cara kerja dan batas |
 |---|---|---|
-| Audio seluruh sistem | Satu output stereo aktif lewat Windows audio engine, shared mode | Exclusive mode dan beberapa sink serentak di luar target awal |
-| Pilihan driver per perangkat | Opt-in, status binding, reconnect dan restore ke Microsoft | Jangan mengganti driver semua perangkat dengan satu tindakan |
-| LDAC | Auto bitrate, status aktual, pilihan sample rate yang kompatibel, input PCM hingga 24-bit/96 kHz jika tersedia | Fixed bitrate manual dan tuning lanjutan setelah Auto terbukti stabil |
-| SBC | Encoder interoperabel untuk jalur A2DP sendiri dan fallback jika tersedia | Bitpool, joint stereo, dual channel dan opsi lanjutan setelah pengujian |
-| AAC | Pertahankan AAC native melalui driver Windows | Pemilihan AAC dan bitrate manual di driver sendiri perlu encoder dan pengujian terpisah |
-| aptX, HD, LL, Adaptive | Pertahankan kemampuan jalur Windows bila tersedia | Evaluasi implementasi, hak penggunaan dan hardware sebelum menjanjikan dukungan tambahan |
-| Kualitas dan latency | Profil High quality dan Low latency per perangkat, keduanya memakai bitrate otomatis pada LDAC | Jangan menyamakan latency dengan bitrate atau kedalaman antrean |
-| Status dan diagnosis | Codec aktif, sample rate, target bitrate, indikasi fallback dan ringkasan sesi lokal | Tidak mengklaim throughput radio, lossless atau sertifikasi Hi-Res |
-| Panggilan | Jangan merusak fungsi mic Windows yang sudah berjalan. Uji transisi HFP | Integrasi aplikasi meeting khusus dan tuning mic ditunda |
+| Ganti output, input, dan perangkat call | 0.2.0 | Mengubah default Windows untuk semua app. Volume dan mute untuk perangkat aktif |
+| Setup tanpa service dan driver | 0.2.0 | Instalasi default hanya berisi app. Add-on codec dipilih terpisah |
+| Preset | 0.3.0 | Diterapkan dengan satu klik, bisa di-`Undo`. Pengguna bisa mengubah, menambah dan menghapus preset |
+| Mixer per app | 0.4.0 | Volume dan mute tiap app yang sedang bersuara |
+| Output dan input per app | 0.4.0 | Contoh: musik ke speaker, game ke headphone. Beberapa app baru pindah setelah dibuka ulang |
+| PEQ per output | 0.5.0 | Tiap output punya profil EQ sendiri, atau satu profil untuk semua output. Memerlukan Equalizer APO yang dipasang pengguna |
+| Codec Bluetooth hi-res (add-on) | Ditahan | LDAC dan SBC lewat driver sendiri. Hanya untuk lab sampai ada jalur signing |
 
-## Perangkat dalam cakupan
+Urutan kerja dan syarat lulus tiap versi ada di [ROADMAP.md](ROADMAP.md).
 
-Semua sink audio yang teridentifikasi selain FiiO BR13 masuk rencana pengujian. Urutan di bawah memudahkan diagnosis dan tidak mengurangi cakupan. Catatan pairing hanya dipakai untuk menyusun daftar awal.
+## Preset
 
-| Target | Ekspektasi awal | Bukti yang dibutuhkan |
+Satu preset boleh berisi output, input, perangkat call, volume, mute mic, aturan per app (0.4.0) dan profil EQ (0.5.0). Tiap bagian boleh dibiarkan `Don't change`. Preset disimpan per perangkat Windows, bukan per nama, jadi dua headset dengan nama sama tidak tertukar.
+
+App datang dengan lima preset kosong. Pengguna memilih perangkatnya sekali.
+
+| Preset | Saran isi | Diatur sekali di app itu |
 |---|---|---|
-| [Edifier WH950NB](https://www.edifier.com/us/p/over-ear-on-ear-headphones/WH950NB) | Kandidat LDAC pertama | Verifikasi revisi, mode LDAC dan efek multipoint. Bandingkan dengan SBC. |
-| [ROSE CAMBRIAN](https://www.gohifi-audio.com/products/rose-technics-cambrian) | Kandidat LDAC kedua, indikasi AAC dari katalog pihak ketiga | Baca capabilities unit fisik dan cek mode single-device serta multipoint. |
-| [Galaxy Buds2](https://news.samsung.com/global/the-next-chapter-in-mobile-innovation-unfold-your-world-with-galaxy-z-fold3-5g-and-galaxy-z-flip3-5g) dan [Galaxy Buds3 FE](https://news.samsung.com/global/samsung-introduces-galaxy-buds3-fe-with-iconic-design-enhanced-sound-and-galaxy-ai-integration) | AAC/SBC via Microsoft | Uji tiap model secara terpisah. Pastikan pairing, volume, playback dan mic tetap berfungsi. |
-| Terra 3 Mini S, BLS-B21, ASHLEY | Codec belum diketahui | Identifikasi perangkat fisik, catat capabilities masing-masing, bandingkan dengan baseline. |
-| Entri generik `Bluetooth` | Identitas belum diketahui | Cocokkan ke perangkat fisik sebelum uji. Hindari penghitungan ganda dan keluarkan jika ternyata BR13. |
+| `Game` | Output headphone, input mic laptop, EQ game | Biarkan output game di default Windows |
+| `Discord` | Output dan perangkat call sama, volume mic tersimpan | Voice & Video: Input dan Output `Default` |
+| `Zoom` | Output dan perangkat call sama, volume mic tersimpan, tanpa EQ | Audio: Speaker dan Microphone `Same as System` |
+| `OBS` | Output yang ingin direkam, mic rekaman | Desktop Audio dan Mic/Aux `Default` |
+| `Music` | Output headphone atau speaker, input tidak diubah, EQ musik | Tidak ada |
 
-**FiiO BR13 dikecualikan atas permintaan pemilik**, termasuk sebagai alat ukur. Entri BLE, AVRCP dan Hands-Free tidak dihitung sebagai headset tambahan. Perangkat yang belum tersedia dicatat sebagai belum diuji.
+Preset mengatur Windows, bukan pengaturan di dalam app lain. Kalau Discord, Zoom atau OBS sudah dikunci ke satu perangkat, preset tidak berpengaruh pada app itu. Karena itu layar preset menampilkan langkah di kolom ketiga.
 
-## Batas versi pertama
+- **Discord.** Kontrol langsung lewat [Discord RPC](https://docs.discord.com/developers/topics/rpc) memerlukan persetujuan Discord, dan pengaturannya kembali seperti semula saat app pengontrol terputus. Tidak dipakai.
+- **OBS.** [obs-websocket](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md) bisa mengubah pengaturan sebuah input. Ini kandidat setelah 0.3.0, bukan bagian versi pertama.
 
-- Windows 11 x64 pada Axioo Mybook Hype 5 AMD X6. Radio utama MediaTek. USB UGREEN hitam dengan antena adalah kandidat pembanding. Model dan kelas perangkat belum diketahui.
-- UI berbahasa Inggris, Windows 11 Fluent, tray ringkas dan halaman pengaturan per perangkat. Tidak memerlukan akun atau cloud.
-- Hi-Res berarti kemampuan memproses format yang didukung sepanjang jalur. Tidak memaksa upsampling sumber 44,1 kHz ke 96 kHz. LDAC tetap lossy.
-- Tidak mencakup EQ, pemutar musik, fitur recording, penggantian seluruh Bluetooth stack, LE Audio atau distribusi publik pada fase awal.
-- Kesiapan versi pribadi memerlukan bukti audio nyata, pengukuran latency, hasil per perangkat dan rollback. Keberhasilan encoder offline saja belum memenuhi tujuan.
+Preset tidak aktif sendiri saat sebuah app dibuka. Itu kandidat setelah preset manual terbukti stabil.
+
+## PEQ per output
+
+**Bisa dikerjakan tanpa signed driver dari kita, dengan satu syarat.** Efek audio Windows (APO) berjalan di user mode, jadi tidak terkena Windows Driver Policy. Tetapi APO buatan sendiri tetap harus [ditandatangani Microsoft lewat Hardware Dev Center](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/deploying-audio-processing-objects). Kita tidak membuat APO.
+
+App kita menjadi panel untuk [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), program open-source yang dipasang terpisah oleh pengguna. App hanya menulis file konfigurasinya. Isi versi pertama: preamp, sampai 10 band (peak, low shelf, high shelf), grafik respons, bypass, dan profil per output.
+
+Hal yang harus diketahui pengguna sebelum memasangnya:
+
+- Installer Equalizer APO mematikan pemeriksaan signature untuk efek audio di Windows (`DisableProtectedAudioDG`). Secure Boot dan Memory Integrity tidak berubah. App yang memakai proteksi DRM mungkin berperilaku lain. App kita tidak pernah mengubah pengaturan ini.
+- EQ berlaku per output, bukan per app. Audio exclusive mode dan ASIO melewatinya.
+- Update Windows atau driver audio bisa melepas EQ dari perangkat. App harus mendeteksinya dan menampilkan cara memperbaikinya.
+
+Fitur ini baru dibuat setelah lulus uji kelayakan di laptop pemilik. Kalau tidak lulus, sisa app tetap berjalan tanpa EQ.
+
+## Codec Bluetooth hi-res sebagai add-on
+
+Encoder LDAC dan SBC, service, driver dan UI codec yang sudah dibuat tetap disimpan. Halaman codec hanya muncul kalau add-on terpasang. Pekerjaan driver berhenti sampai ada jalur signing yang layak. Riwayat, daftar headset uji dan hasil lab ada di [CODEC_ROADMAP.md](CODEC_ROADMAP.md).
+
+Tanpa add-on, headset Bluetooth tetap memakai codec bawaan Windows. USB transmitter dengan encoder LDAC sendiri muncul sebagai perangkat USB audio biasa, jadi bisa dipilih, dimasukkan ke preset dan diberi EQ seperti output lain.
+
+## Tidak dikerjakan
+
+| Fitur | Alasan |
+|---|---|
+| Channel terpisah Game, Chat, Media dengan EQ sendiri dan ChatMix seperti Sonar | Memerlukan perangkat audio virtual, yang berarti kernel driver dengan signature Microsoft |
+| Virtual mic, noise suppression, streamer mix | Alasan yang sama |
+| EQ berbeda per app pada output yang sama | Memerlukan perangkat audio virtual atau injeksi ke app lain |
+| AAC atau aptX buatan sendiri, LE Audio | Sudah ditangani Windows dan driver radio |
+| Pemutar musik, perekam, akun, cloud | Di luar tujuan |
+
+## Batas
+
+- Windows 11 x64. Laptop uji utama Axioo Mybook Hype 5 AMD X6. UI berbahasa Inggris.
+- Windows tidak menyediakan API resmi untuk mengganti default device atau output per app. App memakai antarmuka internal Windows yang juga dipakai SoundSwitch dan sejenisnya. Update Windows bisa merusaknya, jadi app memeriksa hasil tiap perubahan dan menyediakan jalan ke Windows Settings.
+- FiiO BR13 dikecualikan atas permintaan pemilik, termasuk sebagai alat ukur.
+- Data app tersimpan lokal. Satu-satunya akses internet adalah pencarian gambar headset di Wikimedia Commons, yang mengirim nama model yang dikenali dan bisa dimatikan di Settings.
+
+## Keputusan yang masih terbuka
+
+| Keputusan | Kapan diperlukan |
+|---|---|
+| Menerima syarat Equalizer APO di laptop utama | Sebelum uji kelayakan PEQ (M5) |
+| Memeriksa nama "Windows Audio Control" terhadap pedoman merek Microsoft, karena diawali kata Windows | Sebelum binary dibagikan (M6) |
+| Membuka lagi atau menutup jalur codec | Saat ada jalur signing WHCP yang layak |

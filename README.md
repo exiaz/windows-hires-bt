@@ -1,39 +1,57 @@
-# Windows Hi-res BT
+# Windows Audio Control
 
-A Bluetooth audio driver, service and tray app for Windows 11 x64. The goal is to play all PC audio on your headphones over LDAC or a tuned SBC, with quality and latency settings for each device.
+A tray app for Windows 11 x64 that puts your audio settings in one place. The goal is to change the output and input quickly, save them as presets for games, Discord, Zoom, OBS and music, and give each output its own equalizer. The main app will need no driver, no service and no administrator rights after installation.
 
 > [!WARNING]
-> **This is a development preview, not a daily driver.** The kernel driver is not signed by Microsoft, so Windows blocks it while Secure Boot is on. Do not turn off Secure Boot or Memory Integrity to use it. Test it in a virtual machine or on a spare PC. LDAC has not been tested with real headphones yet.
+> **The project changed direction on 31 December 2026.** It was a Bluetooth LDAC driver named Windows Hi-res BT. The new features in this document are planned and are not in the code yet. The code today contains the user interface, the installer and the Bluetooth codec add-on.
 
-## Use cases
+## Planned features
 
-| You want to | What the project does | Today |
+| You want to | What the app will do | Version |
 |---|---|---|
-| Listen to music on LDAC headphones | Encodes PC audio to LDAC at up to 990 kbps and shows the codec that is really active | Works with a simulated headset only |
-| Watch films or play games | Low latency profile with shorter buffers, selected from the tray | Works in Simulation. Real latency is not measured yet |
-| Keep the music playing when the signal is weak | Lowers the LDAC bitrate first, then raises it again when the link is stable | Works with a simulated headset only |
-| Use a better SBC on headphones without LDAC | SBC with higher bitpool and dual channel options | Standard SBC streamed to Galaxy Buds3 FE in a VM. SBC-XQ is tested offline only |
-| Change one headset and leave the others alone | The driver is opt-in for one device at a time. Settings are saved per device | Tested in a VM. Two headsets at the same time are not tested |
-| Go back to the Windows driver | Restore from the app, or from a command-line tool that works when the app and service are stopped | Tested in a VM |
-| Learn how A2DP works on Windows | Readable KMDF driver, AVDTP session and codec code, with tests that need no Bluetooth hardware | Ready to use |
+| Change the output or microphone quickly | Select the device in the tray. The app shows the result that it reads back from Windows | 0.2.0 |
+| Prevent calls on the wrong device | Show the separate Windows default for calls, and let you change it | 0.2.0 |
+| Prepare for a game, a call or a recording with one click | Presets for Game, Discord, Zoom, OBS and Music, with Undo | 0.3.0 |
+| Set the volume or device of one app | Volume, mute and device for each app that plays sound | 0.4.0 |
+| Correct the sound of each headphone or speaker | Parametric equalizer for each output. It needs [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), a separate free program | 0.5.0 |
+| Use LDAC or a tuned SBC on Bluetooth headphones | Optional add-on for test computers. Development is on hold | – |
 
-**Not included:** AAC and aptX encoding, LE Audio, equalizer, better microphone quality in calls, and any LDAC or Hi-Res Audio certification. Headphones that work best with AAC should stay on the Windows driver.
+**Not planned:** separate Game and Chat channels with ChatMix, a virtual microphone, and noise suppression. These need a driver or an audio component with a Microsoft signature.
+
+See [ROADMAP.md](ROADMAP.md) for the phases and their acceptance criteria.
 
 ## Status
 
-Version 0.1.8, 31 December 2026.
+31 December 2026. The last test build is 0.1.9. It has the new name, but no new features.
 
 | Part | State |
 |---|---|
-| Tray app and settings | Works in Simulation mode. A new UI is in progress |
-| Windows service and command-line tool | Works in Simulation mode, also after a crash or a hang |
-| Installer | Install, upgrade, repair, uninstall and service recovery passed in a Windows 11 VM (195 checks) |
-| SBC on real headphones | Streamed to Galaxy Buds3 FE in the VM. Checked with packet counters, not by ear |
-| LDAC | Encoder, negotiation and adaptive bitrate pass offline tests. Not tested on real headphones |
-| Driver signing | Not signed by Microsoft |
+| Output and input switching, presets, app volume, equalizer | Planned. No code yet |
+| Tray app and settings | Work with the codec add-on in Simulation mode. They will be adapted to the new features |
+| Installer | Install, upgrade, repair and uninstall passed in a Windows 11 VM with 0.1.8. The upgrade to 0.1.9, which has the new name, passed only the sandbox test |
 | Downloads | No binary release yet. Build it from source |
 
+### Bluetooth codec add-on
+
+| Part | State |
+|---|---|
+| SBC on real headphones | Streamed to Galaxy Buds3 FE in a VM. Checked with packet counters, not by ear |
+| LDAC | Encoder, negotiation and adaptive bitrate pass offline tests. Not tested on real headphones |
+| Kernel driver | Not signed by Microsoft. Windows blocks it because of the [Windows Driver Policy](https://support.microsoft.com/en-us/windows/hardware/drivers/the-windows-driver-policy) |
+
+Do not turn off Secure Boot or Memory Integrity to use the add-on. Test it in a virtual machine or on a spare PC. Without the add-on, your headphones use the codecs that Windows supplies.
+
 ## How it works
+
+The planned main app sends commands to Windows. It does not process the audio, so it does not add latency.
+
+```text
+Tray app ─→ Windows Core Audio: devices, volume, app volume
+         ─→ Windows audio policy: default device, device for each app
+         ─→ Equalizer APO configuration file: equalizer for each output
+```
+
+The codec add-on has its own audio path:
 
 ```text
 Windows apps → Windows audio engine → loopback capture → resampler and clock pacer
@@ -45,12 +63,14 @@ Tray app ⇄ named pipe ⇄ Windows service (whbt_svc) → LDAC / SBC encoder �
 
 | Folder | Content |
 |---|---|
-| [`driver/`](driver) | KMDF profile driver `WhbtBth` and an offline lab driver |
-| [`src/`](src) | Codec adapters, audio pipeline, A2DP session, service and device binding |
-| [`tools/`](tools) | `whbt_svc` (service), `whbt_ctl` (control), `whbt_driver_ctl` (driver switch and restore), `pnp_probe` (read-only device list) |
 | [`ui/`](ui) | .NET 10 WPF tray app and its tests |
 | [`installer/`](installer) | Setup and uninstaller |
+| [`src/`](src) | Codec add-on: codec adapters, audio pipeline, A2DP session, service and device binding |
+| [`tools/`](tools) | Codec add-on: `whbt_svc` (service), `whbt_ctl` (control), `whbt_driver_ctl` (driver switch and restore), `pnp_probe` (read-only device list) |
+| [`driver/`](driver) | Codec add-on: KMDF profile driver `WhbtBth` and an offline lab driver |
 | [`tests/`](tests) | Offline tests, and lab scripts for a VM |
+
+Projects, programs and the service keep their earlier internal names, for example `WindowsHiResBt.exe` and `WindowsHiResBtSvc`.
 
 ## Build and test
 
@@ -80,7 +100,15 @@ Run the UI tests. With the path to the service, they also test the connection be
 dotnet run --project ui/WindowsHiResBt.Tests -- (Resolve-Path build/cmake-x64/whbt_svc.exe).Path
 ```
 
-### Try it without Bluetooth
+### Try the user interface
+
+This mode uses sample data and does not change your audio:
+
+```powershell
+dotnet run --project ui/WindowsHiResBt.App -- --demo --open-settings
+```
+
+### Try the codec add-on without Bluetooth
 
 Start the service with a simulated headset, then read its status from a second terminal:
 
@@ -107,17 +135,19 @@ These documents are in Indonesian.
 | Document | Content |
 |---|---|
 | [PRODUCT.md](PRODUCT.md) | Goals, features and limits |
+| [ROADMAP.md](ROADMAP.md) | Plan, phases and acceptance criteria |
 | [DESIGN.md](DESIGN.md) | Tray and settings design |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Audio path, driver, security and signing |
-| [ROADMAP.md](ROADMAP.md) | Phases, results and open work |
-| [P0_BASELINE.md](P0_BASELINE.md) | Lab setup and all VM test results |
-| [P1_AUDIT.md](P1_AUDIT.md) | Audit of the upstream codec source |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Windows audio interfaces, presets, equalizer and security |
+| [CODEC_ROADMAP.md](CODEC_ROADMAP.md) | Codec add-on: earlier phases and all results |
+| [CODEC_ARCHITECTURE.md](CODEC_ARCHITECTURE.md) | Codec add-on: audio path, driver and signing |
+| [P0_BASELINE.md](P0_BASELINE.md) | Codec add-on: lab setup and all VM test results |
+| [P1_AUDIT.md](P1_AUDIT.md) | Codec add-on: audit of the upstream codec source |
 
 ## License
 
 The code in this repository is under the [MIT License](LICENSE). You can use, change and share it, also commercially, if you keep the copyright and license text. It comes without a warranty.
 
-The build downloads other code that keeps its own license:
+The codec add-on build downloads other code that keeps its own license:
 
 | Component | License | Use |
 |---|---|---|
@@ -127,4 +157,4 @@ The build downloads other code that keeps its own license:
 
 These components are not copied into this repository, but a program that you build contains them. If you share that program, include their license and notices. See [THIRD_PARTY_NOTICES.txt](installer/THIRD_PARTY_NOTICES.txt).
 
-The MIT License covers copyright only. It does not give you rights to codecs, patents or trademarks. Sony requires [certification](https://www.sony.net/Products/LDAC/aosp/) to use LDAC in products. LDAC is a trademark of Sony Corporation. Windows is a trademark of Microsoft Corporation. This project is independent and is not affiliated with or endorsed by Sony, Microsoft, Samsung or Bluetooth SIG.
+The MIT License covers copyright only. It does not give you rights to codecs, patents or trademarks. Sony requires [certification](https://www.sony.net/Products/LDAC/aosp/) to use LDAC in products. LDAC is a trademark of Sony Corporation. Windows is a trademark of Microsoft Corporation. This project is independent and is not affiliated with or endorsed by Microsoft, Sony, Samsung, Bluetooth SIG, Discord, Zoom, OBS Project or Equalizer APO.

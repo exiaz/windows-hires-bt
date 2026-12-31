@@ -78,7 +78,7 @@ Mode audit melaporkan selisih timestamp. Mode strict sengaja mengembalikan exit 
 
 Root, libldac dan SBC menyertakan Apache-2.0. `NOTICE` mencantumkan libldac `eeee1a3f`. `third_party/sbc_encoder/SOURCE.md` menyebut branch main tanpa commit asal. Pin induk mengunci snapshot yang diuji. Sebelum distribusi, verifikasi provenance SBC, sertakan lisensi, atribusi, NOTICE yang relevan dan penanda perubahan sesuai [Apache §4](https://www.apache.org/licenses/LICENSE-2.0). `third_party/libldac/NOTICE` menyebut proses sertifikasi Sony. Periksa [ketentuan Sony](https://www.sony.net/Products/LDAC/aosp/) untuk skenario Windows sebelum rilis.
 
-**Urutan berikut.** Verifikasi adapter P1b offline sudah diselesaikan pada bagian di bawah. P0 (baseline Microsoft dan identifikasi USB UGREEN) serta P2 fisik (isolasi lab, signing, rollback) tetap menunggu sesuai [ROADMAP.md](ROADMAP.md).
+**Urutan berikut.** Verifikasi adapter P1b offline sudah diselesaikan pada bagian di bawah. P0 (baseline Microsoft dan identifikasi USB UGREEN) serta P2 fisik (isolasi lab, signing, rollback) tetap menunggu sesuai [ROADMAP.md](CODEC_ROADMAP.md).
 
 ## Verifikasi adapter P1b (project lokal)
 

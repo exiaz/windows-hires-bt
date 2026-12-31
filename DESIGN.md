@@ -1,38 +1,107 @@
-# Windows Hi-res BT · Desain interaksi
+# Windows Audio Control · Desain interaksi
 
-**Arah yang disetujui, 29 Desember 2026.** Windows 11 Fluent, tray ringkas, settings per perangkat dan seluruh UI dalam bahasa Inggris. Susunan, label dan ukuran di bawah adalah usulan awal. Contoh angka dan nama perangkat adalah data ilustrasi.
+**31 Desember 2026.** UI yang sudah dibuat tetap dipakai: tampilan glass, flyout, rail ikon, kartu, segment, gambar headset, light dan dark mode. Yang berubah adalah isinya, dari codec satu headset menjadi output, input dan preset seluruh Windows. Teks UI berbahasa Inggris. Nama perangkat di contoh hanya ilustrasi.
 
-## Tray
+## Prinsip
 
-Klik kiri membuka flyout pada monitor tempat tray berada. Klik kanan menyediakan `Open settings` dan `Exit tray`. Menutup tray tidak memutus audio. Gunakan ikon yang dapat dibaca pada ukuran kecil dan tooltip yang memuat perangkat serta status.
+1. **Tujuan pertama terlihat dulu.** Flyout menjawab "suara keluar di mana" dan "mic mana yang dipakai" tanpa membuka settings.
+2. **Klik berarti berlaku.** Memilih perangkat di flyout langsung mengganti Windows. Ini kebalikan dari UI lama, yang hanya menampilkan perangkat tanpa mengubah output.
+3. **Yang tampil adalah hasil baca dari Windows.** Selama menunggu, baris yang dipilih menampilkan `Switching…`.
+4. **Fitur yang belum ada tidak ditampilkan.** Rail hanya berisi halaman yang sudah berfungsi di versi itu.
+
+## Tray flyout
+
+Lebar tetap 382 px. Klik kiri membuka flyout. Klik kanan membuka menu preset, `Open settings` dan `Exit tray`. Menutup app tidak menghentikan audio.
 
 ```text
-EDIFIER WH950NB                         >
-Streaming · LDAC
-48 kHz · 660 kbps target · Auto
+≋ Windows Audio Control
 
-[ High quality ]    [ Low latency ]
+┌──────────────────────────────────┐
+│ ● Output                         │
+│ Headphones (WH950NB)      ⌄  [🎧]│
+│ ▬▬▬▬▬▬▬▬▬▬▬▬▬○────  64      🔊   │
+└──────────────────────────────────┘
+  Input   Microphone Array   ⌄   🎙
+  Calls   Same as output     ⌄
 
-Device settings                         >
+  [ Game ][ Discord ][ Zoom ][ OBS ][ Music ]
+  Zoom applied                       Undo
+
+  Settings  ›
 ```
 
-Baris pertama membuka daftar perangkat. Tampilkan endpoint output Windows yang sedang dipantau. Memilih perangkat untuk diedit tidak mengubah default output. Jika pengguna ingin mengubah output, gunakan tindakan eksplisit `Open Windows sound settings`. Flyout tidak memuat grafik, installer atau daftar seluruh parameter.
+- Tombol `⌄` membuka daftar perangkat di dalam flyout, dengan tanda centang di perangkat aktif.
+- `Calls` menampilkan nama perangkat kalau berbeda dari output atau input. Ini satu-satunya petunjuk bahwa panggilan memakai perangkat lain.
+- Baris `Undo` muncul setelah preset diterapkan dan hilang saat pengguna mengganti perangkat sendiri.
+- Kalau preset lebih dari lima, sisanya ada di menu klik kanan dan halaman Presets.
+- Codec aktif tampil di kartu output hanya kalau add-on terpasang dan headset itu memakainya.
 
-## Device settings
+## Settings
 
-Daftar perangkat berada di kiri pada jendela lebar. Gunakan navigasi satu kolom dengan tombol Back pada jendela sempit. Pertahankan posisi fokus saat daftar berubah. Konten utama mengikuti urutan berikut.
+Ukuran 922×612, minimum lebar 430 px. Rail kiri 82 px berisi ikon dengan tooltip.
 
-| Bagian UI | Informasi atau tindakan |
+| Halaman | Isi | Versi |
+|---|---|---|
+| Home | Kartu output aktif, lalu kartu Input dan Calls, lalu semua perangkat dengan status `Active`, `Available`, `Not connected` atau `Disabled` | 0.2.0 |
+| Presets | Daftar preset, editor, dan langkah sekali-saja untuk app terkait | 0.3.0 |
+| Apps | Tiap app yang bersuara: ikon, nama, volume, mute, pilihan perangkat | 0.4.0 |
+| Equalizer | Output yang diedit, grafik respons, band, preamp, bypass | 0.5.0 |
+| Codec | Halaman codec yang sekarang, hanya kalau add-on terpasang | Sudah ada |
+| Diagnostics | Perangkat dan role, hasil perintah terakhir, versi. `Copy diagnostics` tetap lewat preview yang disamarkan | 0.2.0 |
+| Settings | Gambar perangkat, buka saat login, tombol Windows Sound settings. Bagian driver hanya kalau add-on terpasang | 0.2.0 |
+
+### Pemakaian ulang UI yang ada
+
+| Komponen sekarang | Menjadi |
 |---|---|
-| Current status | Nama perangkat, status koneksi, driver terikat dan codec yang aktif. Tampilkan bitrate target terpisah dari throughput terukur. |
-| Listening profile | High quality atau Low latency. Deskripsi singkat menjelaskan kompromi buffering. Nonaktifkan kontrol jika jalur Windows tidak mendukungnya. |
-| Codec preferences | Pilihan yang kompatibel, Auto bitrate untuk LDAC dan sample rate. Tampilkan alasan jika kemampuan hilang karena mode koneksi atau status belum diketahui. |
-| Driver | Windows default atau Windows Hi-res BT. Tindakan terpisah untuk Switch driver dan Restore Windows driver. Jelaskan potensi putus audio, target perubahan dan kebutuhan elevation. |
-| Diagnostics | Format PCM, encoder rate, perubahan bitrate, underrun, waktu sesi dan alasan fallback jika diketahui. Copy diagnostics hanya setelah preview yang menyamarkan identitas. |
+| Kartu hero dengan nama dan gambar headset (`Hero`, `Artwork`, `Ripples`) | Kartu output aktif, dengan slider volume dan mute |
+| Label status (`StatusPill`) | Status perangkat |
+| Daftar headset di flyout dan `DevicesPage` (`DeviceRow`) | Daftar output dan input. Baris kedua berisi status, bukan nama driver |
+| Segment `High quality` / `Low latency` (`Segment`) | Tombol preset. Segment lama pindah ke halaman Codec |
+| Tiga kartu metrik: bitrate, sample rate, buffer | Pindah ke halaman Codec. Di Home diganti kartu Input dan Calls |
+| Kartu codec (`CodecCard`) | Tetap di halaman Codec. Bentuknya dipakai juga untuk kartu preset |
+| Banner service mati (`Offline`) | Hanya untuk add-on codec |
+| `Apply`, `Reconnect now`, `Restore last working` | Tetap di halaman Codec |
+| Pencarian gambar headset | Tetap, untuk semua perangkat yang modelnya dikenali. Perangkat lain memakai ikon speaker, headphone atau mic |
 
-Simpan preferensi per identitas perangkat, bukan nama tampilan. Gunakan `Apply` hanya untuk perubahan yang tertunda. `Reconnect now` memerlukan tindakan pengguna jika akan memutus audio. Batalkan perubahan jika target berganti saat dialog terbuka. Perubahan profil yang bisa diterapkan langsung tidak perlu tombol kedua.
+Yang benar-benar baru hanya slider volume, editor preset dan editor EQ.
+
+### Presets
+
+Editor memuat satu baris per bagian: Output, Input, Calls, Volume, Mic mute, lalu Apps dan Equalizer setelah versinya ada. Nilai awal tiap baris adalah `Don't change`. `Use current setup` mengisi preset dari keadaan Windows sekarang, jadi pengguna tidak perlu memilih satu per satu.
+
+Preset Discord, Zoom dan OBS menampilkan satu kartu petunjuk, misalnya `In Zoom, open Settings › Audio and set Speaker and Microphone to "Same as System".`
+
+### Equalizer
+
+- Pilih output di atas, lalu profilnya. Profil bisa dipakai oleh lebih dari satu output.
+- Tiap band berisi tipe, frekuensi, gain dan Q sebagai angka yang bisa diketik. Grafik memperlihatkan hasil gabungan. Titik di grafik bisa ditarik, tetapi semua fungsi harus bisa dicapai tanpa menariknya.
+- `Bypass` selalu terlihat untuk membandingkan dengan suara asli.
+- Preamp otomatis secara default dan menampilkan nilainya.
 
 ## Keadaan dan microcopy
+
+### Inti app
+
+| Kondisi | Teks UI | Perilaku |
+|---|---|---|
+| Berhasil ganti | `Output: WH950NB` | Tampil di flyout. Tanpa notifikasi Windows |
+| Gagal ganti | `Windows did not switch the output. Still using Speakers.` | Tawarkan `Try again` dan `Open Windows sound settings` |
+| Perangkat aktif hilang | `WH950NB disconnected. Now using Speakers.` | Tampilkan pilihan Windows, jangan memindahkan lagi |
+| Tidak ada output | `No audio output found` | Tawarkan `Open Windows sound settings` |
+| Perangkat preset tidak ada | `"Game" needs WH950NB, which is not connected. Nothing was changed.` | Tawarkan `Edit preset` |
+| ID perangkat berubah | `Choose WH950NB again for this preset.` | Buka editor di baris itu |
+| Preset gagal di tengah | `"Zoom" was not applied. Your previous setup is back.` | Sebut langkah yang gagal di Diagnostics |
+| Mic headset Bluetooth dipilih bersama output-nya | `Using this headset's mic lowers music quality until the mic is closed.` | Peringatan saja, tidak menghalangi |
+| App perlu dibuka ulang | `Restart Chrome to use this device.` | Di baris app itu |
+| Equalizer APO belum ada | `The equalizer needs Equalizer APO, a separate free program.` | Jelaskan syaratnya, lalu tautan ke situsnya |
+| EQ terlepas dari perangkat | `Equalizer is not active on this output.` | Tampilkan langkah memasangnya lagi |
+
+Notifikasi Windows hanya untuk preset yang diterapkan dari menu klik kanan lalu gagal, karena saat itu flyout tidak terlihat.
+
+### Add-on codec
+
+Teks ini dipakai UI dan test yang ada sekarang. Tidak berubah.
 
 | Kondisi | Contoh UI | Perilaku |
 |---|---|---|
@@ -45,13 +114,14 @@ Simpan preferensi per identitas perangkat, bukan nama tampilan. Gunakan `Apply` 
 | HFP aktif | `Hands-free audio active` | Jelaskan bahwa stereo bisa kembali setelah panggilan berakhir. |
 | Service gagal | `Audio service unavailable` | Hentikan angka live yang kedaluwarsa. Tawarkan `Retry` dan akses pemulihan terpisah. |
 
-Jangan memicu notifikasi saat koneksi pertama, saat pengguna berpindah perangkat, atau saat hanya bitrate yang berubah. Deduplicate berdasarkan transisi sesi. Hormati pengaturan notifikasi Windows. Jika notifikasi diblokir, perubahan tetap terbaca di Current status.
+Notifikasi codec tidak muncul saat koneksi pertama, saat pengguna berpindah perangkat, atau saat hanya bitrate yang berubah. Preferensi codec disimpan per identitas perangkat, bukan nama. `Apply` hanya untuk perubahan yang tertunda, dan `Reconnect now` memerlukan klik pengguna karena memutus audio.
 
 ## Visual dan aksesibilitas
 
-- Gunakan Segoe UI Variable, system accent, ikon Fluent dan control native. Utamakan nama perangkat dan codec. Gunakan angka tabular untuk metrik yang berubah.
-- Ikuti Light, Dark, Contrast themes dan pengaturan transparency Windows. Gunakan surface solid jika efek material dimatikan. Jangan memakai warna sebagai satu-satunya pembeda status.
-- Uji keyboard, Esc, Narrator, focus restore, DPI 100/150/200%, text scaling, monitor ganda, taskbar auto-hide dan restart Explorer. Hindari pengumuman screen reader setiap kali bitrate bergerak.
-- Kandidat UI adalah WinUI 3 dengan interop tray Win32. Validasi deployment, keyboard focus dan posisi flyout pada prototipe sebelum menetapkan framework.
+- Font Segoe UI Variable, ikon Segoe Fluent Icons, angka tabular untuk nilai yang berubah. Gaya bersama ada di [Glass.xaml](ui/WindowsHiResBt.App/Glass.xaml).
+- Ikuti Light, Dark, Contrast themes dan pengaturan transparency Windows. Pakai surface solid kalau transparency mati. Jangan memakai warna sebagai satu-satunya pembeda status.
+- Semua fungsi bisa dipakai dengan keyboard. Slider volume bergerak 2% per tombol panah. `Esc` menutup flyout dan mengembalikan fokus.
+- Narrator membaca nama perangkat dan perannya, misalnya "WH950NB, output, active". Hasil ganti perangkat diumumkan sekali. Volume, bitrate dan grafik yang bergerak tidak diumumkan.
+- Uji DPI 100/150/200%, text scaling, monitor ganda, taskbar auto-hide dan restart Explorer. Hasil sampai 0.1.8 ada di [CODEC_ROADMAP.md](CODEC_ROADMAP.md#p5--tray-dan-settings).
 
-Rujukan desain memakai [Windows notification area](https://learn.microsoft.com/en-us/windows/desktop/uxguide/winenv-notification) dan [Windows accessibility checklist](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/accessibility-checklist).
+Rujukan: [Windows notification area](https://learn.microsoft.com/en-us/windows/desktop/uxguide/winenv-notification) dan [Windows accessibility checklist](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/accessibility-checklist).
