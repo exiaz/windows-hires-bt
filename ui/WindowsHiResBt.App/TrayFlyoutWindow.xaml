@@ -49,7 +49,7 @@
                             <DockPanel MinHeight="50">
                                 <TextBlock Style="{StaticResource Small}" Text="Input" Width="42" VerticalAlignment="Center" Margin="0,0,12,0" />
                                 <app:StateToggle DockPanel.Dock="Right" Style="{StaticResource MicToggle}" Margin="12,0,0,0" IsChecked="{Binding InputMuted, Mode=OneWay}" IsEnabled="{Binding HasInput}" Toggled="OnMuteInput" AutomationProperties.Name="Mute microphone" ToolTip="Mute microphone" />
-                                <Button x:Name="InputButton" Style="{StaticResource Bare}" Tag="Input" IsEnabled="{Binding HasInput}" Click="OnPick" ToolTip="{Binding Input.Title}" AutomationProperties.Name="{Binding Input.Title, StringFormat='Input: {0}. Change'}">
+                                <Button x:Name="InputButton" Style="{StaticResource Bare}" Tag="Input" Margin="0,4" IsEnabled="{Binding HasInput}" Click="OnPick" ToolTip="{Binding Input.Title}" AutomationProperties.Name="{Binding Input.Title, StringFormat='Input: {0}. Change'}">
                                     <DockPanel>
                                         <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource Icons}" FontSize="12" Text="&#xE70D;" VerticalAlignment="Center" Margin="9,2,2,0" />
                                         <ContentControl Style="{StaticResource Show}" Content="{Binding Input}" ContentTemplate="{StaticResource ThumbFace}" />
@@ -59,7 +59,7 @@
                             <DockPanel MinHeight="50">
                                 <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Rim}" />
                                 <TextBlock Style="{StaticResource Small}" Text="Calls" Width="42" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <Button x:Name="CallsButton" Style="{StaticResource Bare}" Tag="Calls" Margin="0,0,46,0" IsEnabled="{Binding HasOutput}" Click="OnPick" ToolTip="{Binding CallMic}" AutomationProperties.Name="{Binding Calls.Title, StringFormat='Calls: {0}. Change'}">
+                                <Button x:Name="CallsButton" Style="{StaticResource Bare}" Tag="Calls" Margin="0,4,46,4" IsEnabled="{Binding HasOutput}" Click="OnPick" ToolTip="{Binding CallMic}" AutomationProperties.Name="{Binding Calls.Title, StringFormat='Calls: {0}. Change'}">
                                     <DockPanel>
                                         <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource Icons}" FontSize="12" Text="&#xE70D;" VerticalAlignment="Center" Margin="9,2,2,0" />
                                         <TextBlock Text="{Binding Calls.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />

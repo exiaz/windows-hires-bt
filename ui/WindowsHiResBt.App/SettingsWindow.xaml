@@ -414,7 +414,7 @@
                                                 <Setter Property="Foreground" Value="{DynamicResource Ink}" />
                                                 <Setter Property="Margin" Value="0,0,6,0" />
                                                 <Setter Property="AutomationProperties.Name" Value="{Binding Number, StringFormat='Band {0}'}" />
-                                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                                <Setter Property="FocusVisualStyle" Value="{StaticResource RoundFocusRing}" />
                                                 <Setter Property="Template">
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ListBoxItem">
@@ -429,9 +429,6 @@
                                                                 </Trigger>
                                                                 <Trigger Property="IsMouseOver" Value="True">
                                                                     <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ice}" />
-                                                                </Trigger>
-                                                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                                                    <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource Ink}" />
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
