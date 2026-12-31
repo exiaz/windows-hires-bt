@@ -323,7 +323,14 @@ void TestAudioDevicesAndApps()
 {
     // Read-only. A PC without audio devices returns an empty list.
     Check(AudioDevices.List().All(d => d.Active && d.Id.Length > 0 && d.Name.Length > 0), "active audio devices");
-    Check(AudioDevices.ListApps().All(a => a.Name.Length > 0), "apps with audio");
+    using (var audio = new WindowsAudio())
+    {
+        var state = audio.Read();
+        Check(state.Sessions.All(s => s.App.Name.Length > 0 && s.Volume is >= 0 and <= 100), "apps with audio");
+        Check(state.Output.Length == 0 || state.Device(state.Output) is { Active: true, IsInput: false }, "current output");
+        Check(state.Input.Length == 0 || state.Device(state.Input) is { Active: true, IsInput: true }, "current input");
+    }
+    Check(AppIdentity.Installed().Count(a => a.Name.Length > 0 && a.Id.Length > 0) > 5, "apps in the Start menu");
 
     var self = AppIdentity.Read((uint)Environment.ProcessId);
     Check(self is not null && self.Path == Environment.ProcessPath, "path of a running app");
@@ -347,6 +354,8 @@ async Task TestLivePictures()
 
 TestPictureQueries();
 TestAudioDevicesAndApps();
+await AudioTests.Run((ok, name) => Check(ok, name));
+if (args.Contains("--live-audio")) AudioTests.LiveSwitch((ok, name) => Check(ok, name));
 if (args.Contains("--live-pictures")) await TestLivePictures();
 TestDesignStatesAndNotifications();
 await TestBackgroundRefresh();

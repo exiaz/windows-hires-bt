@@ -33,6 +33,18 @@ public static class AppIdentity
         (app.PackageId.Length > 0 ? Icon(AppsFolder + app.PackageId, size) : null) ??
         (app.Path.Length > 0 ? Icon(app.Path, size) : null);
 
+    // The apps in the Start menu, with the ID that Icon() accepts as PackageId.
+    public static IReadOnlyList<(string Name, string Id)> Installed()
+    {
+        var found = new List<(string, string)>();
+        Guid id = typeof(IShellItem).GUID, items = new("94F60519-2850-4924-AA5A-D15E84868039"), list = typeof(IEnumShellItems).GUID;
+        if (SHCreateItemFromParsingName("shell:AppsFolder", IntPtr.Zero, ref id, out object? folder) != 0 ||
+            ((IShellItem)folder!).BindToHandler(IntPtr.Zero, ref items, ref list, out object? apps) != 0) return found;
+        while (((IEnumShellItems)apps!).Next(1, out IShellItem? app, IntPtr.Zero) == 0 && app is not null)
+            if (app.GetDisplayName(0, out string name) == 0 && app.GetDisplayName(0x80018001, out string path) == 0) found.Add((name, path));
+        return found;
+    }
+
     private const string AppsFolder = @"shell:AppsFolder\";
 
     private static AudioApp? ByName(uint pid)
@@ -103,9 +115,15 @@ public static class AppIdentity
     [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellItem
     {
-        void BindToHandler();
+        [PreserveSig] int BindToHandler(IntPtr context, ref Guid handler, ref Guid id, [MarshalAs(UnmanagedType.IUnknown)] out object? result);
         void GetParent();
         [PreserveSig] int GetDisplayName(uint form, [MarshalAs(UnmanagedType.LPWStr)] out string name);
+    }
+
+    [ComImport, Guid("70629033-E363-4A28-A567-0DB78006E6D7"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IEnumShellItems
+    {
+        [PreserveSig] int Next(uint count, out IShellItem? item, IntPtr fetched);
     }
 
     [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

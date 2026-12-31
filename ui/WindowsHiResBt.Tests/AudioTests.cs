@@ -1,0 +1,254 @@
+using WindowsHiResBt.Core;
+
+// Tests of the audio control on in-memory devices. Only LiveSwitch() changes Windows audio.
+static class AudioTests
+{
+    static string TempFolder() => Directory.CreateTempSubdirectory("whbt-ui-test-").FullName;
+
+    static (DemoAudio Audio, DemoServiceBackend Service, AudioViewModel View) Create(string folder, EqualizerApo? apo = null)
+    {
+        var audio = new DemoAudio();
+        var service = new DemoServiceBackend();
+        var codec = new MainViewModel(service);
+        codec.Refresh();
+        return (audio, service, new AudioViewModel(audio, codec, folder, () => apo ?? new EqualizerApo(null, _ => false)));
+    }
+
+    public static async Task Run(Action<bool, string> check)
+    {
+        string folder = TempFolder();
+        try
+        {
+            await Devices(check, folder);
+            await Presets(check, folder);
+            await Apps(check, folder);
+            await Equalizer(check, folder);
+            Files(check, folder);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    static async Task Devices(Action<bool, string> check, string folder)
+    {
+        var (audio, service, vm) = Create(folder);
+        await vm.RefreshAsync();
+        check(vm.Output.Title == "EDIFIER WH950NB" && vm.Input.Title == "HyperX QuadCast S" && vm.Calls.Title == "Same as output", "current devices");
+        check(vm is { Status: "Playing", StripLdac: true } && vm.StripText.Length > 0 && vm.CodecText == "LDAC · Codec add-on", "LDAC from the add-on");
+        check(vm.TrayTooltip == "EDIFIER WH950NB · LDAC · 64%", $"tray tooltip '{vm.TrayTooltip}'");
+        check(vm.Outputs[^1] is { Title: "Galaxy Buds3 FE", Connected: false, Detail: "Not connected" }, "paired headset that is not connected");
+
+        var speakers = vm.Outputs.First(o => o.Title == "Speakers");
+        await vm.Select(speakers);
+        check(vm.Output == speakers && speakers.IsCurrent && vm.Message == "Output: Speakers", "switch the output");
+        check(vm.State.CallOutput == DemoAudio.Speakers && vm.Calls.Title == "Same as output", "calls follow the output");
+        check(vm is { StripWord: "", StripText: "Built-in", CodecText: "Not used", StripLdac: false } && vm.Volume == 40, "no codec for a wired output");
+
+        await vm.SelectCalls(vm.CallOutputs.First(o => o.Id == DemoAudio.Headset));
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Monitor));
+        check(vm.Calls.Id == DemoAudio.Headset && vm.State.Output == DemoAudio.Monitor, "a separate device for calls stays");
+        await vm.SelectCalls(vm.CallOutputs[0]);
+        check(vm.State.CallOutput == DemoAudio.Monitor && vm.State.CallInput == vm.State.Input, "calls back to the same devices");
+
+        audio.FailOn = DemoAudio.Cable;
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Cable));
+        check(vm.Message == "Windows did not switch the output. Still using Monitor." && vm.MessageActions.Count == 2, "refused output");
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Buds));
+        check(vm.Message == "Galaxy Buds3 FE is not connected." && vm.Output.Title == "Monitor", "output that is not connected");
+
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Headset));
+        await vm.Select(vm.Inputs.First(i => i.Id == DemoAudio.HeadsetMic));
+        check(vm.Message.StartsWith("Using this headset's mic lowers music quality"), "warning for the headset microphone");
+        audio.Record(DemoAudio.HeadsetMic);
+        await vm.RefreshAsync();
+        check(vm is { Status: "Call quality", StripWord: "Hands-free", StripLdac: false }, "call quality while the headset microphone is in use");
+        audio.Record(null);
+        audio.Connect(DemoAudio.Headset, false);
+        await vm.RefreshAsync();
+        check(vm.Message == "EDIFIER WH950NB disconnected. Now using Speakers.", $"disconnected output: '{vm.Message}'");
+
+        vm.Volume = 31;
+        vm.Volume = 32;
+        await WaitFor(() => audio.GetVolume(DemoAudio.Speakers) == 32);
+        check(audio.GetVolume(DemoAudio.Speakers) == 32, "volume");
+        await vm.ToggleMute();
+        check(vm.Muted && vm.TrayTooltip == "Speakers · Muted", "mute");
+
+        service.ApplyScenario(DemoScenario.ServiceUnavailable);
+        vm.Codec.Refresh();
+        audio.Connect(DemoAudio.Headset, true);
+        await vm.RefreshAsync();
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Headset));
+        check(vm is { StripText: "Codec unknown", CodecText: "Unknown" }, "unknown codec without the add-on");
+        string text = vm.GetDiagnostics("1.2.3");
+        check(text.Contains("Output: Bluetooth") && !text.Contains("WH950NB") && !text.Contains("HyperX"), "no device names in diagnostics");
+    }
+
+    static async Task Presets(Action<bool, string> check, string folder)
+    {
+        var (audio, _, vm) = Create(folder);
+        await vm.RefreshAsync();
+        string? opened = null;
+        vm.OpenRequested += page => opened = page;
+        check(vm.Presets.Select(p => p.Name).SequenceEqual(["Game", "Discord", "Zoom", "OBS", "Music"]) && vm.Presets.All(p => p.Preset.IsEmpty), "five empty presets");
+        var zoom = vm.Presets[2];
+        check(!await vm.Apply(zoom) && opened == "presets" && vm.Edited == zoom, "an empty preset opens the editor");
+
+        Choose(vm, "Output", "Speakers");
+        Choose(vm, "Input", "Microphone Array");
+        Choose(vm, "Calls", "Same as output");
+        Choose(vm, "Volume", "55%");
+        Choose(vm, "Microphone", "Muted");
+        check(await vm.Apply(zoom) && zoom.IsApplied && vm.Message == "Zoom applied", "apply a preset");
+        check(vm.State is { Output: DemoAudio.Speakers, CallOutput: DemoAudio.Speakers, Input: DemoAudio.Microphone, CallInput: DemoAudio.Microphone, Volume: 55, InputMuted: true },
+            "all parts of the preset");
+        vm.MessageActions[0].Run();
+        await WaitFor(() => vm.Message.StartsWith("Your"));
+        check(vm.State is { Output: DemoAudio.Headset, CallOutput: DemoAudio.Headset, Input: DemoAudio.UsbMic, Volume: 64 } && audio.GetVolume(DemoAudio.Speakers) == 40 &&
+            audio.GetMuted(DemoAudio.Microphone) == false, "undo");
+
+        audio.FailOn = DemoAudio.Microphone;
+        check(!await vm.Apply(zoom) && vm.Message == "\"Zoom\" was not applied. Your previous setup is back.", "a preset that fails");
+        check(vm.State is { Output: DemoAudio.Headset, CallOutput: DemoAudio.Headset, Input: DemoAudio.UsbMic }, "rollback after a failure");
+        check(vm.GetDiagnostics("1").Contains("Preset stopped at: input"), "the step that failed is in diagnostics");
+        audio.FailOn = null;
+
+        var music = vm.Presets[4];
+        vm.Edit(music);
+        vm.UseCurrentSetup();
+        check(music.Preset is { Output.Id: DemoAudio.Headset, Volume: 64, MicMuted: false, Equalizer: null } && music.Preset.Calls == DeviceRef.Same, "use the current setup");
+        audio.Connect(DemoAudio.Headset, false);
+        await vm.RefreshAsync();
+        check(!await vm.Apply(music) && vm.Message == "\"Music\" needs EDIFIER WH950NB, which is not connected. Nothing was changed.", "missing device");
+        check(vm.State.Output == DemoAudio.Speakers && vm.State.Input == DemoAudio.UsbMic, "nothing changed");
+
+        vm.Rename("Concert");
+        vm.Rename("");
+        check(music.Name == "Concert", "rename");
+        vm.AddPreset();
+        check(vm.Edited?.Name == "New preset", "new preset");
+        vm.DeleteEdited();
+        vm.DeleteEdited();
+        vm.MessageActions[0].Run();
+        var (_, _, again) = Create(folder);
+        check(again.Presets.Select(p => p.Name).SequenceEqual(["Game", "Discord", "Zoom", "OBS", "Concert"]) && again.Presets[2].Preset == zoom.Preset, "presets after a restart");
+    }
+
+    static async Task Apps(Action<bool, string> check, string folder)
+    {
+        var (audio, _, vm) = Create(folder);
+        await vm.RefreshAsync();
+        check(vm.Apps.Select(a => a.Name).SequenceEqual(["Discord", "Google Chrome", "OBS Studio", "Spotify", "System sounds"]) && !vm.Apps[^1].CanChooseOutput, "apps in order");
+        check(vm.Apps[0].OutputTitle == "Speakers" && vm.Apps[1].OutputTitle == "Default output", "output of an app");
+        await vm.SelectAppOutput(vm.Apps[1], DemoAudio.Monitor);
+        check(vm.Apps[1].OutputTitle == "Monitor" && vm.Message == "Google Chrome: Monitor", "own output for an app");
+        vm.Apps[1].Volume = 30;
+        await WaitFor(() => audio.Read().Sessions.Any(s => s.Volume == 30));
+        await vm.ToggleAppMute(vm.Apps[1]);
+        check(vm.Apps[1] is { Muted: true, Volume: 30 }, "volume and mute of an app");
+        await vm.ResetApps();
+        check(vm.State.Sessions.All(s => s is { Volume: 100, Muted: false } && string.IsNullOrEmpty(s.Rule)), "reset the apps");
+    }
+
+    static async Task Equalizer(Action<bool, string> check, string folder)
+    {
+        EqBand bass = new(EqType.Peak, 1000, 6, 1), shelf = new(EqType.LowShelf, 100, -5, .7);
+        check(Math.Abs(EqResponse.Gain([bass], 1000) - 6) < .01 && Math.Abs(EqResponse.Gain([bass], 20)) < .1, "peak response");
+        check(Math.Abs(EqResponse.Gain([shelf], 20) + 5) < .4 && Math.Abs(EqResponse.Gain([shelf], 10000)) < .1, "shelf response");
+        check(EqResponse.Preamp([bass]) is <= -5.9 and >= -6.1 && EqResponse.Preamp([shelf]) == 0, "preamp prevents clipping");
+        string text = EqualizerApo.Text([(DemoAudio.Headset, [bass, shelf]), ("not a device", [bass])]);
+        check(text.Contains("Device: {11111111-0000-0000-0000-000000000001}\r\n") && text.Contains("Filter 1: ON PK Fc 1000 Hz Gain 6.0 dB Q 1.00\r\n") &&
+            text.Contains("Filter 2: ON LSC Fc 100 Hz Gain -5.0 dB Q 0.70\r\n") && !text.Contains("not a device") && text.EndsWith("Device: all\r\n"), $"Equalizer APO text: {text}");
+
+        string config = Path.Combine(folder, "apo");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(Path.Combine(config, "config.txt"), "Preamp: -3 dB");
+        var apo = new EqualizerApo(config, id => id == DemoAudio.Headset);
+        var (_, _, vm) = Create(folder, apo);
+        await vm.RefreshAsync();
+        var eq = vm.Equalizer;
+        check(eq is { Installed: true, NeedsConsent: true, On: false } && !File.Exists(apo.OwnPath), "no files before the user agrees");
+        check(eq.SetUp() && eq.On && File.ReadAllText(Path.Combine(config, "config.txt")) == "Preamp: -3 dB\r\nInclude: WindowsAudioControl.txt\r\n" &&
+            Directory.GetFiles(config, "*.bak").Length == 1, "one line in config.txt and a backup");
+        check(eq.SetUp() && File.ReadLines(Path.Combine(config, "config.txt")).Count() == 2, "the line is added once");
+        check(eq.Choose(DemoAudio.Headset, "Warm") && vm.OutputProfile == "Warm" && File.ReadAllText(apo.OwnPath).Contains("Fc 90 Hz Gain 4.0 dB"), "profile of an output");
+        eq.Bands[0].Gain = 40;
+        eq.Bands[0].Frequency = double.NaN;
+        eq.Flush();
+        check(eq.Bands[0] is { Gain: 12, Frequency: 90 } && File.ReadAllText(apo.OwnPath).Contains("Fc 90 Hz Gain 12.0 dB"), "band limits");
+        eq.TurnOn(false);
+        check(!eq.On && !File.ReadAllText(apo.OwnPath).Contains("Filter"), "bypass");
+        eq.TurnOn(true);
+        eq.Output = vm.Outputs.First(o => o.Id == DemoAudio.Speakers);
+        check(eq is { ShowNotActive: true, Profile: "Flat" }, "output without Equalizer APO");
+
+        var game = vm.Presets[0];
+        vm.Edit(game);
+        Choose(vm, "Equalizer", "Footsteps");
+        check(await vm.Apply(game) && vm.OutputProfile == "Footsteps", "equalizer profile in a preset");
+        vm.MessageActions[0].Run();
+        await WaitFor(() => vm.OutputProfile == "Warm");
+        check(vm.OutputProfile == "Warm", "undo of the equalizer profile");
+    }
+
+    static void Files(Action<bool, string> check, string folder)
+    {
+        string path = Path.Combine(folder, "presets.json");
+        foreach (string bad in new[] { "{", "null", """{"version":2,"presets":[]}""", """{"version":1,"presets":[{"name":""}]}""", """{"version":1,"presets":[null]}""",
+            """{"version":1,"presets":[{"name":"A","volume":101}]}""", """{"version":1,"presets":[{"name":"A","output":{"name":"B"}}]}""" })
+        {
+            File.WriteAllText(path, bad);
+            var store = PresetFile.In(folder);
+            check(store.Load() is null && store.Damaged && File.ReadAllText(path) == bad, $"reject {bad}");
+        }
+        var file = PresetFile.In(folder);
+        file.Load();
+        check(file.Save(new PresetFile(1, [new Preset("A")])) && Directory.GetFiles(folder, "presets.json.*.invalid").Length == 1 && file.Load()?.Presets.Count == 1,
+            "keep a copy of the file that is not valid");
+        File.WriteAllText(Path.Combine(folder, "equalizer.json"), """{"version":1,"on":true,"profiles":[{"name":"A","bands":[{"type":"Peak","frequency":1,"gain":0,"q":1}]}],"outputs":{}}""");
+        check(EqFile.In(folder).Load() is null, "reject an equalizer band out of range");
+    }
+
+    /// <summary>
+    /// Changes the real Windows default devices for a moment and puts them back: --live-audio.
+    /// Use it in a virtual machine first (ROADMAP.md M1).
+    /// </summary>
+    public static void LiveSwitch(Action<bool, string> check)
+    {
+        using var audio = new WindowsAudio();
+        var start = audio.Read();
+        int changes = 0;
+        audio.Changed += () => Interlocked.Increment(ref changes);
+        bool restored = true;
+        try
+        {
+            foreach (var device in start.Devices.Where(d => d.Active))
+            {
+                string kind = $"{(device.IsInput ? "input" : "output")} {device.Kind}";
+                bool ok = audio.SetDefault(device.Id, false);
+                var now = audio.Read();
+                check(ok && (device.IsInput ? now.Input : now.Output) == device.Id, $"live switch to {kind}");
+                check((device.IsInput ? now.CallInput : now.CallOutput) == (device.IsInput ? start.CallInput : start.CallOutput), $"calls did not change with {kind}");
+                check(audio.SetDefault(device.Id, true), $"live switch of calls to {kind}");
+            }
+        }
+        finally
+        {
+            foreach (var (id, calls) in new[] { (start.Output, false), (start.Input, false), (start.CallOutput, true), (start.CallInput, true) })
+                if (id.Length > 0) restored &= audio.SetDefault(id, calls);
+        }
+        var end = audio.Read();
+        check(restored && (end.Output, end.Input, end.CallOutput, end.CallInput) == (start.Output, start.Input, start.CallOutput, start.CallInput), "live switch: first setup is back");
+        check(changes > 0, "live switch: Windows sent notifications");
+    }
+
+    static void Choose(AudioViewModel vm, string row, string title)
+    {
+        var part = vm.Rows.First(r => r.Label == row);
+        part.Choose(part.Choices.First(c => c.Title == title));
+    }
+
+    static async Task WaitFor(Func<bool> done)
+    {
+        for (int i = 0; i < 100 && !done(); i++) await Task.Delay(20);
+    }
+}
