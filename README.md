@@ -28,7 +28,7 @@ See [ROADMAP.md](ROADMAP.md) for the phases and their acceptance criteria.
 |---|---|
 | Switching | In a Windows 11 VM, all four device roles passed 20 round trips each. Edge playback followed the default output in 20 round trips |
 | Tray app and settings | Tested in the VM with Windows audio, including Game preset, Undo and app routing. Equalizer APO still needs a physical test |
-| Codec of a Bluetooth headset without the add-on | Built. Setup registers a read-only Windows event session, and the app shows SBC, AAC or aptX. Not tested yet with a physical headset |
+| Codec of a Bluetooth headset without the add-on | Built. Setup registers a read-only Windows event session, and the app shows SBC, AAC or aptX. SBC is confirmed with a physical headset; AAC and aptX only with simulated events |
 | Installer | The default installation includes the app, documentation and uninstaller. Upgrades keep the existing codec components and service choice. See [lab results](P0_BASELINE.md) |
 | Downloads | No binary release yet. Build it from source |
 

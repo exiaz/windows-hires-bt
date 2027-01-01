@@ -31,7 +31,7 @@ Sejak update keamanan April 2026, [Windows Driver Policy](https://support.micros
 | Fitur | Versi | Cara kerja dan batas |
 |---|---|---|
 | Ganti output, input, dan perangkat call | 0.2.0 | Mengubah default Windows untuk semua app. Volume dan mute untuk perangkat aktif |
-| Codec yang dipakai headset Bluetooth | 0.2.0 | Tampil di samping nama headset, tanpa add-on. Izinnya diberikan lewat Setup. Terbukti terbaca dari ETW saat headset tersambung. Pembacanya ada di 0.1.16, belum diuji dengan headset asli |
+| Codec yang dipakai headset Bluetooth | 0.2.0 | Tampil di samping nama headset, tanpa add-on. Izinnya diberikan lewat Setup. Terbukti terbaca dari ETW saat headset tersambung. Pembacanya ada di 0.1.16 dan terbukti dengan WH950NB (SBC) |
 | Gambar output dan input | 0.2.0 | Dicari dari nama model di iFixit, lalu Wikimedia Commons. Tidak semua model ada, jadi gambar bisa dipilih sendiri |
 | Setup tanpa service dan driver | 0.2.0 | Wajib administrator. Instalasi default hanya berisi app. Add-on codec dipilih terpisah |
 | Preset | 0.3.0 | Diterapkan dengan satu klik, bisa di-`Undo`. Pengguna bisa mengubah, menambah dan menghapus preset |

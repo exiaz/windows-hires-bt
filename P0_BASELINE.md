@@ -360,13 +360,16 @@ Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 ### M1 · Pembaca codec, Setup 0.1.16 (1 Januari 2027)
 
 - Setup mendaftarkan sesi ETW `WindowsAudioControl-Codec` (AutoLogger, real time, hanya keyword event codec). User yang sedang masuk boleh membaca sesi ini, tetapi tidak boleh mengubahnya. `CodecReader` di app membacanya tanpa hak administrator. Tidak ada service atau scheduled task baru.
-- Setup x64 lokal, belum ditandatangani dan **belum dipasang di laptop utama**. SHA-256 `1a4786d8e19b9fe5dcbed2206f2cd0b6a802597f378dc58fab91ea73973b1ee9`. SHA-256 app `aa7b1fa34dd85a3aceb4a80c5a06c6b9152ba309bf34e676e76c43fad8e4966f`.
+- Setup x64 lokal, belum ditandatangani. SHA-256 `1a4786d8e19b9fe5dcbed2206f2cd0b6a802597f378dc58fab91ea73973b1ee9`. SHA-256 app `aa7b1fa34dd85a3aceb4a80c5a06c6b9152ba309bf34e676e76c43fad8e4966f`.
 - `tests/p6_installer.ps1` lulus. Test offline 211/211, dengan IPC service C++ 228/228.
 - Win11-BT-Lab, event tiruan dengan GUID provider yang sama: proses biasa membaca AAC, SBC dan aptX. Event gagal (`ResultCode=1`) dan event sink diabaikan. Query diizinkan. Update, flush dan stop ditolak dengan error 5. Tanpa sesi, pembaca berhenti tanpa error.
 - Setelah restart VM, sesi jalan lagi. Event yang dikirim sebelum ada pembaca tetap terbaca saat pembaca mulai. App terpasang tetap berjalan dengan sesi aktif. Uninstall menghapus sesi, registry key dan hak aksesnya.
 - `tests/p6_lab_service.ps1 -Phase app` di VM lulus 50/50 checks: install, repair, uninstall, lalu upgrade dari 0.1.8 dengan komponen codec. Sesi ada setelah install dan hilang setelah uninstall. Phase lain tidak diulang.
 - Alamat headset dari properti endpoint terbaca tanpa hak administrator di laptop utama. Alamat tidak ditulis ke log.
-- Belum diuji: event dari headset asli lewat pembaca ini, dan tampilan codec di app terpasang. Setelah app dibuka ulang dengan headset yang sudah tersambung, codec baru muncul saat audio berhenti atau headset disambungkan lagi.
+- **Laptop utama dengan WH950NB, driver Microsoft.** Upgrade 0.1.15 ke 0.1.16 lewat UAC keluar dengan kode 0. Hash app cocok, sesi langsung jalan, driver sama, tanpa service.
+- App dibuka sebagai user biasa saat headset sudah tersambung: `Codec unknown`. Setelah satu pemutusan dan penyambungan, flyout menampilkan `SBC`, `Bluetooth stereo` tanpa audio diputar.
+- App dibuka ulang dengan headset tetap tersambung: `Codec unknown`, lalu `SBC` setelah nada 4 detik berhenti. 0 buffer hilang dan app tidak crash. Default, volume dan mute sama dengan sebelum pemasangan.
+- Belum diuji: AAC dan aptX dari headset asli, perubahan codec di tengah sambungan, dan sesi setelah laptop utama direstart (di VM lulus).
 
 ## 5. Item P0 yang masih terbuka
 
