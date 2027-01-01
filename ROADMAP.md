@@ -7,11 +7,11 @@
 | Bagian | Keadaan |
 |---|---|
 | UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan. Home mempertahankan speaker dan mic Calls yang dipilih terpisah saat perangkat utama sempat sama |
-| Setup, upgrade, uninstall | Upgrade sampai 0.1.16 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
+| Setup, upgrade, uninstall | Upgrade sampai 0.1.17 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
 | Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Pilihan Calls di Home diuji di laptop utama |
-| Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset menyimpan volume mic dan mic Calls sejak commit setelah 0.1.16. Ini baru diuji dengan audio tiruan. Aturan per app belum bisa disimpan di preset |
+| Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset menyimpan volume mic dan mic Calls sejak 0.1.17, lulus dengan mic asli di laptop utama. Aturan per app belum bisa disimpan di preset |
 | Codec headset tanpa add-on | Terbukti bisa dibaca dari ETW saat headset tersambung (SBC pada WH950NB). Pembacanya ada di 0.1.16. SBC terbukti tampil di app dengan WH950NB. AAC dan aptX baru diuji dengan event tiruan di VM |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
 

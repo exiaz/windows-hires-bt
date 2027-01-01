@@ -376,3 +376,12 @@ Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.
 2. Ambil baseline playback/volume/reconnect/latency driver Microsoft pada headset fisik (WH950NB, CAMBRIAN, Galaxy Buds2, Galaxy Buds3 FE, dll.). Pairing guest, install/restore driver dan streaming SBC sudah diuji dengan Galaxy Buds3 FE. LDAC, isolasi dua sink dan baseline playback driver Microsoft belum. Uji LDAC ditunda atas keputusan pemilik (31 Desember 2026). Aplikasi dimatangkan lebih dulu.
 3. USB UGREEN diskip atas keputusan pemilik (30 Desember 2026).
+
+### M3 · Mic di preset, Setup 0.1.17 (1 Januari 2027)
+
+- **Build.** Setup SHA256 `f18430969820c7ccff6bc9c1a3bd538aae61826841f6b36496a13bf24bb61ad0`, belum ditandatangani. Offline dengan IPC service C++ 236/236 dan `tests/p6_installer.ps1` PASS. Uji VM tidak diulang.
+- **Cacat yang ditemukan.** Saat CPU sibuk, Windows kadang melaporkan volume lama pada pembacaan pertama setelah volume diubah. App menganggap perubahan gagal, jadi preset bisa dibatalkan tanpa sebab. Pada mic WH950NB, kode lama salah menilai 8 dari 40.818 perubahan. Setelah pembacaan volume dan mute diulang sampai cocok (paling lama sekitar satu detik), hasilnya 0 dari 45.390. Mic lain tidak diuji dengan beban.
+- **Tingkat volume mic.** Microphone Array dan CABLE Output tepat di semua 101 tingkat. Mic WH950NB tepat di 100 tingkat. Satu hasil salah di 0% muncul saat build berjalan, tidak berulang, dan cocok dengan cacat di atas.
+- **Laptop utama.** Upgrade 0.1.16 ke 0.1.17 lewat UAC keluar dengan kode 0. `Use current setup` mencatat volume mic 66% dan mic Calls headset. Dua preset sementara diterapkan lewat UI Automation masing-masing 8 kali: Microphone Array 35% dengan mic Calls terpisah, dan mic WH950NB 0% dengan mute dan `Same as input`. Semua 16 penerapan benar dan semua 16 `Undo` mengembalikan keadaan yang sama persis.
+- Default, volume, mute, pilihan Calls dan driver sama dengan sebelum pemasangan. App tidak crash.
+- Belum diuji: preset saat Discord atau Zoom sedang memakai mic, dan profil EQ di preset dengan Equalizer APO asli.
