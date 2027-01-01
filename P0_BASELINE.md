@@ -328,13 +328,21 @@ Headset: EDIFIER WH950NB, driver Microsoft, tanpa add-on. Putus dan sambung mema
 
 ### M2 · Perbaikan Calls dan pesan headset putus (1 Januari 2027)
 
-Kode setelah 0.1.14, belum dibuat Setup dan belum dipasang.
+Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 
 - App tidak lagi mengubah pilihan Calls saat Windows memindahkan perangkat ke headset yang baru tersambung (jeda 3 detik). Calls yang terpisah tetap terpisah, dan `Same as output` tetap mengikuti output. Daftar Calls menampilkan perangkat yang benar-benar dipakai Windows.
 - Pesan `… disconnected. Now using Speakers.` tetap tampil saat mic Calls ikut berpindah.
 - 14 checks baru, 6 di antaranya gagal di kode lama. Offline 206/206, dengan IPC service C++ 223/223.
-- WH950NB asli dengan `AudioViewModel` baru dalam program uji terpisah: Calls terpisah tidak ikut pindah ke Speakers dan kembali ke CABLE setelah headset putus. `Same as output` tetap mengikuti output. Pesan masih tampil setelah 4 detik. Default dengan dan tanpa headset sama dengan awal uji. Tampilan di app terpasang belum diuji.
+- WH950NB asli dengan `AudioViewModel` baru dalam program uji terpisah: Calls terpisah tidak ikut pindah ke Speakers dan kembali ke CABLE setelah headset putus. `Same as output` tetap mengikuti output. Pesan masih tampil setelah 4 detik. Default dengan dan tanpa headset sama dengan awal uji.
 - Setelah output diganti ke Speakers saat headset tersambung, Windows bisa tetap memakai Speakers pada penyambungan berikutnya dan hanya memindahkan Calls. App menampilkan keadaan itu apa adanya.
+
+### M2 · Setup 0.1.15 di laptop utama (1 Januari 2027)
+
+- Setup x64 lokal, belum ditandatangani. SHA-256 `12d6309f3b6316ba02dcb3b0376cd8be7c033381c22a691a0d591540a48a5105`. SHA-256 app `9bc012aed57bb582afd70e8af97241c9d31b46c9928d6b8f30459fe93e1995b7`.
+- `tests/p6_installer.ps1` lulus. Upgrade app-only 0.1.14 ke 0.1.15 lalu uninstall lulus di sandbox. Test dengan IPC service C++ 223/223.
+- Upgrade melalui UAC keluar dengan kode 0. Hash app cocok, tanpa add-on, service atau driver codec.
+- App terpasang dengan WH950NB dan klik mouse asli: Calls tetap di headset saat Speakers dipilih, kembali ke CABLE setelah headset putus, dan pesan headset putus masih tampil di flyout. Dua pemutusan dan satu penyambungan lulus.
+- Uji terhenti sebelum penyambungan terakhir. Lima jam kemudian headset tidak menjawab permintaan sambung dari PC, jadi keadaan akhir dengan headset tidak dibandingkan. Tanpa headset, output Speakers dan Calls CABLE sama dengan keadaan awal laptop. Driver tidak berubah dan app tidak crash.
 
 ## 5. Item P0 yang masih terbuka
 

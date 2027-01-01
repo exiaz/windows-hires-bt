@@ -7,7 +7,7 @@
 | Bagian | Keadaan |
 |---|---|
 | UI tray, flyout dan settings | Mockup yang disetujui sudah diterapkan. Home mempertahankan speaker dan mic Calls yang dipilih terpisah saat perangkat utama sempat sama |
-| Setup, upgrade, uninstall | Upgrade sampai 0.1.14 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
+| Setup, upgrade, uninstall | Upgrade sampai 0.1.15 lulus di laptop utama tanpa add-on, service atau driver codec. Setup meminta administrator, tray berjalan sebagai user biasa. Instalasi, repair, upgrade dari 0.1.8 dan uninstall 0.1.10 lulus 46/46 checks di VM |
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
 | Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Pilihan Calls di Home diuji di laptop utama |
@@ -55,7 +55,7 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 
 **1 Januari 2027 · Target dua klik tercapai di laptop utama, 0.1.12.** Menu klik kanan tray sekarang memuat output yang tersambung di atas preset, dengan tanda centang di perangkat aktif. Klik kanan lalu pilih perangkat sudah cukup. Empat perpindahan dengan klik mouse asli lulus dan Calls tetap terpisah. Kalau ikon ada di area tersembunyi Windows, membuka area itu menambah satu klik. Lewat flyout tetap perlu tiga tindakan. Lihat [hasil uji](P0_BASELINE.md). Output, input, Calls, volume dan kedua mute sesuai hasil baca Windows.
 
-**1 Januari 2027 · Headset Bluetooth fisik, 0.1.14.** Tiga siklus putus dan sambung serta peringatan mic lulus dengan EDIFIER WH950NB. Ganti output lulus 18 dari 19, dan satu kegagalan belum terjelaskan. Dua cacat yang ditemukan, yaitu pilihan Calls terpisah yang hilang dan pesan headset putus yang cepat terhapus, sudah diperbaiki di kode tetapi belum dipasang. Mematikan headset secara fisik belum diuji. Lihat [hasil uji](P0_BASELINE.md).
+**1 Januari 2027 · Headset Bluetooth fisik, 0.1.14.** Tiga siklus putus dan sambung serta peringatan mic lulus dengan EDIFIER WH950NB. Ganti output lulus 18 dari 19, dan satu kegagalan belum terjelaskan. Dua cacat yang ditemukan, yaitu pilihan Calls terpisah yang hilang dan pesan headset putus yang cepat terhapus, sudah diperbaiki di 0.1.15 dan terbukti di app terpasang. Mematikan headset secara fisik belum diuji. Lihat [hasil uji](P0_BASELINE.md).
 
 **Recovery di laptop utama, 0.1.11.** Satu restart Windows Audio dan satu siklus sleep/resume lulus. Tray tetap berjalan tanpa dibuka ulang. Home mengikuti perubahan perangkat dari aplikasi dan dari luar. Uji ulang `--live-audio` lulus 356/356 checks. Lihat [hasil recovery](P0_BASELINE.md).
 
