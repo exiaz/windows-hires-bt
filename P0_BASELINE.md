@@ -313,6 +313,19 @@ Build lokal setelah 0.1.11, belum dipasang. App dijalankan dengan `--demo`, jadi
 - Render dengan data demo: scrollbar terpisah dari konten, dan 9 daftar (masing-masing dua tinggi) berada sekitar 6 px di bawah tombolnya. Test dengan IPC service C++ 209/209.
 - SHA-256 `04250b1542c7b81f5cf1be96fdd3354681058ae0fe9f78cf64da7e467ee0839d`. SHA-256 app `210b4c1682c95ebac3b970b0e5e42939e716d3e8b8f857c0ba43c9331eaedbc0`. `tests/p6_installer.ps1` lulus. Dipasang di laptop utama sebagai app-only dari 0.1.13: exit 0, hash app cocok, tanpa service. Klik mouse asli di Home dan flyout memastikan kedua perbaikan.
 
+### M2 · Headset Bluetooth fisik, 0.1.14 di laptop utama (1 Januari 2027)
+
+Headset: EDIFIER WH950NB, driver Microsoft, tanpa add-on. Putus dan sambung memakai permintaan one-shot Bluetooth audio Windows dari PC. Headset tidak dimatikan atau dijauhkan secara fisik.
+
+- **Ganti output.** Klik mouse asli dari menu tray, headset ↔ Speakers: 19 dari 20 lulus. Satu perpindahan ke Speakers tidak terjadi dalam 5 detik, di putaran pertama. Tidak muncul lagi dalam 16 perpindahan berikutnya. Penyebabnya belum diketahui. Notifikasi Windows sedang dalam mode Do not disturb, jadi pesan app saat itu tidak tercatat.
+- **Putus dan sambung.** Tiga siklus lulus tanpa crash dan dengan PID yang sama. Flyout menampilkan Speakers kurang dari satu detik setelah Windows berpindah. Headset hilang dari daftar output menu tray saat putus dan muncul lagi saat tersambung. Windows sendiri memilih headset sebagai output dan perangkat Calls saat tersambung.
+- **Mic headset.** Peringatan tampil di daftar Input dan setelah mic headset dipilih. Saat merekam 4 detik (hanya di memori), flyout menampilkan `Call quality` dan `Hands-free · Headset mic in use`, lalu kembali ke `Ready` setelah rekaman ditutup.
+- **Cacat 1, belum diperbaiki.** Pilihan Calls yang terpisah hilang saat headset tersambung, karena Windows memindahkan output dan Calls ke headset bersamaan dan app membacanya sebagai `Same as output`. Kalau output lalu diganti lewat app, Calls ikut berpindah dan tetap di Speakers setelah headset putus. Tanpa penggantian lewat app, Windows mengembalikan Calls ke CABLE.
+- **Cacat 2, belum diperbaiki.** Pesan `… disconnected. Now using Speakers.` hilang setelah sekitar 1,9 detik, karena perubahan mic Calls yang menyusul menghapusnya.
+- **Codec.** UI menampilkan `Codec unknown`. `BthA2dp.sys` di laptop ini memuat provider TraceLogging `Microsoft.Windows.Bluetooth.BthA2dp` dengan GUID `8776ad1e-5022-4451-a566-f47e708b9075`, event `A2dpStreaming`, dan field `A2dpStandardCodecId` serta `A2dpVendorCodecId`. Provider TraceLogging tidak terdaftar di `logman`. Event belum direkam karena perlu administrator.
+- Default, volume, mute, 80 binding Bluetooth/media dan 117 paket OEM sama dengan awal uji.
+- Belum diuji: headset dimatikan secara fisik, keluar jangkauan, dan dua headset sekaligus.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

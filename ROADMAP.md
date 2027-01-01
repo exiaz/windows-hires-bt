@@ -45,7 +45,7 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 2. Tambah mode uji `--live-audio` di project test. Mode ini mencatat keadaan awal, mengganti, membaca kembali, lalu mengembalikan keadaan awal, juga saat terjadi error.
 3. Jalankan di `Win11-BT-Lab`, lalu di Axioo. Uji di Axioo mengubah default device selama beberapa detik, jadi perlu izin pemilik lebih dulu.
 4. Catat perilaku app yang sedang berjalan saat default berubah: satu browser, satu game, Discord, Zoom, OBS.
-5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft-Windows-BthA2DP`, dengan hak administrator dan headset asli. Setup sudah administrator, jadi pembacanya didaftarkan satu kali saat instalasi. Rencananya scheduled task, bukan service.
+5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft.Windows.Bluetooth.BthA2dp` (`8776ad1e-5022-4451-a566-f47e708b9075`), dengan hak administrator dan headset asli. Setup sudah administrator, jadi pembacanya didaftarkan satu kali saat instalasi. Rencananya scheduled task, bukan service.
 
 **Lulus** bila 20 kali ganti dan kembali berhasil untuk tiap role tanpa admin, hasil baca selalu cocok, keadaan akhir sama dengan awal, dan perubahan dari Windows Settings terbaca dalam satu detik.
 
@@ -53,7 +53,9 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 
 ## M2 · Switcher (0.2.0)
 
-**1 Januari 2027 · Target dua klik tercapai di laptop utama, 0.1.12.** Menu klik kanan tray sekarang memuat output yang tersambung di atas preset, dengan tanda centang di perangkat aktif. Klik kanan lalu pilih perangkat sudah cukup. Empat perpindahan dengan klik mouse asli lulus dan Calls tetap terpisah. Kalau ikon ada di area tersembunyi Windows, membuka area itu menambah satu klik. Lewat flyout tetap perlu tiga tindakan. Lihat [hasil uji](P0_BASELINE.md). Output, input, Calls, volume dan kedua mute sesuai hasil baca Windows. Uji headset Bluetooth masih terbuka.
+**1 Januari 2027 · Target dua klik tercapai di laptop utama, 0.1.12.** Menu klik kanan tray sekarang memuat output yang tersambung di atas preset, dengan tanda centang di perangkat aktif. Klik kanan lalu pilih perangkat sudah cukup. Empat perpindahan dengan klik mouse asli lulus dan Calls tetap terpisah. Kalau ikon ada di area tersembunyi Windows, membuka area itu menambah satu klik. Lewat flyout tetap perlu tiga tindakan. Lihat [hasil uji](P0_BASELINE.md). Output, input, Calls, volume dan kedua mute sesuai hasil baca Windows.
+
+**1 Januari 2027 · Headset Bluetooth fisik, 0.1.14.** Tiga siklus putus dan sambung serta peringatan mic lulus dengan EDIFIER WH950NB. Ganti output lulus 19 dari 20, dan satu kegagalan belum terjelaskan. Dua cacat masih terbuka: pilihan Calls yang terpisah hilang setelah headset tersambung lalu output diganti lewat app, dan pesan headset putus hanya tampil sekitar dua detik. Mematikan headset secara fisik belum diuji. Lihat [hasil uji](P0_BASELINE.md).
 
 **Recovery di laptop utama, 0.1.11.** Satu restart Windows Audio dan satu siklus sleep/resume lulus. Tray tetap berjalan tanpa dibuka ulang. Home mengikuti perubahan perangkat dari aplikasi dan dari luar. Uji ulang `--live-audio` lulus 356/356 checks. Lihat [hasil recovery](P0_BASELINE.md).
 
