@@ -117,7 +117,8 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
         lock (_gate)
             return Open<IAudioEndpointVolume>(device) is { } v &&
                 v.SetMasterVolumeLevelScalar((float)Math.Clamp(volume / 100, 0, 1), ref _source) == 0 &&
-                v.GetMasterVolumeLevelScalar(out float level) == 0 && Math.Abs(level * 100 - volume) < 2;
+                // Windows can still report the old level for a moment after the change.
+                Eventually(() => v.GetMasterVolumeLevelScalar(out float level) == 0 && Math.Abs(level * 100 - volume) < 2);
     }
 
     public bool? GetMuted(string device)
@@ -129,7 +130,7 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
     {
         lock (_gate)
             return Open<IAudioEndpointVolume>(device) is { } v && v.SetMute(muted, ref _source) >= 0 &&
-                v.GetMute(out bool now) == 0 && now == muted;
+                Eventually(() => v.GetMute(out bool now) == 0 && now == muted);
     }
 
     public bool SetAppVolume(string app, double volume) =>
