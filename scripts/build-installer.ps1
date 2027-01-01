@@ -41,6 +41,7 @@ if ([string]::IsNullOrWhiteSpace($LdacArchive)) {
 $VsCandidates = @(
     "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools",
     "C:\Program Files\Microsoft Visual Studio\18\Insiders",
+    "C:\Program Files\Microsoft Visual Studio\18\Enterprise",
     "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools",
     "C:\Program Files\Microsoft Visual Studio\2022\Community"
 )
@@ -75,6 +76,10 @@ $WdkBin = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.28000.0\x86"
 $Inf2Cat = Join-Path $WdkBin "inf2cat.exe"
 if (-not (Test-Path $Inf2Cat)) {
     $Inf2Cat = "C:\Program Files (x86)\Windows Kits\10\bin\x86\inf2cat.exe"
+}
+$WdkPackages = Join-Path $RepoRoot "driver\packages"
+if (-not (Test-Path $Inf2Cat) -and (Test-Path $WdkPackages)) {
+    $Inf2Cat = (Get-ChildItem $WdkPackages -Recurse -Filter "inf2cat.exe" | Select-Object -First 1).FullName
 }
 
 function Invoke-VsCmd {

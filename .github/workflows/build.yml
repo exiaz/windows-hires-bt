@@ -1,0 +1,108 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VCVARS: C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build native code
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake -S . -B build/cmake-x64 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo || exit /b 1
+          cmake --build build/cmake-x64 --parallel 4 || exit /b 1
+
+      - name: Native tests
+        run: ctest --test-dir build/cmake-x64 --output-on-failure
+
+      - name: UI tests
+        run: dotnet run --project ui/WindowsHiResBt.Tests -- (Resolve-Path build/cmake-x64/whbt_svc.exe).Path
+
+      - name: Restore the WDK
+        run: nuget restore driver/packages.config -PackagesDirectory driver/packages
+
+      - name: Validate the driver INF
+        run: |
+          $tool = Get-ChildItem driver/packages -Recurse -Filter infverif.exe | Where-Object FullName -Match '\\x64\\' | Select-Object -First 1
+          & $tool.FullName /w driver\WhbtBth.inf
+
+      - name: Build the driver and the installer
+        run: ./scripts/build-installer.ps1
+
+      # No binary is published. The hashes let anyone compare a later release with this build.
+      - name: Record the hashes
+        run: |
+          $manifest = Get-Content build/installer-stage/payload/payload-manifest.json -Raw | ConvertFrom-Json
+          if (-not $manifest.includesDriverPackage) { throw 'The installer does not contain the driver package.' }
+          $rows = @('| File | SHA-256 |', '|---|---|')
+          $rows += Get-ChildItem dist/*.exe | ForEach-Object { "| $($_.Name) | $((Get-FileHash $_).Hash.ToLowerInvariant()) |" }
+          $rows += $manifest.files | ForEach-Object { "| $($_.path) | $($_.sha256) |" }
+          $rows | Out-File $env:GITHUB_STEP_SUMMARY -Append
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: c-cpp
+            build-mode: manual
+          - language: csharp
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the WDK
+        if: matrix.language == 'c-cpp'
+        run: nuget restore driver/packages.config -PackagesDirectory $env:RUNNER_TEMP/packages
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
+          # Style recommendations hide the findings that matter.
+          config: |
+            query-filters:
+              - exclude:
+                  problem.severity: recommendation
+
+      # The build folder and the WDK are outside the checkout, so CodeQL reports only on code in this repository.
+      - name: Build native code and the driver
+        if: matrix.language == 'c-cpp'
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake -S . -B "%RUNNER_TEMP%\codeql-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo || exit /b 1
+          cmake --build "%RUNNER_TEMP%\codeql-build" --parallel 4 || exit /b 1
+          set "WhbtKits=%RUNNER_TEMP%\packages\"
+          msbuild driver\WhbtBth.vcxproj /p:Configuration=Release /p:Platform=x64 /nologo /v:minimal || exit /b 1
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

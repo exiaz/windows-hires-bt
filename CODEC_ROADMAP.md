@@ -180,6 +180,8 @@ Uji paket install, upgrade, uninstall dan rollback pada target lab. Jalankan val
 
 **Open-source (31 Desember 2026).** Pemilik memutuskan source dipublikasikan di GitHub dengan [lisensi MIT](LICENSE). Hanya source yang dipublikasikan. Sebelum distribusi binary, sertakan teks Apache-2.0 dan NOTICE upstream di paket, lalu tinjau hak codec, ketentuan sertifikasi Sony, nama produk dan kualifikasi sesuai [catatan signing](CODEC_ARCHITECTURE.md). Tidak ada rencana push otomatis.
 
+**Build publik (31 Desember 2026).** [GitHub Actions](.github/workflows/build.yml) membangun service, UI, driver dan installer dari source publik pada setiap push, lalu menjalankan CTest, test UI, InfVerif dan CodeQL. WDK diambil dari NuGet karena image runner tidak memuat header WDK. Binary tidak diunggah, sesuai keputusan open-source di atas; ringkasan run hanya mencatat SHA-256. Pipeline ini memenuhi satu syarat [OSSign](https://ossign.org), yaitu build publik dengan pemeriksaan kualitas kode. Syarat lain belum terpenuhi: minimal 6 bulan aktivitas proyek dan basis pengguna yang bisa ditunjukkan. Pendaftaran OSSign sedang ditutup saat diperiksa.
+
 ## Protokol pengukuran
 
 Angka berikut adalah **target awal**, belum menjadi hasil pengujian atau jaminan produk.
