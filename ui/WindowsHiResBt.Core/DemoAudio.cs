@@ -32,7 +32,7 @@ public sealed class DemoAudio : IAudioControl
             new(UsbMic, "Microphone (HyperX QuadCast S)", "HyperX QuadCast S", "USB", true, true, "usb", 4),
             new(Microphone, "Microphone Array (High Definition Audio Device)", "High Definition Audio Device", "HDAUDIO", true, true, "pc", 4),
             new(HeadsetMic, "Headset (EDIFIER WH950NB)", "EDIFIER WH950NB", "BTHHFENUM", true, true, "headset", 5),
-        ], Headset, UsbMic, Headset, UsbMic, 64, false, false,
+        ], Headset, UsbMic, Headset, UsbMic, 64, false, 80, false,
         [
             App("Spotify", @"C:\Demo\Spotify.exe", 80, true), App("Discord", @"C:\Demo\Discord.exe", 65, false, rule: Speakers),
             App("Google Chrome", @"C:\Demo\chrome.exe", 100, false), App("OBS Studio", @"C:\Demo\obs64.exe", 100, false, true),
@@ -47,7 +47,10 @@ public sealed class DemoAudio : IAudioControl
     public AudioState Read()
     {
         lock (_gate)
-            return _state with { Volume = _levels[_state.Output].Volume, Muted = _levels[_state.Output].Muted, InputMuted = _levels[_state.Input].Muted };
+        {
+            var (output, input) = (_levels[_state.Output], _levels[_state.Input]);
+            return _state with { Volume = output.Volume, Muted = output.Muted, InputVolume = input.Volume, InputMuted = input.Muted };
+        }
     }
 
     public double ReadLevel(string input) => 0.35 + 0.3 * Math.Sin(_phase += 0.7) * Math.Sin(_phase * 0.37);
@@ -112,7 +115,7 @@ public sealed class DemoAudio : IAudioControl
             [
                 new("Game") { Output = headset, Input = array, Volume = 70, Equalizer = "Footsteps" },
                 new("Discord") { Output = headset, Input = usb },
-                new("Zoom") { Output = headset, Input = array, Calls = DeviceRef.Same, Volume = 55, MicMuted = false, Equalizer = "Voice" },
+                new("Zoom") { Output = headset, Input = array, Calls = DeviceRef.Same, Volume = 55, MicVolume = 75, MicMuted = false, Equalizer = "Voice" },
                 new("OBS") { Output = headset, Input = usb, Equalizer = "Flat" },
                 new("Music") { Output = headset, Volume = 65, Equalizer = "Warm" },
             ]);

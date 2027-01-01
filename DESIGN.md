@@ -84,7 +84,7 @@ Preset dan halaman Apps memakai ikon asli dari app yang terpasang, bukan gambar 
 
 ### Presets
 
-Editor memuat satu baris per bagian: Output, Input, Calls, Volume, Mic mute, lalu Apps dan Equalizer setelah versinya ada. Nilai awal tiap baris adalah `Don't change`. `Use current setup` mengisi preset dari keadaan Windows sekarang, jadi pengguna tidak perlu memilih satu per satu.
+Editor memuat satu baris per bagian: Output, Volume, Input, Mic volume, Microphone (mute), Equalizer, Calls dan Call mic. Apps menyusul setelah versinya ada. Nilai awal tiap baris adalah `Don't change`. Kalau Calls berisi `Same as output`, Call mic menjadi `Same as input`, kecuali pengguna memilih mic lain. `Use current setup` mengisi preset dari keadaan Windows sekarang, jadi pengguna tidak perlu memilih satu per satu.
 
 Preset Discord, Zoom dan OBS menampilkan satu kartu petunjuk, misalnya `In Zoom, open Settings › Audio and set Speaker and Microphone to "Same as System".`
 

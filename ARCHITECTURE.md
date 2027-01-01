@@ -79,7 +79,9 @@ Pemeriksaan read-only pada 31 Desember 2026, Windows 11 build 26300.10253:
       "output": { "id": "{0.0.0.00000000}.{…}", "name": "Headphones (WH950NB)" },
       "input": { "id": "{0.0.1.00000000}.{…}", "name": "Microphone Array" },
       "calls": { "id": "same", "name": "Same as output" },
+      "callMic": { "id": "same", "name": "Same as input" },
       "volume": 60,
+      "micVolume": 75,
       "micMuted": false,
       "equalizer": "Flat"
     }
@@ -87,7 +89,7 @@ Pemeriksaan read-only pada 31 Desember 2026, Windows 11 build 26300.10253:
 }
 ```
 
-Bagian yang tidak ada berarti `Don't change`. `id` menentukan perangkat, `name` hanya untuk ditampilkan. ID bisa berubah setelah headset di-pair ulang atau driver dipasang ulang. Dalam kasus itu app meminta pengguna memilih lagi dan tidak menebak dari nama.
+Bagian yang tidak ada berarti `Don't change`, kecuali `callMic`: tanpa bagian itu, `calls` dengan ID `same` juga mengembalikan mic call ke input. `id` menentukan perangkat, `name` hanya untuk ditampilkan. ID bisa berubah setelah headset di-pair ulang atau driver dipasang ulang. Dalam kasus itu app meminta pengguna memilih lagi dan tidak menebak dari nama.
 
 Urutan menerapkan preset:
 

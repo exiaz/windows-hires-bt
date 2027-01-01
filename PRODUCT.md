@@ -44,7 +44,7 @@ Urutan kerja dan syarat lulus tiap versi ada di [ROADMAP.md](ROADMAP.md).
 
 ## Preset
 
-Satu preset boleh berisi output, input, perangkat call, volume, mute mic dan profil EQ. Aturan per app belum bisa disimpan di preset. Tiap bagian boleh dibiarkan `Don't change`. Preset disimpan per perangkat Windows, bukan per nama, jadi dua headset dengan nama sama tidak tertukar.
+Satu preset boleh berisi output, input, speaker dan mic call, volume, volume mic, mute mic dan profil EQ. Volume dan mute mic berlaku untuk input, bukan untuk mic call yang dipilih terpisah. Aturan per app belum bisa disimpan di preset. Tiap bagian boleh dibiarkan `Don't change`. Preset disimpan per perangkat Windows, bukan per nama, jadi dua headset dengan nama sama tidak tertukar.
 
 App datang dengan lima preset kosong. Pengguna memilih perangkatnya sekali.
 

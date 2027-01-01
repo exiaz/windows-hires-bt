@@ -51,10 +51,11 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
             string output = Default(Render, 1), input = Default(Capture, 1);
             var volume = Open<IAudioEndpointVolume>(output);
             var inputVolume = Open<IAudioEndpointVolume>(input);
-            float level = 0;
+            float level = 0, inputLevel = 0;
             bool muted = false, inputMuted = false;
             volume?.GetMasterVolumeLevelScalar(out level);
             volume?.GetMute(out muted);
+            inputVolume?.GetMasterVolumeLevelScalar(out inputLevel);
             inputVolume?.GetMute(out inputMuted);
 
             var sessions = Sessions().Select(s =>
@@ -72,7 +73,7 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
             foreach (var device in devices.Where(d => d is { IsInput: false, Active: true, Address: not 0 }))
                 if (_codecs.CodecOf(device.Address) is { } codec) codecs[device.Id] = codec;
             return new AudioState(devices, output, input, Default(Render, 2), Default(Capture, 2),
-                level * 100, muted, inputMuted, sessions, recording, codecs);
+                level * 100, muted, inputLevel * 100, inputMuted, sessions, recording, codecs);
         }
     }
 

@@ -6,11 +6,11 @@ public sealed record AudioSession(AudioApp App, string Device, double Volume, bo
 
 public sealed record AudioState(
     IReadOnlyList<AudioDevice> Devices, string Output, string Input, string CallOutput, string CallInput,
-    double Volume, bool Muted, bool InputMuted, IReadOnlyList<AudioSession> Sessions,
+    double Volume, bool Muted, double InputVolume, bool InputMuted, IReadOnlyList<AudioSession> Sessions,
     IReadOnlySet<string> Recording, // Inputs that an app uses now.
     IReadOnlyDictionary<string, string> Codecs) // Codec by device ID. A missing entry means that the codec is unknown.
 {
-    public static readonly AudioState Empty = new([], "", "", "", "", 0, false, false, [], new HashSet<string>(), new Dictionary<string, string>());
+    public static readonly AudioState Empty = new([], "", "", "", "", 0, false, 0, false, [], new HashSet<string>(), new Dictionary<string, string>());
     public AudioDevice? Device(string id) => Devices.FirstOrDefault(d => d.Id == id);
 }
 

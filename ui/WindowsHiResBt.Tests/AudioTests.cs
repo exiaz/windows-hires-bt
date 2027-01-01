@@ -157,8 +157,18 @@ static class AudioTests
         await fresh.RefreshAsync();
         fresh.Edit(fresh.Presets[0]);
         fresh.UseCurrentSetup();
-        check(fresh.Presets[0].Preset.Calls is null && await fresh.Apply(fresh.Presets[0]) && fresh.State.CallInput == DemoAudio.Microphone,
-            "capturing a linked speaker does not overwrite a separate call mic");
+        check(fresh.Presets[0].Preset is { Calls.Id: "same", CallMic.Id: DemoAudio.Microphone }, "capture a linked call speaker and a separate call mic");
+        await fresh.SelectCalls(fresh.CallOutputs[0]);
+        check(fresh.State.CallInput == DemoAudio.UsbMic && await fresh.Apply(fresh.Presets[0]) &&
+            fresh.State is { CallOutput: DemoAudio.Monitor, CallInput: DemoAudio.Microphone }, "a preset brings back the separate call mic");
+        await fresh.Select(fresh.Inputs.First(d => d.Id == DemoAudio.HeadsetMic));
+        check(fresh.State.CallInput == DemoAudio.Microphone, "the call mic of a preset stays separate");
+        check(await fresh.Apply(new(new("Mic") { CallMic = DeviceRef.SameInput })) && fresh.State is { CallInput: DemoAudio.HeadsetMic, CallOutput: DemoAudio.Monitor },
+            "a preset can link only the call mic");
+        next.Connect(DemoAudio.Microphone, false);
+        await fresh.RefreshAsync();
+        check(!await fresh.Apply(fresh.Presets[0]) && fresh.Message.Contains("which is not connected") && fresh.State.CallInput == DemoAudio.HeadsetMic,
+            "a missing call mic stops the preset");
     }
 
     // Windows moves the output and both call devices to a headset that connects, and back when it disconnects.
@@ -227,15 +237,19 @@ static class AudioTests
 
         Choose(vm, "Output", "Speakers");
         Choose(vm, "Input", "Microphone Array");
+        check(vm.Rows.First(r => r.Label == "Call mic").Current.IsUnset, "the call mic can stay as it is");
         Choose(vm, "Calls", "Same as output");
+        check(vm.Rows.First(r => r.Label == "Call mic") is { Current.Title: "Same as input" } mic && mic.Choices.All(c => !c.IsUnset), "the editor shows that Same as output moves the call mic");
         Choose(vm, "Volume", "55%");
+        Choose(vm, "Mic volume", "35%");
         Choose(vm, "Microphone", "Muted");
         check(await vm.Apply(zoom) && zoom.IsApplied && vm.Message == "Zoom applied", "apply a preset");
-        check(vm.State is { Output: DemoAudio.Speakers, CallOutput: DemoAudio.Speakers, Input: DemoAudio.Microphone, CallInput: DemoAudio.Microphone, Volume: 55, InputMuted: true },
+        check(vm.State is { Output: DemoAudio.Speakers, CallOutput: DemoAudio.Speakers, Input: DemoAudio.Microphone, CallInput: DemoAudio.Microphone, Volume: 55, InputVolume: 35, InputMuted: true },
             "all parts of the preset");
         vm.MessageActions[0].Run();
         await WaitFor(() => vm.Message.StartsWith("Your"));
         check(vm.State is { Output: DemoAudio.Headset, CallOutput: DemoAudio.Headset, Input: DemoAudio.UsbMic, Volume: 64 } && audio.GetVolume(DemoAudio.Speakers) == 40 &&
+            audio.GetVolume(DemoAudio.Microphone) == 80 &&
             audio.GetMuted(DemoAudio.Microphone) == false, "undo");
 
         audio.FailOn = DemoAudio.Microphone;
@@ -247,7 +261,7 @@ static class AudioTests
         var music = vm.Presets[4];
         vm.Edit(music);
         vm.UseCurrentSetup();
-        check(music.Preset is { Output.Id: DemoAudio.Headset, Volume: 64, MicMuted: false, Equalizer: null } && music.Preset.Calls == DeviceRef.Same, "use the current setup");
+        check(music.Preset is { Output.Id: DemoAudio.Headset, Volume: 64, MicVolume: 80, MicMuted: false, Equalizer: null, Calls.Id: "same", CallMic.Name: "Same as input" }, "use the current setup");
         audio.Connect(DemoAudio.Headset, false);
         await vm.RefreshAsync();
         check(!await vm.Apply(music) && vm.Message == "\"Music\" needs EDIFIER WH950NB, which is not connected. Nothing was changed.", "missing device");
@@ -333,7 +347,7 @@ static class AudioTests
     {
         string path = Path.Combine(folder, "presets.json");
         foreach (string bad in new[] { "{", "null", """{"version":2,"presets":[]}""", """{"version":1,"presets":[{"name":""}]}""", """{"version":1,"presets":[null]}""",
-            """{"version":1,"presets":[{"name":"A","volume":101}]}""", """{"version":1,"presets":[{"name":"A","output":{"name":"B"}}]}""" })
+            """{"version":1,"presets":[{"name":"A","volume":101}]}""", """{"version":1,"presets":[{"name":"A","micVolume":-1}]}""", """{"version":1,"presets":[{"name":"A","callMic":{"id":""}}]}""", """{"version":1,"presets":[{"name":"A","output":{"name":"B"}}]}""" })
         {
             File.WriteAllText(path, bad);
             var store = PresetFile.In(folder);

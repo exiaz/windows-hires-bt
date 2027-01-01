@@ -11,7 +11,7 @@
 | Baca daftar perangkat audio | Ada dan tersambung ke UI. Hasil baca di laptop pemilik benar |
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
 | Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Pilihan Calls di Home diuji di laptop utama |
-| Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset belum bisa menyimpan aturan per app, volume mic dan input call |
+| Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset menyimpan volume mic dan mic Calls sejak commit setelah 0.1.16. Ini baru diuji dengan audio tiruan. Aturan per app belum bisa disimpan di preset |
 | Codec headset tanpa add-on | Terbukti bisa dibaca dari ETW saat headset tersambung (SBC pada WH950NB). Pembacanya ada di 0.1.16. SBC terbukti tampil di app dengan WH950NB. AAC dan aptX baru diuji dengan event tiruan di VM |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
 

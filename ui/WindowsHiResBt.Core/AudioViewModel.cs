@@ -50,14 +50,16 @@ public sealed class AudioViewModel : Observable
         Rows =
         [
             Row("Output", p => p.Output?.Name, () => Refs(Outputs), (p, v) => p with { Output = (DeviceRef?)v }, p => p.Output),
-            Row("Volume", p => p.Volume is { } v ? $"{v}%" : null, () => Enumerable.Range(0, 21).Select(i => new Choice($"{i * 5}%", i * 5)),
-                (p, v) => p with { Volume = (int?)v }, p => p.Volume),
+            Row("Volume", p => p.Volume is { } v ? $"{v}%" : null, Percents, (p, v) => p with { Volume = (int?)v }, p => p.Volume),
             Row("Input", p => p.Input?.Name, () => Refs(Inputs), (p, v) => p with { Input = (DeviceRef?)v }, p => p.Input),
+            Row("Mic volume", p => p.MicVolume is { } v ? $"{v}%" : null, Percents, (p, v) => p with { MicVolume = (int?)v }, p => p.MicVolume),
             Row("Microphone", p => p.MicMuted is { } m ? m ? "Muted" : "On" : null, () => [new("On", false), new("Muted", true)],
                 (p, v) => p with { MicMuted = (bool?)v }, p => p.MicMuted),
+            Row("Equalizer", p => p.Equalizer, () => Equalizer.Profiles.Select(n => new Choice(n, n)), (p, v) => p with { Equalizer = (string?)v }, p => p.Equalizer),
             Row("Calls", p => p.Calls?.Name, () => [new(DeviceRef.Same.Name, DeviceRef.Same), .. Refs(Outputs)],
                 (p, v) => p with { Calls = (DeviceRef?)v }, p => p.Calls),
-            Row("Equalizer", p => p.Equalizer, () => Equalizer.Profiles.Select(n => new Choice(n, n)), (p, v) => p with { Equalizer = (string?)v }, p => p.Equalizer),
+            Row("Call mic", p => CallMicOf(p)?.Name, () => [new(DeviceRef.SameInput.Name, DeviceRef.SameInput), .. Refs(Inputs)],
+                (p, v) => p with { CallMic = (DeviceRef?)v }, CallMicOf, p => p.Calls?.Id != DeviceRef.Same.Id),
         ];
         Edit(Presets.FirstOrDefault());
         Equalizer.CurveChanged += () => { Notify(nameof(OutputProfile)); Notify(nameof(OutputBands)); };
@@ -507,10 +509,16 @@ public sealed class AudioViewModel : Observable
     public IReadOnlyList<PresetRow> Rows { get; }
     public bool PresetsDamaged => _store.Damaged;
 
-    private PresetRow Row(string label, Func<Preset, string?> text, Func<IEnumerable<Choice>> choices, Func<Preset, object?, Preset> change, Func<Preset, object?> value) => new(label,
-        () => [new("Don't change", null), .. choices()],
+    private PresetRow Row(string label, Func<Preset, string?> text, Func<IEnumerable<Choice>> choices, Func<Preset, object?, Preset> change, Func<Preset, object?> value,
+        Func<Preset, bool>? optional = null) => new(label,
+        () => Edited is { } e && optional?.Invoke(e.Preset) == false ? [.. choices()] : [new("Don't change", null), .. choices()],
         () => Edited is { } e && text(e.Preset) is { } title ? new(title, value(e.Preset)) : new("Don't change", null),
         v => { if (Edited is { } e) Update(e, change(e.Preset, v)); });
+
+    private static IEnumerable<Choice> Percents() => Enumerable.Range(0, 21).Select(i => new Choice($"{i * 5}%", i * 5));
+
+    // "Same as output" also moves the call microphone, unless the preset has another one.
+    private static DeviceRef? CallMicOf(Preset p) => p.CallMic ?? (p.Calls?.Id == DeviceRef.Same.Id ? DeviceRef.SameInput : null);
 
     private static IEnumerable<Choice> Refs(IEnumerable<DeviceItem> items) => items.Select(i => new Choice(i.Title, new DeviceRef(i.Id, i.Title)));
 
@@ -576,8 +584,10 @@ public sealed class AudioViewModel : Observable
         {
             Output = new(Output.Id, Output.Title),
             Input = HasInput ? new(Input.Id, Input.Title) : null,
-            Calls = Calls.Id != SameId ? new(Calls.Id, Calls.Title) : CallsFollowInput ? DeviceRef.Same : null,
+            Calls = Calls.Id != SameId ? new(Calls.Id, Calls.Title) : DeviceRef.Same,
+            CallMic = !HasInput || _state.CallInput.Length == 0 ? null : CallsFollowInput ? DeviceRef.SameInput : new(_state.CallInput, Title(_state.CallInput)),
             Volume = (int)Volume,
+            MicVolume = HasInput ? (int)Math.Round(_state.InputVolume) : null,
             MicMuted = HasInput ? InputMuted : null,
             Equalizer = Equalizer.On ? OutputProfile : null,
         });
@@ -603,9 +613,9 @@ public sealed class AudioViewModel : Observable
 
         // Check everything before the first change.
         MessageAction[] edit = [new("Edit preset", () => { Edit(item); OpenRequested?.Invoke("presets"); })];
-        foreach (var part in new[] { p.Output, p.Input, p.Calls })
+        foreach (var part in new[] { p.Output, p.Input, p.Calls, p.CallMic })
         {
-            if (part is null || part == DeviceRef.Same || part.Id == DeviceRef.Same.Id) continue;
+            if (part is null || part.Id == DeviceRef.Same.Id) continue;
             var device = _state.Device(part.Id);
             if (device?.Active == true) continue;
             Say(device is null ? $"Choose {part.Name} again for this preset." : $"\"{p.Name}\" needs {part.Name}, which is not connected. Nothing was changed.",
@@ -621,9 +631,11 @@ public sealed class AudioViewModel : Observable
         string output = p.Output?.Id ?? _state.Output, input = p.Input?.Id ?? _state.Input;
         bool same = p.Calls?.Id == DeviceRef.Same.Id;
         var pins = _pins;
-        var choice = same ? new CallPins() : p.Calls is null ? pins : pins with { Output = p.Calls.Id };
+        var callMic = CallMicOf(p);
+        bool sameMic = callMic?.Id == DeviceRef.Same.Id;
+        var choice = new CallPins(same ? null : p.Calls?.Id ?? pins.Output, sameMic ? null : callMic?.Id ?? pins.Input);
         string callOutput = same || (p.Calls is null && CallsFollowOutput) ? output : p.Calls?.Id ?? _state.CallOutput;
-        string callInput = same || CallsFollowInput ? input : _state.CallInput;
+        string callInput = sameMic || (callMic is null && CallsFollowInput) ? input : callMic?.Id ?? _state.CallInput;
         var start = _state;
         string eqBefore = Equalizer.ProfileOf(output);
 
@@ -638,6 +650,7 @@ public sealed class AudioViewModel : Observable
                 ("calls", () => callOutput.Length == 0 || _audio.SetDefault(callOutput, true)),
                 ("call microphone", () => callInput.Length == 0 || _audio.SetDefault(callInput, true)),
                 ("volume", () => p.Volume is not { } v || _audio.SetVolume(output, v)),
+                ("microphone volume", () => p.MicVolume is not { } v || _audio.SetVolume(input, v)),
                 ("microphone", () => p.MicMuted is not { } m || _audio.SetMuted(input, m)),
             })
                 if (!Try(step)) return (Setup: setup, Failed: name, Restored: Restore(setup));
