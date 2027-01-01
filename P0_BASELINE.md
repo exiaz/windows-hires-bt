@@ -345,6 +345,15 @@ Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 - Uji terhenti sebelum penyambungan terakhir. Setelah headset tersambung lagi sore harinya, default, volume dan mute sama dengan sebelum pemasangan. Driver tidak berubah dan app tidak crash.
 - Headset dimatikan dari tombolnya: belum diuji. Satu percobaan tidak merekam pemutusan apa pun, lalu uji dilewati atas keputusan pemilik.
 
+### M1 · Codec headset dari ETW, tanpa add-on (1 Januari 2027)
+
+- Satu sesi `logman` dengan hak administrator merekam provider `8776ad1e-5022-4451-a566-f47e708b9075` saat nada 440 Hz selama 4 detik diputar ke EDIFIER WH950NB dengan driver Microsoft. 0 event hilang.
+- `A2dpStreaming` berisi `A2dpStandardCodecId=0`, `A2dpVendorId=0` dan `A2dpVendorCodecId=0`, yaitu SBC. Jadi codec bisa dibaca dari Windows tanpa add-on.
+- **Batas waktu.** `A2dpStreaming` baru dikirim saat audio berhenti (`DurationInMilliseconds=4214`). `A2dpStreamingStart` tidak membawa codec.
+- Metadata `BthA2dp.sys` juga memuat `AvdtpSetConfigInfo` dengan field codec, `SampleRate` dan `ChannelCount`. Dugaan: event ini dikirim saat headset tersambung. Belum terekam.
+- Event berisi alamat Bluetooth. Pembaca codec tidak boleh menulisnya ke log. Rekaman uji dihapus setelah dibaca.
+- Setelah uji, sesi ETW tidak tersisa dan default, volume serta mute sama dengan sebelumnya. Codec selain SBC belum diuji.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

@@ -127,7 +127,7 @@ Berlaku di flyout, Home, daftar perangkat dan tooltip tray.
 | Belum ada audio | `Codec appears when audio plays` |
 | Codec tidak bisa dibaca. Tanpa add-on, ini berlaku untuk semua headset sampai pembaca ETW (ROADMAP M1) ada | `Codec unknown`, tanpa tombol |
 
-Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator. Setup sudah berjalan sebagai administrator, jadi pembaca codec didaftarkan satu kali saat instalasi dan app tidak meminta izin lagi. Cara membacanya **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
+Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator. Setup sudah berjalan sebagai administrator, jadi pembaca codec didaftarkan satu kali saat instalasi dan app tidak meminta izin lagi. Codec sudah terbukti terbaca dari ETW, tetapi baru saat audio berhenti. Pembacaan saat headset tersambung **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
 
 ### Add-on codec
 
