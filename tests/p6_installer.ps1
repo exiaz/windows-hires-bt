@@ -1,4 +1,4 @@
-param([string]$Setup = "$PSScriptRoot\..\dist\WindowsAudioControlSetup-0.1.15-x64.exe")
+param([string]$Setup = "$PSScriptRoot\..\dist\WindowsAudioControlSetup-0.1.16-x64.exe")
 
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path -LiteralPath $Setup).Path

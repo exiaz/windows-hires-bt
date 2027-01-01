@@ -4,9 +4,10 @@ using static WindowsHiResBt.Core.CoreAudio;
 
 namespace WindowsHiResBt.Core;
 
+// Address is the Bluetooth address of a stereo output, or 0. Use it only to find the codec, and never write it to a log.
 // Product is the part of the name that the device or its driver supplies. The owner can only change the other part.
 public sealed partial record AudioDevice(string Id, string Name, string Product, string Bus, bool IsInput, bool Active,
-    string Container = "", int Form = 10, bool Unplugged = false)
+    string Container = "", int Form = 10, bool Unplugged = false, ulong Address = 0)
 {
     public bool IsBluetooth => Bus.StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
     // Some USB audio drivers use their own bus name, for example TUSBAUDIO_ENUM.
@@ -39,7 +40,7 @@ public sealed record AudioApp(uint ProcessId, string Name, string Path, string P
 }
 
 /// <summary>Reads the Windows audio devices. It does not change a setting.</summary>
-public static class AudioDevices
+public static partial class AudioDevices
 {
     private const int StateActive = 1, StateAll = 0xF;
 
@@ -55,7 +56,8 @@ public static class AudioDevices
                     device.OpenPropertyStore(0, out var store) != 0) continue;
                 found.Add(new AudioDevice(id, Read(store, DeviceGroup, 14), Read(store, InterfaceGroup, 2),
                     Read(store, DeviceGroup, 24), flow == 1, state == StateActive,
-                    Read(store, ContainerGroup, 2), int.TryParse(Read(store, EndpointGroup, 0), out int form) ? form : 10, state == 8));
+                    Read(store, ContainerGroup, 2), int.TryParse(Read(store, EndpointGroup, 0), out int form) ? form : 10, state == 8,
+                    BluetoothAddress(Read(store, DriverGroup, 2))));
             }
         }
         return found;
@@ -71,7 +73,14 @@ public static class AudioDevices
     internal static readonly Guid DeviceGroup = new("a45c254e-df1c-4efd-8020-67d146a850e0");
     private static readonly Guid InterfaceGroup = new("026e516e-b814-414b-83cd-856d6fef4822");
     private static readonly Guid ContainerGroup = new("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c");
+    private static readonly Guid DriverGroup = new("b3f8fa53-0004-438e-9003-51a46e139bfc");
     private static readonly Guid EndpointGroup = new("1da5d803-d492-4edd-8c23-e0c0ffee7f0e");
+
+    // The path of a stereo output ends with the address, for example {1}.BTHENUM\{0000110B-...}_LOCALMFG&0000\9&1&0&001122334455_C00000000.
+    public static ulong BluetoothAddress(string path) =>
+        AddressInPath().Match(path) is { Success: true } match ? Convert.ToUInt64(match.Groups[1].Value, 16) : 0;
+
+    [GeneratedRegex(@"\.BTHENUM\\.*&([0-9A-F]{12})_C[0-9A-F]{8}$", RegexOptions.IgnoreCase)] private static partial Regex AddressInPath();
 
     private static string Read(IPropertyStore store, Guid group, int id)
     {

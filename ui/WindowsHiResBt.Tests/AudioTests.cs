@@ -26,8 +26,19 @@ static class AudioTests
             await Apps(check, folder);
             await Equalizer(check, folder);
             Files(check, folder);
+            Codecs(check);
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    static void Codecs(Action<bool, string> check)
+    {
+        check(CodecReader.Name(0, 0, 0) == "SBC" && CodecReader.Name(2, 0, 0) == "AAC" && CodecReader.Name(255, 0x4F, 1) == "aptX", "codec names");
+        check(CodecReader.Name(255, 0x4F, 2) is null && CodecReader.Name(1, 0, 0) is null, "no name for another codec");
+        check(AudioDevices.BluetoothAddress(@"{1}.BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0000\9&1&0&001122AABBCC_C00000000") == 0x001122AABBCC,
+            "address of a Bluetooth output");
+        check(AudioDevices.BluetoothAddress(@"{1}.USB\VID_0000&PID_0000&MI_00\9&1&0&0000") == 0 && AudioDevices.BluetoothAddress("") == 0, "no address for another output");
+        new CodecReader(() => { }).Dispose(); // Works with and without the session.
     }
 
     static async Task Devices(Action<bool, string> check, string folder)
@@ -81,6 +92,12 @@ static class AudioTests
         await vm.RefreshAsync();
         await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Headset));
         check(vm is { StripText: "Codec unknown", CodecText: "Unknown" }, "unknown codec without the add-on");
+        audio.Apply(DemoScenario.ConnectedIdle);
+        audio.Connect(DemoAudio.Buds, true);
+        await vm.RefreshAsync();
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Buds));
+        check(vm is { Status: "Ready", StripWord: "AAC", StripText: "Bluetooth stereo", CodecText: "AAC" }, $"codec from Windows before audio plays: '{vm.CodecText}'");
+        await vm.Select(vm.Outputs.First(o => o.Id == DemoAudio.Headset));
         string text = vm.GetDiagnostics("1.2.3");
         check(text.Contains("Output: Bluetooth") && !text.Contains("WH950NB") && !text.Contains("HyperX"), "no device names in diagnostics");
     }

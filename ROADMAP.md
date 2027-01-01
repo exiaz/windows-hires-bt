@@ -12,7 +12,7 @@
 | Gambar perangkat dan ikon asli app | Ada dan tersambung ke UI untuk output, input dan app |
 | Ganti output, input, call dan perangkat per app | `--live-audio` lulus di Win11-BT-Lab dan laptop utama. Routing PowerShell dan Reset all diuji di VM. Pilihan Calls di Home diuji di laptop utama |
 | Preset, mixer, PEQ | Code ada dan lulus test dengan audio tiruan. PEQ belum diuji dengan Equalizer APO asli, jadi gerbang M5 masih berlaku. Preset belum bisa menyimpan aturan per app, volume mic dan input call |
-| Codec headset tanpa add-on | Terbukti bisa dibaca dari ETW saat headset tersambung (SBC pada WH950NB). Pembacanya belum dibuat, jadi UI menampilkan `Codec unknown` |
+| Codec headset tanpa add-on | Terbukti bisa dibaca dari ETW saat headset tersambung (SBC pada WH950NB). Pembacanya ada di 0.1.16 dan lulus di VM dengan event tiruan. Belum diuji dengan headset asli |
 | Driver LDAC | Ditahan. Tidak bisa dimuat di Windows biasa tanpa signature Microsoft |
 
 ## Urutan
@@ -45,7 +45,7 @@ Windows tidak punya API resmi untuk mengganti default device, jadi ini risiko te
 2. Tambah mode uji `--live-audio` di project test. Mode ini mencatat keadaan awal, mengganti, membaca kembali, lalu mengembalikan keadaan awal, juga saat terjadi error.
 3. Jalankan di `Win11-BT-Lab`, lalu di Axioo. Uji di Axioo mengubah default device selama beberapa detik, jadi perlu izin pemilik lebih dulu.
 4. Catat perilaku app yang sedang berjalan saat default berubah: satu browser, satu game, Discord, Zoom, OBS.
-5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft.Windows.Bluetooth.BthA2dp` (`8776ad1e-5022-4451-a566-f47e708b9075`), dengan hak administrator dan headset asli. Setup sudah administrator, jadi pembacanya didaftarkan satu kali saat instalasi. Rencananya scheduled task, bukan service. Terbukti pada 1 Januari 2027: `AvdtpSetConfigInfo` memberi codec saat headset tersambung, dan `A2dpStreaming` saat audio berhenti. Berikutnya: buat pembacanya.
+5. Baca codec Bluetooth yang aktif dari ETW provider `Microsoft.Windows.Bluetooth.BthA2dp` (`8776ad1e-5022-4451-a566-f47e708b9075`), dengan hak administrator dan headset asli. Setup sudah administrator, jadi pembacanya didaftarkan satu kali saat instalasi. Setup mendaftarkan sesi ETW yang hanya bisa dibaca user, jadi tidak perlu scheduled task atau service. Terbukti pada 1 Januari 2027: `AvdtpSetConfigInfo` memberi codec saat headset tersambung, dan `A2dpStreaming` saat audio berhenti. Pembacanya ada di 0.1.16. Berikutnya: uji dengan headset asli.
 
 **Lulus** bila 20 kali ganti dan kembali berhasil untuk tiap role tanpa admin, hasil baca selalu cocok, keadaan akhir sama dengan awal, dan perubahan dari Windows Settings terbaca dalam satu detik.
 

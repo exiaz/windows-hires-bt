@@ -418,6 +418,17 @@ public sealed class InstallEngine
                 }
                 undo.Clear();
 
+                // The app works without this session and then shows an unknown codec.
+                try
+                {
+                    CodecSession.Register();
+                    log("Registered the Bluetooth codec reader.");
+                }
+                catch (Exception ex)
+                {
+                    log($"Could not register the Bluetooth codec reader: {ex.Message}");
+                }
+
                 if (options.StageDriverPackage)
                 {
                     progress(95, "Checking optional Driver Store staging (guarded)...");
@@ -596,6 +607,7 @@ public sealed class InstallEngine
             {
                 progress(95, "Removing startup registration and shortcuts...");
                 if (codecAddon) WindowsIntegration.StopWindowsService(log, delete: true);
+                CodecSession.Remove();
                 WindowsIntegration.SetAutoStart(false, installDir);
                 WindowsIntegration.RemoveStartMenuShortcuts();
             }

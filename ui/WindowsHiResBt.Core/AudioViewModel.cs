@@ -325,8 +325,8 @@ public sealed class AudioViewModel : Observable
         }
         else if (_addon && Codec.HasLiveMetrics)
             (StripWord, StripText) = (Codec.CurrentSnapshot!.ActiveSbcChannelMode == A2dpMasks.SbcCmDual ? "SBC XQ" : "SBC", "Bluetooth stereo");
-        else if (_state.Codecs.TryGetValue(Output.Id, out string? codec) && IsPlaying) (StripWord, StripText) = (codec, "Bluetooth stereo");
-        else StripText = _addon || _state.Codecs.ContainsKey(Output.Id) ? "Codec appears when audio plays" : "Codec unknown";
+        else if (_state.Codecs.TryGetValue(Output.Id, out string? codec)) (StripWord, StripText) = (codec, "Bluetooth stereo");
+        else StripText = _addon ? "Codec appears when audio plays" : "Codec unknown";
 
         foreach (var item in Outputs)
         {

@@ -9,12 +9,22 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
     private readonly IMMDeviceEnumerator _enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
     private readonly Dictionary<uint, AudioApp?> _apps = [];
     private volatile IReadOnlyList<AudioDevice>? _devices;
+    private readonly CodecReader _codecs;
     private Guid _source = Guid.NewGuid();
 
     public event Action? Changed;
 
-    public WindowsAudio() => _enumerator.RegisterEndpointNotificationCallback(this);
-    public void Dispose() => _enumerator.UnregisterEndpointNotificationCallback(this);
+    public WindowsAudio()
+    {
+        _enumerator.RegisterEndpointNotificationCallback(this);
+        _codecs = new CodecReader(() => Changed?.Invoke());
+    }
+
+    public void Dispose()
+    {
+        _codecs.Dispose();
+        _enumerator.UnregisterEndpointNotificationCallback(this);
+    }
 
     // Windows calls these on its own thread. Do not call Core Audio here.
     void IMMNotificationClient.OnDeviceStateChanged(string id, int state) => DevicesChanged();
@@ -58,8 +68,11 @@ public sealed class WindowsAudio : IAudioControl, CoreAudio.IMMNotificationClien
             }).ToList();
             var recording = devices.Where(d => d is { IsInput: true, Active: true } && OpenSessions(d.Id).Any(s => s.State == 1))
                 .Select(d => d.Id).ToHashSet();
+            var codecs = new Dictionary<string, string>();
+            foreach (var device in devices.Where(d => d is { IsInput: false, Active: true, Address: not 0 }))
+                if (_codecs.CodecOf(device.Address) is { } codec) codecs[device.Id] = codec;
             return new AudioState(devices, output, input, Default(Render, 2), Default(Capture, 2),
-                level * 100, muted, inputMuted, sessions, recording, AudioState.Empty.Codecs);
+                level * 100, muted, inputMuted, sessions, recording, codecs);
         }
     }
 

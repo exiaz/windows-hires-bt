@@ -357,6 +357,17 @@ Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 - Event berisi alamat Bluetooth. Pembaca codec tidak boleh menulisnya ke log. Rekaman uji dihapus setelah dibaca.
 - Setelah uji, sesi ETW tidak tersisa dan default, volume serta mute sama dengan sebelumnya. Codec selain SBC dan perubahan codec di tengah sambungan belum diuji.
 
+### M1 · Pembaca codec, Setup 0.1.16 (1 Januari 2027)
+
+- Setup mendaftarkan sesi ETW `WindowsAudioControl-Codec` (AutoLogger, real time, hanya keyword event codec). User yang sedang masuk boleh membaca sesi ini, tetapi tidak boleh mengubahnya. `CodecReader` di app membacanya tanpa hak administrator. Tidak ada service atau scheduled task baru.
+- Setup x64 lokal, belum ditandatangani dan **belum dipasang di laptop utama**. SHA-256 `1a4786d8e19b9fe5dcbed2206f2cd0b6a802597f378dc58fab91ea73973b1ee9`. SHA-256 app `aa7b1fa34dd85a3aceb4a80c5a06c6b9152ba309bf34e676e76c43fad8e4966f`.
+- `tests/p6_installer.ps1` lulus. Test offline 211/211, dengan IPC service C++ 228/228.
+- Win11-BT-Lab, event tiruan dengan GUID provider yang sama: proses biasa membaca AAC, SBC dan aptX. Event gagal (`ResultCode=1`) dan event sink diabaikan. Query diizinkan. Update, flush dan stop ditolak dengan error 5. Tanpa sesi, pembaca berhenti tanpa error.
+- Setelah restart VM, sesi jalan lagi. Event yang dikirim sebelum ada pembaca tetap terbaca saat pembaca mulai. App terpasang tetap berjalan dengan sesi aktif. Uninstall menghapus sesi, registry key dan hak aksesnya.
+- `tests/p6_lab_service.ps1 -Phase app` di VM lulus 50/50 checks: install, repair, uninstall, lalu upgrade dari 0.1.8 dengan komponen codec. Sesi ada setelah install dan hilang setelah uninstall. Phase lain tidak diulang.
+- Alamat headset dari properti endpoint terbaca tanpa hak administrator di laptop utama. Alamat tidak ditulis ke log.
+- Belum diuji: event dari headset asli lewat pembaca ini, dan tampilan codec di app terpasang. Setelah app dibuka ulang dengan headset yang sudah tersambung, codec baru muncul saat audio berhenti atau headset disambungkan lagi.
+
 ## 5. Item P0 yang masih terbuka
 
 1. Dua restart langsung dari Windows guest lulus pada uji P2.2. Setelah restart kedua, Guest Control aktif, `TESTSIGNING` tetap ada, 118/118 checks lulus dan jumlah node uji tetap nol. Jam guest tertinggal sekitar tiga menit terhadap host saat pemeriksaan. Gunakan referensi fisik terkalibrasi untuk latency.

@@ -10,7 +10,7 @@ if ($env:COMPUTERNAME -ne 'Win11-BT-Lab' -or (Get-CimInstance Win32_ComputerSyst
 }
 
 $OldVersion = '0.1.0'
-$NewVersion = '0.1.15'
+$NewVersion = '0.1.16'
 $OldSetup = "$PSScriptRoot\WindowsHiResBtSetup-$OldVersion-x64.exe"
 $NewSetup = "$PSScriptRoot\WindowsAudioControlSetup-$NewVersion-x64.exe"
 # 0.1.9 changed the product name. An upgrade keeps the program folder but replaces the shortcuts.
@@ -82,7 +82,14 @@ function Test-Healthy([string]$Label, [string]$Version, [string]$Mode = 'sim') {
 
 function Get-ShortcutCount { @(Get-ChildItem -LiteralPath $menu -Filter *.lnk -ErrorAction SilentlyContinue).Count }
 
+# 2 when the codec session is registered for each boot and runs now, and 0 when nothing is left.
+function Get-CodecSession {
+    $null = logman.exe query WindowsAudioControl-Codec -ets
+    [int]($LASTEXITCODE -eq 0) + [int](Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\WMI\Autologger\WindowsAudioControl-Codec')
+}
+
 function Test-Removed([string]$Label) {
+    Check "$Label`: codec session is gone" ((Get-CodecSession) -eq 0)
     Check "$Label`: service is gone" ($null -eq (Get-Svc))
     Check "$Label`: Installed Apps entry is gone" (-not (Test-Path $reg))
     Check "$Label`: Start Menu folder is gone" (-not (Test-Path -LiteralPath $menu))
@@ -137,6 +144,7 @@ function Invoke-AppPhase {
         Check "$step without service or codec data" (!(Get-Svc) -and !(Test-Path $data))
         Check "$step registers the app" ((Get-ItemProperty $reg).DisplayVersion -eq $NewVersion)
         Check "$step creates three shortcuts" ((Get-ShortcutCount) -eq 3 -and !(Test-Path "$menu\Bluetooth Driver Status.lnk"))
+        Check "$step starts the codec session" ((Get-CodecSession) -eq 2)
         Check "$step enables tray at sign-in" ([bool](Get-ItemProperty $run).WindowsHiResBT)
     }
     Start-Process explorer.exe -ArgumentList ('"' + $menu + '\Windows Audio Control.lnk"')
