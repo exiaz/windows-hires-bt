@@ -121,13 +121,13 @@ Berlaku di flyout, Home, daftar perangkat dan tooltip tray.
 
 | Kondisi | Teks UI |
 |---|---|
-| Codec terbaca dari Windows | `AAC`, `aptX` atau `SBC`, lalu `Bluetooth stereo`. Tanpa bitrate, karena Windows tidak memberikannya |
+| Codec terbaca dari Windows | `AAC`, `aptX` atau `SBC`, lalu `Bluetooth stereo`. Tanpa bitrate. Windows melaporkan angka untuk SBC, tetapi angkanya tampaknya termasuk overhead paket |
 | LDAC lewat add-on | Logo LDAC dan bitrate. Logo Hi-Res hanya pada 96 kHz dan 990 kbps |
 | Mic headset sedang dipakai | `Hands-free`, `Headset mic in use`, label `Call quality` |
 | Belum ada audio | `Codec appears when audio plays` |
 | Codec tidak bisa dibaca. Tanpa add-on, ini berlaku untuk semua headset sampai pembaca ETW (ROADMAP M1) ada | `Codec unknown`, tanpa tombol |
 
-Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator. Setup sudah berjalan sebagai administrator, jadi pembaca codec didaftarkan satu kali saat instalasi dan app tidak meminta izin lagi. Codec sudah terbukti terbaca dari ETW, tetapi baru saat audio berhenti. Pembacaan saat headset tersambung **belum diuji** dan masuk uji kelayakan M1 di [ROADMAP.md](ROADMAP.md).
+Codec tidak pernah ditebak dari model headset. Windows hanya memberikannya ke proses administrator. Setup sudah berjalan sebagai administrator, jadi pembaca codec didaftarkan satu kali saat instalasi dan app tidak meminta izin lagi. Codec terbukti terbaca dari ETW saat headset tersambung. Pembacanya **belum dibuat**. Lihat M1 di [ROADMAP.md](ROADMAP.md).
 
 ### Add-on codec
 

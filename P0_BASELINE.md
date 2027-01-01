@@ -350,9 +350,12 @@ Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 - Satu sesi `logman` dengan hak administrator merekam provider `8776ad1e-5022-4451-a566-f47e708b9075` saat nada 440 Hz selama 4 detik diputar ke EDIFIER WH950NB dengan driver Microsoft. 0 event hilang.
 - `A2dpStreaming` berisi `A2dpStandardCodecId=0`, `A2dpVendorId=0` dan `A2dpVendorCodecId=0`, yaitu SBC. Jadi codec bisa dibaca dari Windows tanpa add-on.
 - **Batas waktu.** `A2dpStreaming` baru dikirim saat audio berhenti (`DurationInMilliseconds=4214`). `A2dpStreamingStart` tidak membawa codec.
-- Metadata `BthA2dp.sys` juga memuat `AvdtpSetConfigInfo` dengan field codec, `SampleRate` dan `ChannelCount`. Dugaan: event ini dikirim saat headset tersambung. Belum terekam.
+- **Saat headset tersambung.** Rekaman kedua mencakup satu pemutusan dan penyambungan dari PC. `AvdtpSetConfigInfo` muncul sekitar 0,4 detik setelah permintaan sambung dan 2,6 detik sebelum Windows memindahkan output ke headset. Isinya SBC, 44100 Hz, 2 channel, `ResultCode=0`. `A2dpStreaming` sesudahnya melaporkan codec yang sama. 0 event hilang.
+- `A2dpAvailableRemoteCodec` berisi codec yang ditawarkan headset: SBC (`0`) dan vendor `301`/`170` (`0x012D`/`0x00AA`, yaitu LDAC). AAC tidak ditawarkan dalam sambungan ini.
+- `A2dpSetSbcBitrate` melaporkan 341714 bit/s dengan bitpool 52 dan frame 117 byte. Hitungan dari frame saja adalah 322 kbps, jadi angka driver tampaknya termasuk overhead paket.
+- Pembaca yang mulai setelah headset tersambung tidak melihat `AvdtpSetConfigInfo`. Codec baru terbaca dari `A2dpStreaming` saat audio berhenti, atau setelah headset disambungkan lagi.
 - Event berisi alamat Bluetooth. Pembaca codec tidak boleh menulisnya ke log. Rekaman uji dihapus setelah dibaca.
-- Setelah uji, sesi ETW tidak tersisa dan default, volume serta mute sama dengan sebelumnya. Codec selain SBC belum diuji.
+- Setelah uji, sesi ETW tidak tersisa dan default, volume serta mute sama dengan sebelumnya. Codec selain SBC dan perubahan codec di tengah sambungan belum diuji.
 
 ## 5. Item P0 yang masih terbuka
 
