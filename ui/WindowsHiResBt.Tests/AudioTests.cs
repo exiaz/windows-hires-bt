@@ -21,6 +21,7 @@ static class AudioTests
         {
             await Devices(check, folder);
             await SeparateCalls(check, Path.Combine(folder, "calls"));
+            foreach (bool half in new[] { false, true }) await HeadsetConnects(check, Path.Combine(folder, $"headset-{half}"), half);
             await Presets(check, folder);
             await Apps(check, folder);
             await Equalizer(check, folder);
@@ -141,6 +142,60 @@ static class AudioTests
         fresh.UseCurrentSetup();
         check(fresh.Presets[0].Preset.Calls is null && await fresh.Apply(fresh.Presets[0]) && fresh.State.CallInput == DemoAudio.Microphone,
             "capturing a linked speaker does not overwrite a separate call mic");
+    }
+
+    // Windows moves the output and both call devices to a headset that connects, and back when it disconnects.
+    // With "half", the app also reads the state between these steps.
+    static async Task HeadsetConnects(Action<bool, string> check, string folder, bool half)
+    {
+        string when = half ? " (read between the steps)" : "";
+        async Task Connect(DemoAudio audio, AudioViewModel vm)
+        {
+            audio.Connect(DemoAudio.Headset, true);
+            audio.SetDefault(DemoAudio.Headset, false);
+            if (half) await vm.RefreshAsync();
+            audio.SetDefault(DemoAudio.Headset, true);
+            audio.Connect(DemoAudio.HeadsetMic, true);
+            if (half) await vm.RefreshAsync();
+            audio.SetDefault(DemoAudio.HeadsetMic, true);
+            await vm.RefreshAsync();
+            await vm.RefreshAsync();
+        }
+        async Task Disconnect(DemoAudio audio, AudioViewModel vm, string callOutput, string callInput)
+        {
+            audio.Connect(DemoAudio.Headset, false);
+            audio.SetDefault(callOutput, true);
+            await vm.RefreshAsync();
+            audio.Connect(DemoAudio.HeadsetMic, false);
+            audio.SetDefault(callInput, true);
+            await vm.RefreshAsync();
+        }
+
+        var (audio, _, vm) = Create(Path.Combine(folder, "separate"));
+        await Disconnect(audio, vm, DemoAudio.Cable, DemoAudio.Microphone);
+        await Connect(audio, vm);
+        check(vm.Calls is { Id: DemoAudio.Headset, IsCurrent: true }, "separate calls on a headset that connects are not Same as output" + when);
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Speakers));
+        check(vm.State is { Output: DemoAudio.Speakers, CallOutput: DemoAudio.Headset }, "a new output does not move separate calls" + when);
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Headset));
+        await Disconnect(audio, vm, DemoAudio.Cable, DemoAudio.Microphone);
+        check(vm.Message == "EDIFIER WH950NB disconnected. Now using Speakers.", $"the call mic that follows keeps the message{when}: '{vm.Message}'");
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Monitor));
+        await vm.Select(vm.Inputs.First(d => d.Id == DemoAudio.Microphone));
+        await vm.Select(vm.Inputs.First(d => d.Id == DemoAudio.UsbMic));
+        check(vm.State is { CallOutput: DemoAudio.Cable, CallInput: DemoAudio.Microphone }, "separate calls stay after the headset disconnects" + when);
+
+        (audio, _, vm) = Create(Path.Combine(folder, "same"));
+        await Disconnect(audio, vm, DemoAudio.Speakers, DemoAudio.UsbMic);
+        await Connect(audio, vm);
+        check(vm.Calls.Id == "", "Same as output stays when a headset connects" + when);
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Speakers));
+        check(vm.State.CallOutput == DemoAudio.Speakers, "Same as output still follows with a headset" + when);
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Headset));
+        await Disconnect(audio, vm, DemoAudio.Speakers, DemoAudio.UsbMic);
+        await vm.Select(vm.Outputs.First(d => d.Id == DemoAudio.Monitor));
+        await vm.Select(vm.Inputs.First(d => d.Id == DemoAudio.Microphone));
+        check(vm.State is { CallOutput: DemoAudio.Monitor, CallInput: DemoAudio.Microphone }, "Same as output follows after the headset disconnects" + when);
     }
 
     static async Task Presets(Action<bool, string> check, string folder)

@@ -320,11 +320,21 @@ Headset: EDIFIER WH950NB, driver Microsoft, tanpa add-on. Putus dan sambung mema
 - **Ganti output.** Klik mouse asli dari menu tray, headset ↔ Speakers: 18 dari 19 lulus. Satu perpindahan ke Speakers tidak terjadi dalam 5 detik, di putaran pertama. Tidak muncul lagi dalam 16 perpindahan berikutnya. Penyebabnya belum diketahui. Notifikasi Windows sedang dalam mode Do not disturb, jadi pesan app saat itu tidak tercatat.
 - **Putus dan sambung.** Tiga siklus lulus tanpa crash dan dengan PID yang sama. Flyout menampilkan Speakers kurang dari satu detik setelah Windows berpindah. Headset hilang dari daftar output menu tray saat putus dan muncul lagi saat tersambung. Windows sendiri memilih headset sebagai output dan perangkat Calls saat tersambung.
 - **Mic headset.** Peringatan tampil di daftar Input dan setelah mic headset dipilih. Saat merekam 4 detik (hanya di memori), flyout menampilkan `Call quality` dan `Hands-free · Headset mic in use`, lalu kembali ke `Ready` setelah rekaman ditutup.
-- **Cacat 1, belum diperbaiki.** Pilihan Calls yang terpisah hilang saat headset tersambung, karena Windows memindahkan output dan Calls ke headset bersamaan dan app membacanya sebagai `Same as output`. Kalau output lalu diganti lewat app, Calls ikut berpindah dan tetap di Speakers setelah headset putus. Tanpa penggantian lewat app, Windows mengembalikan Calls ke CABLE.
-- **Cacat 2, belum diperbaiki.** Pesan `… disconnected. Now using Speakers.` hilang setelah sekitar 1,9 detik, karena perubahan mic Calls yang menyusul menghapusnya.
+- **Cacat 1, diperbaiki di kode setelah 0.1.14.** Pilihan Calls yang terpisah hilang saat headset tersambung, karena Windows memindahkan output dan Calls ke headset bersamaan dan app membacanya sebagai `Same as output`. Kalau output lalu diganti lewat app, Calls ikut berpindah dan tetap di Speakers setelah headset putus. Tanpa penggantian lewat app, Windows mengembalikan Calls ke CABLE.
+- **Cacat 2, diperbaiki di kode setelah 0.1.14.** Pesan `… disconnected. Now using Speakers.` hilang setelah sekitar 1,9 detik, karena perubahan mic Calls yang menyusul menghapusnya.
 - **Codec.** UI menampilkan `Codec unknown`. `BthA2dp.sys` di laptop ini memuat provider TraceLogging `Microsoft.Windows.Bluetooth.BthA2dp` dengan GUID `8776ad1e-5022-4451-a566-f47e708b9075`, event `A2dpStreaming`, dan field `A2dpStandardCodecId` serta `A2dpVendorCodecId`. Provider TraceLogging tidak terdaftar di `logman`. Event belum direkam karena perlu administrator.
 - Default, volume, mute, 80 binding Bluetooth/media dan 117 paket OEM sama dengan awal uji.
 - Belum diuji: headset dimatikan secara fisik, keluar jangkauan, dan dua headset sekaligus.
+
+### M2 · Perbaikan Calls dan pesan headset putus (1 Januari 2027)
+
+Kode setelah 0.1.14, belum dibuat Setup dan belum dipasang.
+
+- App tidak lagi mengubah pilihan Calls saat Windows memindahkan perangkat ke headset yang baru tersambung (jeda 3 detik). Calls yang terpisah tetap terpisah, dan `Same as output` tetap mengikuti output. Daftar Calls menampilkan perangkat yang benar-benar dipakai Windows.
+- Pesan `… disconnected. Now using Speakers.` tetap tampil saat mic Calls ikut berpindah.
+- 14 checks baru, 6 di antaranya gagal di kode lama. Offline 206/206, dengan IPC service C++ 223/223.
+- WH950NB asli dengan `AudioViewModel` baru dalam program uji terpisah: Calls terpisah tidak ikut pindah ke Speakers dan kembali ke CABLE setelah headset putus. `Same as output` tetap mengikuti output. Pesan masih tampil setelah 4 detik. Default dengan dan tanpa headset sama dengan awal uji. Tampilan di app terpasang belum diuji.
+- Setelah output diganti ke Speakers saat headset tersambung, Windows bisa tetap memakai Speakers pada penyambungan berikutnya dan hanya memindahkan Calls. App menampilkan keadaan itu apa adanya.
 
 ## 5. Item P0 yang masih terbuka
 

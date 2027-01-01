@@ -29,6 +29,7 @@ public sealed class AudioViewModel : Observable
     private bool _pushing;
     private string _message = "";
     private DeviceItem? _switching;
+    private readonly Dictionary<string, DateTime> _arrived = []; // Devices that connected in the last seconds.
 
     public AudioViewModel(IAudioControl audio, MainViewModel codec, string folder, Func<EqualizerApo> apo)
     {
@@ -111,6 +112,7 @@ public sealed class AudioViewModel : Observable
     public string Message { get => _message; private set => Set(ref _message, value); }
     public IReadOnlyList<MessageAction> MessageActions { get; private set; } = [];
     public string LastAction { get; private set; } = "None";
+    private const string OutputLost = "The output disconnected";
     private string _lastResult = "None"; // Without device names, for the copied diagnostics.
     public event Action<string>? OpenRequested; // "sound" or "presets": the user interface opens it.
 
@@ -187,20 +189,29 @@ public sealed class AudioViewModel : Observable
         ShowDevices();
         Output = _items.GetValueOrDefault(state.Output, _none);
         Input = _items.GetValueOrDefault(state.Input, _noInput);
+        // Windows can report a device as the default before it reports it as active.
+        string[] defaults = [state.Output, state.Input, state.CallOutput, state.CallInput];
+        foreach (var device in state.Devices.Where(d => _loaded && old.Device(d.Id)?.Active != true && (d.Active || defaults.Contains(d.Id))))
+            _arrived[device.Id] = DateTime.UtcNow;
+        bool Arrived(string id) => _arrived.TryGetValue(id, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(3);
         // Windows reports endpoints, not whether two matching roles should stay linked.
-        static string? Pin(string main, string call, string? previous)
+        string? Pin(string main, string call, string? previous, bool changed)
         {
-            if (call.Length == 0 || main.Length == 0) return previous;
+            if (!changed || call.Length == 0 || main.Length == 0) return previous;
+            // Windows moves the roles one by one to a headset that connects. That does not link or separate them.
+            if (Arrived(main) || Arrived(call)) return previous is null ? null : call;
             return call != main || call == previous ? call : null;
         }
         var prior = choice ?? _pins;
-        var pins = new CallPins(Pin(state.Output, state.CallOutput, prior.Output), Pin(state.Input, state.CallInput, prior.Input));
+        var pins = new CallPins(
+            Pin(state.Output, state.CallOutput, prior.Output, (state.Output, state.CallOutput) != (old.Output, old.CallOutput)),
+            Pin(state.Input, state.CallInput, prior.Input, (state.Input, state.CallInput) != (old.Input, old.CallInput)));
         if (pins != _pins)
         {
             _pins = pins;
             if (!_callStore.Save(pins)) Say("The call device choices could not be saved.");
         }
-        bool same = _pins.Output is null || state.CallOutput.Length == 0;
+        bool same = state.CallOutput.Length == 0 || (_pins.Output is null && state.CallOutput == state.Output);
         Calls = _callItems.GetValueOrDefault(same ? SameId : state.CallOutput, _callItems[SameId]);
         foreach (var item in Outputs) item.IsCurrent = item == Output;
         foreach (var item in Inputs) item.IsCurrent = item == Input;
@@ -211,10 +222,11 @@ public sealed class AudioViewModel : Observable
         if (_loaded && !own && (old.Output != state.Output || old.Input != state.Input || old.CallOutput != state.CallOutput || old.CallInput != state.CallInput))
         {
             // Another app or Windows changed a device. Undo would now change more than the last preset.
-            Say("");
+            // Windows moves the call mic after the output, so a message about a lost output stays.
+            if (old.Output != state.Output || _lastResult != OutputLost) Say("");
             MarkApplied(null);
             if (old.Output != state.Output && old.Device(old.Output) is { } lost && state.Device(lost.Id)?.Active != true && HasOutput)
-                Say($"{lost.Title} disconnected. Now using {Output.Title}.", result: "The output disconnected");
+                Say($"{lost.Title} disconnected. Now using {Output.Title}.", result: OutputLost);
         }
         if (Equalizer.Output is null || (old.Output != state.Output && Equalizer.Output.Id == old.Output)) Equalizer.Output = HasOutput ? Output : null;
         _loaded = true;
@@ -564,7 +576,7 @@ public sealed class AudioViewModel : Observable
         {
             Output = new(Output.Id, Output.Title),
             Input = HasInput ? new(Input.Id, Input.Title) : null,
-            Calls = Calls.Id != SameId ? new(Calls.Id, Calls.Title) : _pins.Input is null ? DeviceRef.Same : null,
+            Calls = Calls.Id != SameId ? new(Calls.Id, Calls.Title) : CallsFollowInput ? DeviceRef.Same : null,
             Volume = (int)Volume,
             MicMuted = HasInput ? InputMuted : null,
             Equalizer = Equalizer.On ? OutputProfile : null,
