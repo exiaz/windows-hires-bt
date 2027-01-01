@@ -342,7 +342,8 @@ Kode setelah 0.1.14, dipasang dengan Setup 0.1.15.
 - `tests/p6_installer.ps1` lulus. Upgrade app-only 0.1.14 ke 0.1.15 lalu uninstall lulus di sandbox. Test dengan IPC service C++ 223/223.
 - Upgrade melalui UAC keluar dengan kode 0. Hash app cocok, tanpa add-on, service atau driver codec.
 - App terpasang dengan WH950NB dan klik mouse asli: Calls tetap di headset saat Speakers dipilih, kembali ke CABLE setelah headset putus, dan pesan headset putus masih tampil di flyout. Dua pemutusan dan satu penyambungan lulus.
-- Uji terhenti sebelum penyambungan terakhir. Lima jam kemudian headset tidak menjawab permintaan sambung dari PC, jadi keadaan akhir dengan headset tidak dibandingkan. Tanpa headset, output Speakers dan Calls CABLE sama dengan keadaan awal laptop. Driver tidak berubah dan app tidak crash.
+- Uji terhenti sebelum penyambungan terakhir. Setelah headset tersambung lagi sore harinya, default, volume dan mute sama dengan sebelum pemasangan. Driver tidak berubah dan app tidak crash.
+- Headset dimatikan dari tombolnya: belum diuji. Satu percobaan tidak merekam pemutusan apa pun, lalu uji dilewati atas keputusan pemilik.
 
 ## 5. Item P0 yang masih terbuka
 
